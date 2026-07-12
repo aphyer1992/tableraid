@@ -133,7 +133,7 @@ class EncounterSael(EncounterBase):
             lambda figure, roll_data, damage_type, **kwargs: sael_biting_cold_listener(figure, roll_data, damage_type, map)
         )
 
-        blizzard = Figure("Blizzard", FigureType.MARKER, fixed_representation='Z')
+        blizzard = Figure("Blizzard", FigureType.MARKER)
         map.add_figure(blizzard, Coords(5, 8), on_occupied='displace')
 
     def activate_blizzard(self):

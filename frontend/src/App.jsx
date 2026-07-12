@@ -436,10 +436,14 @@ export default function App() {
   )
 
   const heroAttackMap = {}
+  const heroMoveMap = {}
   if (activeFight?.heroes) {
     for (const h of activeFight.heroes) {
       if (h.activated && h.attack_available && h.position) {
         heroAttackMap[`${h.position.x},${h.position.y}`] = h.name
+      }
+      if (h.activated && h.move_available && h.position) {
+        heroMoveMap[`${h.position.x},${h.position.y}`] = h.name
       }
     }
   }
@@ -447,6 +451,11 @@ export default function App() {
   const handleCellAttack = (x, y) => {
     const heroName = heroAttackMap[`${x},${y}`]
     if (heroName && !pending && !loading) activeDispatch('attack', { hero: heroName })
+  }
+
+  const handleCellMove = (x, y) => {
+    const heroName = heroMoveMap[`${x},${y}`]
+    if (heroName && !pending && !loading) activeDispatch('move', { hero: heroName })
   }
 
   // Campaign fight header strip
@@ -541,6 +550,8 @@ export default function App() {
               cursorPos={cursorPos}
               heroAttackMap={heroAttackMap}
               onCellAttack={handleCellAttack}
+              heroMoveMap={heroMoveMap}
+              onCellMove={handleCellMove}
             />
           )}
         </div>

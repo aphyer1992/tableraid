@@ -14,6 +14,7 @@ from heroes.hero import Hero
 from heroes.hero_archetypes import hero_archetypes
 from game_state_snapshot import GameStateSnapshot
 from coords import Coords
+from game_events import GameEvent
 
 from api.game_controller import GameController
 
@@ -91,6 +92,21 @@ class GameSession:
         self.placement_queue = list(self.heroes)
         self.phase = 'placement'
         self.log_messages = [f"Game started: {encounter_name}. Place your heroes."]
+
+        # Check win/loss after any figure is removed from the map
+        def _on_figure_removed(**kwargs):
+            if self.phase == 'game_over':
+                return
+            bosses = self.map.get_figures_by_type(FigureType.BOSS)
+            heroes_alive = self.map.get_figures_by_type(FigureType.HERO)
+            if not bosses:
+                self.phase = 'game_over'
+                self.log_messages.append("Victory! All bosses defeated.")
+            elif not heroes_alive:
+                self.phase = 'game_over'
+                self.log_messages.append("Defeat. All heroes have fallen.")
+
+        self.map.events.register(GameEvent.FIGURE_REMOVED, _on_figure_removed)
 
     def start_simple(self, encounter_name: str, hero_names: list[str]):
         """Convenience wrapper: accepts a plain list of archetype names, auto-numbers duplicates."""
@@ -219,16 +235,6 @@ class GameSession:
         self.map.begin_hero_turn()
         self.round_snapshot = GameStateSnapshot(self.map)
         self.log_messages.append(f"Round {self.map.current_round} begins")
-
-        # Check win/loss conditions
-        bosses = self.map.get_figures_by_type(FigureType.BOSS)
-        heroes_alive = self.map.get_figures_by_type(FigureType.HERO)
-        if not bosses:
-            self.phase = 'game_over'
-            self.log_messages.append("Victory! All bosses defeated.")
-        elif not heroes_alive:
-            self.phase = 'game_over'
-            self.log_messages.append("Defeat. All heroes have fallen.")
 
     def action_restart_round(self):
         """Restore game state to start of current round."""

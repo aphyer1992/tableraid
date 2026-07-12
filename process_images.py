@@ -1,0 +1,141 @@
+"""
+process_images.py
+
+Normalises hero token images for use in the web frontend.
+
+For each <name>.png in images/:
+  1. Remove background (white, checkerboard/transparent, or solid colour)
+     by flood-filling from all four corners with a colour tolerance.
+  2. Crop tightly to the circle (auto-detect bounding box of remaining pixels).
+  3. Apply a circular clip mask so any protruding weapon edges are removed.
+  4. Resize to OUTPUT_SIZE x OUTPUT_SIZE with smooth anti-aliasing.
+  5. Save to frontend/public/images/<name>.png as RGBA PNG.
+"""
+
+import os
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageFilter
+
+INPUT_DIR  = Path("images")
+OUTPUT_DIR = Path("frontend/public/images")
+OUTPUT_SIZE = 56          # px — fits comfortably inside the 60px cell
+BG_TOLERANCE = 40         # colour distance threshold for background removal
+
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+HERO_NAMES = [
+    # Heroes
+    "warrior", "paladin", "rogue", "ranger", "mage", "priest",
+    # Bosses
+    "como", "sael",
+    # Minions
+    "elemental", "doomguard",
+    # Terrain
+    "collapse", "lava",
+    # Markers
+    "blizzard",
+]
+
+
+def colour_distance(c1, c2):
+    """Euclidean distance between two RGB tuples."""
+    return sum((a - b) ** 2 for a, b in zip(c1[:3], c2[:3])) ** 0.5
+
+
+def is_checkerboard_transparent(img: Image.Image) -> bool:
+    """Return True if the image already has a real alpha channel with transparency."""
+    if img.mode not in ("RGBA", "LA"):
+        return False
+    alpha = img.getchannel("A")
+    # If any pixel is genuinely transparent, treat it as already-transparent
+    return min(alpha.getdata()) < 200
+
+
+def flood_fill_alpha(img: Image.Image, tolerance: int) -> Image.Image:
+    """
+    Remove background by sampling the colour at each corner and flood-filling
+    outward from those corners. Works for white, pale-orange, or any solid BG.
+    """
+    rgba = img.convert("RGBA")
+    w, h = rgba.size
+    pixels = rgba.load()
+
+    corners = [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)]
+    bg_colours = [pixels[cx, cy][:3] for cx, cy in corners]
+
+    # Walk every pixel: if it matches any corner colour within tolerance, make transparent
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = pixels[x, y]
+            for bg in bg_colours:
+                if colour_distance((r, g, b), bg) <= tolerance:
+                    pixels[x, y] = (r, g, b, 0)
+                    break
+
+    return rgba
+
+
+def apply_circle_mask(img: Image.Image) -> Image.Image:
+    """
+    Inscribe a circle in the image and make everything outside it transparent.
+    Also applies a 1px feathered edge for a smoother look.
+    """
+    size = min(img.size)
+    img = img.crop(((img.width - size) // 2, (img.height - size) // 2,
+                    (img.width + size) // 2, (img.height + size) // 2))
+    img = img.convert("RGBA")
+
+    mask = Image.new("L", (size, size), 0)
+    draw = ImageDraw.Draw(mask)
+    draw.ellipse((1, 1, size - 2, size - 2), fill=255)
+    # Slight blur for anti-aliased edge
+    mask = mask.filter(ImageFilter.GaussianBlur(radius=1))
+
+    result = img.copy()
+    result.putalpha(mask)
+    return result
+
+
+def tight_crop(img: Image.Image) -> Image.Image:
+    """Crop to the bounding box of non-transparent pixels."""
+    bbox = img.getbbox()
+    if bbox:
+        return img.crop(bbox)
+    return img
+
+
+def process(name: str):
+    src = INPUT_DIR / f"{name}.png"
+    if not src.exists():
+        print(f"  SKIP  {src} not found")
+        return
+
+    img = Image.open(src)
+    print(f"  {name}: {img.size} {img.mode}", end=" → ")
+
+    # Step 1: ensure we have alpha / remove background
+    if is_checkerboard_transparent(img):
+        img = img.convert("RGBA")
+    else:
+        img = flood_fill_alpha(img, BG_TOLERANCE)
+
+    # Step 2: crop tightly to visible content
+    img = tight_crop(img)
+
+    # Step 3: circular clip (removes protruding swords/daggers)
+    img = apply_circle_mask(img)
+
+    # Step 4: resize
+    img = img.resize((OUTPUT_SIZE, OUTPUT_SIZE), Image.LANCZOS)
+
+    # Step 5: save
+    dst = OUTPUT_DIR / f"{name}.png"
+    img.save(dst, "PNG")
+    print(f"{dst} ({OUTPUT_SIZE}x{OUTPUT_SIZE})")
+
+
+if __name__ == "__main__":
+    print(f"Output → {OUTPUT_DIR.resolve()}\n")
+    for hero in HERO_NAMES:
+        process(hero)
+    print("\nDone.")
