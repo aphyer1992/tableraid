@@ -139,6 +139,18 @@ class EncounterComo(EncounterBase):
             self.cards_since_form_swap = 0
             como_form_swap(self.map)
 
+    def get_boss_display_info(self):
+        items = super().get_boss_display_info()
+        if self.current_form == 'champion':
+            form_info = como_forms[0]
+        elif self.current_form == 'inferno':
+            form_info = como_forms[1]
+        else:
+            form_info = None
+        if form_info:
+            items = items + [{'name': f"Current Form: {form_info['name']}", 'text': form_info['text']}]
+        return items
+
     def lava_heal(self):
         """Heal all Boss and Minion figures standing in lava by 1 HP"""
         # Find all lava tiles by getting LAVA figures

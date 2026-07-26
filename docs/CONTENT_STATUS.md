@@ -1,0 +1,56 @@
+# Content Status
+
+Snapshot as of 2026-07-25. This is status/roadmap info that isn't derivable
+just by reading the code, so it's likely to go stale — treat commit history
+and actual encounter code as the source of truth if this disagrees.
+
+## Encounters (`encounters/`)
+
+| Encounter | File | Status |
+|---|---|---|
+| Sa'el, Frozen Queen | `encounter_sael.py` | **Balanced, complete.** Reference implementation for what a finished fight looks like. |
+| Comorragh, Hellfire Prince | `encounter_como.py` | **Balanced, complete.** |
+| Across the Wall | `encounter_across.py` | **In design, not balanced/complete.** A two-phase gauntlet-then-boss fight (12-card gauntlet of Charr minions, then Bonfazz Burntfur spawns). More content/tuning expected here. |
+
+More encounters beyond these three are planned — "Across the Wall" is not
+the final piece of content, just the current WIP one.
+
+## UI
+
+- **`ui.py` (tkinter)** is legacy/frozen. It was the original interface;
+  the web frontend (`frontend/` + `api/`) is now the actively developed UI
+  and where new feature work happens. Don't extend `ui.py` for new
+  abilities/encounters — implement against `GameController`'s interface
+  instead (see [ARCHITECTURE.md](ARCHITECTURE.md)).
+- The web UI itself is still young (`first shot at web UI` /
+  `latest web ui` / `some attempts at UI` are the most recent commits) —
+  expect rough edges in `frontend/src/App.jsx` and friends.
+
+## Active WIP at time of writing
+
+- `encounters/encounter_como.py` has an uncommitted change adding
+  `get_boss_display_info()` override to show Comorragh's current
+  Form (Champion/Inferno) in the boss panel — in progress, not yet
+  committed.
+- `test_hazard_enemy.py` (new, untracked) is a diagnostic script for a
+  specific pathfinding edge case: reaching a destination square where every
+  route within movement range must cross a hazardous (lava) tile because an
+  enemy figure blocks the non-hazardous path. It manually replays
+  `move_figure`'s hazard-damage accumulation against the path stored by
+  `bfs_with_hazards` to check they agree. This suggests an active
+  investigation into whether hazard damage is computed/applied correctly
+  when the *cheapest* path and the *stored* path could diverge — worth
+  checking this resolved to a fix (or a passing assertion) before treating
+  `bfs_with_hazards`/`move_figure` hazard math as trustworthy in new code.
+
+## Loot / item system
+
+- Items are currently boss-specific: only `items/sael_items.py` exists,
+  with a loot table wired up only for `'sael'` in
+  `api/campaign_session.py`'s `BOSS_LOOT_TABLES`. Comorragh and Across the
+  Wall have no items yet.
+- Each boss kill awards ~2 items (`random.sample(loot_table, min(2, ...))`).
+  The intended UX is that the player assigns each dropped item to a specific
+  roster hero by `hero_id` (`CampaignSession.assign_loot`) — there is no
+  "auto-equip"/auto-assign logic; loot sits in `pending_loot` until the
+  player explicitly assigns it via `/api/campaign/loot/assign`.
