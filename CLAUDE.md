@@ -1,0 +1,73 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project Overview
+
+Tableraid is a turn-based tabletop-style boss-battle simulation: heroes fight bosses/minions on an 11x11 grid with D&D-style movement rules. The core engine (`map.py`, `figure.py`, `heroes/`, `encounters/`, `items/`, `events.py`, `conditions.py`, `combat_helpers.py`) is pure Python with no UI dependency, and is driven by two separate frontends:
+
+- **`ui.py`** — legacy tkinter UI. **Frozen**; don't extend it for new content.
+- **`frontend/` + `api/`** — a React/Vite web frontend talking to a FastAPI backend. This is the actively developed UI.
+
+Both UIs implement the same duck-typed controller interface (`hero_move`, `hero_attack`, `choose_friendly_target`, `execute_attack`, ...) that ability/card effect code calls, which is why effect code never imports tkinter or FastAPI directly.
+
+**For deeper detail, read these before working in the relevant area** (kept separate from this file so they don't go stale together):
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — the API/session/campaign layer and web frontend, in depth.
+- [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md) — rules and design intent (hero activation economy, movement, combat resolution, conditions, targeting).
+- [docs/CONTENT_STATUS.md](docs/CONTENT_STATUS.md) — which encounters/systems are finished vs. in-progress; treat as a snapshot, not gospel — check git history/code if it looks stale.
+
+## Commands
+
+```bash
+# Run the legacy tkinter game directly
+python main.py
+
+# Run the web backend (from repo root)
+python -m uvicorn api.main:app --reload
+
+# Run the web frontend (from frontend/)
+npm run dev        # dev server
+npm run build       # production build
+
+# Tests — plain scripts, not pytest/unittest; each just asserts and prints, run the whole file
+python test_movement.py     # pathfinding/movement (diagonal cost, hazards, flee, vanish)
+python test_api.py          # API/GameSession action flow
+python test_events.py       # event system
+python test_hazard_enemy.py # diagnostic script for a specific hazard-pathfinding edge case
+
+# Lint (see .pylintrc for disabled checks — mostly style rules are off, design/correctness checks stay on)
+pylint *.py heroes/*.py encounters/*.py items/*.py api/*.py
+```
+
+There's no single "run all tests" entrypoint — run the test files individually. Each test file's `if __name__ == "__main__":` block lists its own test functions in order.
+
+## Architecture
+
+### Core engine
+
+- **`map.py`** — central game state: grid of cells containing `Figure`s, pathfinding (`bfs`, `bfs_with_hazards`, Pareto-optimal over move cost vs. hazard damage), `deal_damage()` defense rolls, turn management (`begin_hero_turn`, `execute_boss_turn`).
+- **`figure.py`** — base entity: types `HERO`/`BOSS`/`MINION`/`OBSTACLE`/`MARKER`, stats (health, defenses, damage, movement), `conditions` dict, `active_effects` for temporary modifiers, `targeting_parameters` for visibility/priority.
+- **`heroes/hero.py`** — wraps `Figure` with the energy system: activating a hero costs `map.heroes_activated` energy (0 for the first activated this round, 1 for the second, etc.), regenerating 1/turn up to `max_energy`. See GAME_DESIGN.md for why this is the central strategic tension.
+- **`heroes/ability.py`** / **`ability_effects.py`** — ability costs (`energy_cost`, `move_cost`, `attack_cost`, `variable_cost`) and their effects.
+- **`events.py`** (`EventManager`, observer pattern) + **`game_events.py`** (`GameEvent` enum) — `map.events.register(GameEvent.X, callback)` / `.trigger(GameEvent.X, **kwargs)`. This is the backbone most cross-cutting behavior (conditions, items, ability effects) hooks into.
+- **`game_conditions.py`** (the `Condition` enum) + **`conditions.py`** (listeners that tick/apply them) — status effects like Burn, Bleed, Regen, Slowed, Stunned, Shielded.
+- **`event_helpers.py`** — reusable primitives for effect code: `modify_stat_temporarily` (delta a stat, auto-revert on an event) and `register_temporary_listener`/`schedule_callback` (auto-deregistering listeners). Prefer these over hand-rolled revert logic — `GameStateSnapshot`'s restore path assumes effects live in `active_effects`/`conditions` or are cleaned up this way, not as untracked closures.
+- **`combat_helpers.py`** — `aoe_attack`/`aoe_attack_adjacent`/`aoe_attack_all_heroes`, which duck-type on being passed a UI (has `execute_attack`) or a raw `map`, so the same function serves hero abilities and enemy/card effects.
+- **`encounters/`** — one file per boss (`encounter_sael.py`, `encounter_como.py`, `encounter_across.py`) subclassing `EncounterBase` (`setup_map()`, `perform_boss_turn()`, `get_boss_display_info()`), plus a `card_effects_*.py` per boss and shared `enemy_ai.py` for targeting.
+- **`items/`** — boss-specific gear (`sael_items.py`); `Item.apply(hero, map)` runs once at fight start, usually registering an event listener.
+- **`game_state_snapshot.py`** — deep-copies map/figure/encounter state (including RNG state) at the start of each hero turn to support "Restart Round".
+
+### API / web layer (`api/`)
+
+`GameSession` (one `Map` + heroes for a single fight) exposes `action_*` methods that the FastAPI routes in `main.py` call. `GameController` is the web equivalent of `ui.py`: instead of drawing anything, it stores a `pending_interaction` dict describing what the player needs to click next, which `action_select` resolves. `CampaignSession` sits above single fights: roster, week, boss order, loot. Sessions are in-memory only (`sessions: dict[str, GameSession]`), keyed by client-generated UUID — no auth, no database, no persistence beyond the base64-JSON save-string export/import. Full details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+### Frontend (`frontend/src/`)
+
+React + Vite, no game logic of its own — every action posts to `/api/action` or `/api/campaign/fight/action` and re-renders from the full state snapshot the server returns. `App.jsx` is the top-level state machine (`HomeScreen` → `SetupScreen`/`CampaignSetupScreen` → the fight itself → `CampaignScreen`); `api.js` is the fetch wrapper.
+
+## Adding new content
+
+- **New hero**: add an archetype dict to `heroes/hero_archetypes.py`; add abilities in `ability.py` with effects in `ability_effects.py`.
+- **New encounter**: subclass `EncounterBase`, implement `setup_map()` and `perform_boss_turn()`, add a `card_effects_*.py` file. Don't wire it into `ui.py` — target the `GameController` interface.
+- **New condition**: add to the `Condition` enum in `game_conditions.py`, add a listener in `conditions.py`, add display config in `effects_display.py`.
+- Effect/card code should call the controller's duck-typed methods (`hero_attack`, `execute_attack`, etc.) rather than assuming tkinter or FastAPI — this is what keeps the engine UI-agnostic.

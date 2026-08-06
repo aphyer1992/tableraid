@@ -49,12 +49,15 @@ except Exception:
     pass
 
 
+UNDO_STACK_MAX = 30  # defensive cap only; a round realistically pushes well under this
+
+
 class GameSession:
     def __init__(self):
         self.map = None
         self.heroes = []
         self.controller = None
-        self.round_snapshot = None
+        self.undo_stack: list[GameStateSnapshot] = []  # [0] is always the round-start baseline
         self.placement_queue = []
         self.placement_zone = []  # valid coords for hero placement
         self.phase = 'idle'  # idle | placement | hero_turn | game_over
@@ -133,20 +136,29 @@ class GameSession:
         if not self.placement_queue:
             self.phase = 'hero_turn'
             self.map.begin_hero_turn()
-            self.round_snapshot = GameStateSnapshot(self.map)
+            self.undo_stack = [GameStateSnapshot(self.map)]
             self.log_messages.append("All heroes placed. Hero turn begins!")
 
     def action_activate_hero(self, hero_name: str):
+        if self.controller.pending_interaction is not None:
+            raise ValueError("Resolve or cancel the pending interaction first")
         hero = self._get_hero(hero_name)
+        self.undo_stack.append(GameStateSnapshot(self.map))
         if not hero.activate():
+            self.undo_stack.pop()  # no-op action; discard the wasted snapshot
             raise ValueError(f"Cannot activate {hero_name}")
+        self._trim_undo_stack()
         self.log_messages.append(f"{hero_name} activated (cost {self.map.heroes_activated - 1} energy)")
 
     def action_basic_move(self, hero_name: str):
         """Initiate basic movement for a hero (consumes move_available)."""
+        if self.controller.pending_interaction is not None:
+            raise ValueError("Resolve or cancel the pending interaction first")
         hero = self._get_hero(hero_name)
         if not hero.move_available:
             raise ValueError(f"{hero_name} has no move available")
+        self.undo_stack.append(GameStateSnapshot(self.map))
+        self._trim_undo_stack()
         hero.move_available = False
         self.controller.hero_move(hero)
         if self.controller.pending_interaction is not None:
@@ -157,9 +169,13 @@ class GameSession:
 
     def action_basic_attack(self, hero_name: str):
         """Initiate basic attack for a hero (consumes attack_available)."""
+        if self.controller.pending_interaction is not None:
+            raise ValueError("Resolve or cancel the pending interaction first")
         hero = self._get_hero(hero_name)
         if not hero.attack_available:
             raise ValueError(f"{hero_name} has no attack available")
+        self.undo_stack.append(GameStateSnapshot(self.map))
+        self._trim_undo_stack()
         hero.attack_available = False
         self.controller.hero_attack(hero)
         if self.controller.pending_interaction is None:
@@ -172,6 +188,8 @@ class GameSession:
 
     def action_cast_ability(self, hero_name: str, ability_index: int, energy_amount: int = None):
         """Cast a hero ability."""
+        if self.controller.pending_interaction is not None:
+            raise ValueError("Resolve or cancel the pending interaction first")
         hero = self._get_hero(hero_name)
         if ability_index < 0 or ability_index >= len(hero.abilities):
             raise ValueError("Invalid ability index")
@@ -189,6 +207,8 @@ class GameSession:
         else:
             energy_amount = ability.effective_cost()
 
+        self.undo_stack.append(GameStateSnapshot(self.map))
+        self._trim_undo_stack()
         hero.spend_energy(energy_amount)
         hero.energy_spent_abilities += energy_amount
         move_consumed = ability.move_cost
@@ -233,17 +253,29 @@ class GameSession:
         self.map.end_hero_turn()
         self.map.execute_boss_turn()
         self.map.begin_hero_turn()
-        self.round_snapshot = GameStateSnapshot(self.map)
+        self.undo_stack = [GameStateSnapshot(self.map)]
         self.log_messages.append(f"Round {self.map.current_round} begins")
 
     def action_restart_round(self):
-        """Restore game state to start of current round."""
-        if self.round_snapshot is None:
+        """Restore game state to start of current round, discarding all undo history since."""
+        if not self.undo_stack:
             raise ValueError("No snapshot available")
-        self.round_snapshot.restore(self.map)
+        baseline = self.undo_stack[0]
+        baseline.restore(self.map)
+        self.undo_stack = [baseline]
         self.controller.pending_interaction = None
         self.phase = 'hero_turn'
         self.log_messages.append(f"Round {self.map.current_round} restarted")
+
+    def action_undo(self):
+        """Undo the most recent completed action, without discarding earlier ones this round."""
+        if self.controller.pending_interaction is not None:
+            raise ValueError("Resolve or cancel the pending interaction before undoing")
+        if len(self.undo_stack) <= 1:
+            raise ValueError("Nothing to undo this round")
+        snapshot = self.undo_stack.pop()
+        snapshot.restore(self.map)
+        self.log_messages.append("Action undone")
 
     def action_cancel(self):
         """Cancel the current pending interaction and undo the action that triggered it."""
@@ -278,6 +310,11 @@ class GameSession:
             if h.name == hero_name:
                 return h
         raise ValueError(f"Hero '{hero_name}' not found")
+
+    def _trim_undo_stack(self):
+        """Cap undo history defensively, always keeping the round-start baseline at [0]."""
+        if len(self.undo_stack) > UNDO_STACK_MAX:
+            self.undo_stack = [self.undo_stack[0]] + self.undo_stack[-(UNDO_STACK_MAX - 1):]
 
     def get_encounters(self) -> list[dict]:
         return [{'id': k, 'name': k.capitalize()} for k in ENCOUNTER_REGISTRY]

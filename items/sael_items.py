@@ -3,7 +3,7 @@ from game_events import GameEvent
 from game_conditions import Condition
 from game_targeting import TargetingContext
 from figure import FigureType
-from items.item_base import Item
+from items.item_base import Item, ItemSlot
 from heroes.ability import Ability
 
 
@@ -16,7 +16,7 @@ class FrozenCrown(Item):
         super().__init__(
             id='frozen_crown',
             name='Frozen Crown',
-            slot='head',
+            slot=ItemSlot.HEAD,
             description="At the end of a round, if you spent 4 or more energy on abilities this turn, regain 1 energy.",
         )
 
@@ -37,8 +37,8 @@ class StormsEye(Item):
         super().__init__(
             id='storms_eye',
             name="Storm's Eye",
-            slot='neck',
-            description="Move: deal 1 Elemental damage to all adjacent enemies.",
+            slot=ItemSlot.AMULET,
+            description="Move: deal 1 Elemental damage to all enemies within Range 2.",
         )
 
     def apply(self, hero, fight_map):
@@ -46,8 +46,7 @@ class StormsEye(Item):
             figure = kwargs.get('figure')
             if figure != hero.figure:
                 return
-            # Deal 1 elemental damage to all adjacent enemies
-            adjacent = fight_map.get_figures_within_distance(figure.position, 1)
+            adjacent = fight_map.get_figures_within_distance(figure.position, 2)
             for target in adjacent:
                 if target.targeting_parameters.get(TargetingContext.ENEMY_TARGETABLE, False) and target.figure_type in (FigureType.BOSS, FigureType.MINION):
                     fight_map.deal_damage(figure, target, physical_damage=0, elemental_damage=1)
@@ -64,7 +63,7 @@ class IcicleShards(Item):
         super().__init__(
             id='icicle_shards',
             name='Icicle Shards',
-            slot='both_hands',
+            slot=ItemSlot.BOTH_HANDS,
             description="Whenever an enemy rolls 2 or more 1s against physical damage dealt by you, apply Bleed 5 to that enemy.",
         )
 
@@ -101,7 +100,7 @@ class GlacialBulwark(Item):
         super().__init__(
             id='glacial_bulwark',
             name='Glacial Bulwark',
-            slot='off_hand',
+            slot=ItemSlot.OFF_HAND,
             description="Fight start: 1 charge. On a failed physical defense roll, lose 1 charge and re-roll. On activate, replace the charge.",
         )
 
@@ -139,7 +138,7 @@ class RobesOfTrueIce(Item):
         super().__init__(
             id='robes_of_true_ice',
             name='Robes of True Ice',
-            slot='body',
+            slot=ItemSlot.ARMOR,
             description="+1 Max Energy, +1 Elemental Defense, -1 Physical Defense.",
         )
 
@@ -159,7 +158,7 @@ class ManaStormPotion(Item):
         super().__init__(
             id='mana_storm_potion',
             name='Mana Storm Potion',
-            slot='consumable',
+            slot=ItemSlot.POTION,
             description="Use once per fight. For this round, all your abilities cost 1 less energy (minimum 0).",
         )
 

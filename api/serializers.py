@@ -164,5 +164,6 @@ def serialize_session(session):
         ),
         'placement_zone': [{'x': c.x, 'y': c.y} for c in session.placement_zone],
         'placement_next_hero': placement_next,
+        'undo_available': len(session.undo_stack) > 1,
         'log': session.log_messages[-20:],
     }

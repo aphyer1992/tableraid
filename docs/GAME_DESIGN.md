@@ -94,15 +94,17 @@ untargetable (e.g. Sa'el's Frost Tomb) without removing them from the map.
 Six archetypes (`heroes/hero_archetypes.py`), each with 3 abilities. Pattern:
 tanky melee (Warrior/Paladin) with 0 elemental damage, a physical skirmisher
 (Rogue), two ranged casters (Ranger physical, Mage elemental), and a healer
-(Priest). Warrior/Paladin/Rogue can't deal elemental damage, and Mage/Priest
+(Priest). Warrior/Rogue can't deal elemental damage, and Mage/Priest
 can't deal physical — this split matters against enemies whose two defense
 stats differ.
 
 ## Items / loot
 
 Gear is boss-specific (each boss has its own loot table + item set, e.g.
-`items/sael_items.py`) and slot-based (`head`, `neck`, `both_hands`,
-`off_hand`, `body`, `consumable`). An `Item.apply(hero, fight_map)` hook runs
+`items/sael_items.py`) and slot-based (`ItemSlot` in `items/item_base.py`:
+`head`, `armor`, `gloves`, `boots`, `main_hand`, `off_hand`, `both_hands`,
+`amulet`, `ring`, `cloak`, `potion` — `both_hands` occupies Main Hand and
+Off Hand at once). An `Item.apply(hero, fight_map)` hook runs
 once at fight start per equipped item, typically registering an event
 listener or adjusting a stat — the same event system abilities use. See
 [CONTENT_STATUS.md](CONTENT_STATUS.md) for how loot assignment currently

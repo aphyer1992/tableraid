@@ -56,7 +56,7 @@ def test_hero_placement():
     place_all_heroes(s)
     assert s.phase == 'hero_turn'
     assert s.placement_queue == []
-    assert s.round_snapshot is not None
+    assert len(s.undo_stack) == 1
     # Both heroes should now have map positions
     for hero in s.heroes:
         assert hero.figure.position is not None

@@ -454,7 +454,8 @@ class Map:
         return total_damage
 
     def squares_within_distance(self, pos1, impassible_types, distance):
-        return set(self.bfs(pos1, impassible_types, max_distance=distance).keys())
+        costs = self.bfs(pos1, impassible_types, max_distance=distance)
+        return {coord for coord, cost in costs.items() if cost <= distance}
 
     def squares_within_cone(self, origin, target, distance, impassible_types=None, angle_threshold = math.sqrt(2) / 2):
         dx = target.x - origin.x

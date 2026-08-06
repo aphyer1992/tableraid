@@ -20,7 +20,7 @@ function blizzardNextPos(x, y) {
   return null
 }
 
-export default function GameBoard({ mapData, validCoords, pendingType, onCellClick, onCellMouseDown, onCellMouseUp, cursorPos, heroAttackMap, onCellAttack, heroMoveMap, onCellMove }) {
+export default function GameBoard({ mapData, validCoords, pendingType, onCellClick, onCellMouseDown, onCellMouseUp, cursorPos, heroAttackMap, onCellAttack, heroMoveMap, onCellMove, movePaths }) {
   const { width, height, cells, special_tiles = {} } = mapData
 
   // Locate the Blizzard figure and compute its danger zones
@@ -72,6 +72,7 @@ export default function GameBoard({ mapData, validCoords, pendingType, onCellCli
       const specialColor = specialTileColors[key]
       const blizzardHit = blizzardHitArea.has(key)
       const blizzardNextIndex = blizzardNextMoves.indexOf(key) >= 0 ? blizzardNextMoves.indexOf(key) : null
+      const moveCostInfo = movePaths?.[key]
 
       rowCells.push(
         <Cell
@@ -83,6 +84,7 @@ export default function GameBoard({ mapData, validCoords, pendingType, onCellCli
           pendingType={pendingType}
           specialColor={specialColor}
           cellSize={CELL_SIZE}
+          moveCostInfo={moveCostInfo}
           onClick={() => onCellClick(x, y)}
           onMouseDown={() => onCellMouseDown?.(x, y)}
           onMouseUp={() => onCellMouseUp?.(x, y)}

@@ -37,7 +37,7 @@ const VALID_COLORS = {
   default: 'rgba(100,180,255,0.45)',
 }
 
-export default function Cell({ x, y, figures, isValid, pendingType, specialColor, cellSize, onClick, onMouseDown, onMouseUp, isCursor, attackHeroName, onCellAttack, moveHeroName, onCellMove, blizzardHit, blizzardNextIndex }) {
+export default function Cell({ x, y, figures, isValid, pendingType, specialColor, cellSize, onClick, onMouseDown, onMouseUp, isCursor, attackHeroName, onCellAttack, moveHeroName, onCellMove, blizzardHit, blizzardNextIndex, moveCostInfo }) {
   // Determine background
   let bg = '#222'
   if (specialColor) bg = specialColor
@@ -123,6 +123,21 @@ export default function Cell({ x, y, figures, isValid, pendingType, specialColor
           background: overlayColor,
           pointerEvents: 'none',
         }} />
+      )}
+
+      {/* Move cost / hazard preview (hero_move destinations) */}
+      {isValid && pendingType === 'hero_move' && moveCostInfo && (
+        <div style={{
+          position: 'absolute', top: 1, left: 1,
+          fontSize: 9, lineHeight: 1.1, fontWeight: 700,
+          color: '#fff', textShadow: '0 0 2px #000, 0 0 2px #000',
+          pointerEvents: 'none', zIndex: 5,
+        }}>
+          {moveCostInfo.move_cost}
+          {moveCostInfo.hazard_damage > 0 && (
+            <span style={{ color: '#ff8080' }}> ⚠{moveCostInfo.hazard_damage}</span>
+          )}
+        </div>
       )}
 
       {/* Figure info */}

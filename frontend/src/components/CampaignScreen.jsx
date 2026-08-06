@@ -181,7 +181,11 @@ function LootPanel({ roster, weekParty, pendingLoot, onAssign, loading }) {
     onAssign(payload)
   }
 
-  const SLOT_LABEL = { head: 'Head', neck: 'Neck', both_hands: 'Both Hands', off_hand: 'Off-Hand', body: 'Body', consumable: 'Consumable' }
+  const SLOT_LABEL = {
+    head: 'Head', armor: 'Armor', gloves: 'Gloves', boots: 'Boots',
+    main_hand: 'Main Hand', off_hand: 'Off Hand', both_hands: 'Both Hands',
+    amulet: 'Amulet', ring: 'Ring', cloak: 'Cloak', potion: 'Potion',
+  }
 
   return (
     <div style={{ background: '#16213e', padding: 24, borderRadius: 8, width: 520 }}>

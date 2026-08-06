@@ -160,6 +160,8 @@ def _dispatch_game_action(session: GameSession, req: ActionRequest):
             session.action_end_turn()
         case "restart_round":
             session.action_restart_round()
+        case "undo":
+            session.action_undo()
         case "cancel":
             session.action_cancel()
         case _:

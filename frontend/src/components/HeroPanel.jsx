@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-export default function HeroPanel({ heroes, phase, pending, dispatch, loading }) {
+export default function HeroPanel({ heroes, phase, pending, dispatch, loading, undoAvailable }) {
   const isHeroTurn = phase === 'hero_turn'
 
   return (
@@ -19,8 +19,17 @@ export default function HeroPanel({ heroes, phase, pending, dispatch, loading })
       {isHeroTurn && !pending && (
         <div style={{ display: 'flex', gap: 4, marginTop: 6 }}>
           <button
+            onClick={() => dispatch('undo')}
+            disabled={loading || !undoAvailable}
+            title="Undo last action [Backspace]"
+            style={{ flex: 1, background: '#8e5a00', color: '#fff', padding: '5px 0', fontSize: 12, opacity: undoAvailable ? 1 : 0.5 }}
+          >
+            Undo
+          </button>
+          <button
             onClick={() => dispatch('end_turn')}
             disabled={loading}
+            title="End turn [Shift+Enter]"
             style={{ flex: 1, background: '#c0392b', color: '#fff', padding: '5px 0', fontSize: 12 }}
           >
             End Turn
@@ -28,6 +37,7 @@ export default function HeroPanel({ heroes, phase, pending, dispatch, loading })
           <button
             onClick={() => dispatch('restart_round')}
             disabled={loading}
+            title="Restart round [Shift+Backspace]"
             style={{ flex: 1, background: '#555', color: '#fff', padding: '5px 0', fontSize: 12 }}
           >
             Restart

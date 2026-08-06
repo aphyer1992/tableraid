@@ -308,6 +308,29 @@ export default function App() {
 
       if (e.key === 'Escape') { activeDispatch('cancel'); return }
 
+      if (e.key === 'Backspace' && e.shiftKey && !pending && !xCostPrimed) {
+        e.preventDefault(); activeDispatch('restart_round'); return
+      }
+      if (e.key === 'Backspace' && !pending && !xCostPrimed) {
+        e.preventDefault(); activeDispatch('undo'); return
+      }
+      if (e.key === 'Enter' && e.shiftKey && !pending && !xCostPrimed) {
+        e.preventDefault(); activeDispatch('end_turn'); return
+      }
+      if (e.key === 'Tab' && !xCostPrimed) {
+        e.preventDefault()
+        if (!pending) {
+          const candidates = (activeFight?.heroes || []).filter(heroNeedsAction)
+          if (candidates.length > 0) {
+            const curIdx = candidates.findIndex(h => h.position?.x === cursorPos.x && h.position?.y === cursorPos.y)
+            const delta = e.shiftKey ? -1 : 1
+            const nextIdx = curIdx === -1 ? 0 : (curIdx + delta + candidates.length) % candidates.length
+            setCursorPos(candidates[nextIdx].position)
+          }
+        }
+        return
+      }
+
       const heroAtCursor = activeFight?.heroes?.find(
         h => h.position?.x === cursorPos.x && h.position?.y === cursorPos.y
       )
@@ -485,6 +508,7 @@ export default function App() {
           pending={pending}
           dispatch={activeDispatch}
           loading={loading}
+          undoAvailable={activeFight?.undo_available}
         />
       </div>
 
@@ -552,6 +576,7 @@ export default function App() {
               onCellAttack={handleCellAttack}
               heroMoveMap={heroMoveMap}
               onCellMove={handleCellMove}
+              movePaths={pending?.type === 'hero_move' ? pending.move_paths : null}
             />
           )}
         </div>
@@ -578,6 +603,13 @@ export default function App() {
       </div>
     </div>
   )
+}
+
+// Used by Tab/Shift+Tab cursor cycling: does this hero have something actionable left this turn?
+function heroNeedsAction(h) {
+  if (!h.position) return false
+  if (!h.activated) return h.can_activate
+  return h.move_available || h.attack_available || h.abilities.some(a => a.is_castable)
 }
 
 function interactionLabel(pending) {
