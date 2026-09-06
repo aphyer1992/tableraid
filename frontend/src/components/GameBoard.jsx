@@ -11,53 +11,26 @@ const TYPE_COLORS = {
   marker: 'transparent',
 }
 
-// Compute the next position along the blizzard's fixed track (matches Python logic)
-function blizzardNextPos(x, y) {
-  if (y === 2 && x !== 2) return { x: x - 1, y }  // left along bottom
-  if (y !== 8 && x === 2) return { x, y: y + 1 }  // up along left
-  if (y === 8 && x !== 8) return { x: x + 1, y }  // right along top
-  if (y !== 2 && x === 8) return { x, y: y - 1 }  // down along right
-  return null
-}
-
 export default function GameBoard({ mapData, validCoords, pendingType, onCellClick, onCellMouseDown, onCellMouseUp, cursorPos, heroAttackMap, onCellAttack, heroMoveMap, onCellMove, movePaths }) {
-  const { width, height, cells, special_tiles = {} } = mapData
+  const { width, height, cells, cell_highlights = [] } = mapData
 
-  // Locate the Blizzard figure and compute its danger zones
-  let blizzardPos = null
-  for (let y = 0; y < height && !blizzardPos; y++) {
-    for (let x = 0; x < width && !blizzardPos; x++) {
-      if (cells[y][x].figures.some(f => f.name === 'Blizzard')) {
-        blizzardPos = { x, y }
+  // Cell highlights are computed encounter-side and cover everything from
+  // static terrain coloring to a moving hazard's danger zone and next-move
+  // preview. "ground" replaces a cell's base color; "zone" tints it with a
+  // translucent overlay; "icon" overlays a fading preview image.
+  const groundColors = {}
+  const zoneColors = {}
+  const cellIcons = {}
+  for (const highlight of cell_highlights) {
+    for (const coord of highlight.coords) {
+      const key = `${coord.x},${coord.y}`
+      if (highlight.kind === 'ground') {
+        groundColors[key] = highlight.color
+      } else if (highlight.kind === 'zone') {
+        zoneColors[key] = highlight.color
+      } else if (highlight.kind === 'icon') {
+        (cellIcons[key] ??= []).push({ image: highlight.image, opacity: highlight.opacity })
       }
-    }
-  }
-
-  const blizzardHitArea = new Set()
-  const blizzardNextMoves = []
-  if (blizzardPos) {
-    const { x: bx, y: by } = blizzardPos
-    for (let dy = -2; dy <= 2; dy++) {
-      for (let dx = -2; dx <= 2; dx++) {
-        if (dx === 0 && dy === 0) continue
-        if (Math.abs(dx) === 2 && Math.abs(dy) === 2) continue // D&D: diagonal corners cost 3
-        const nx = bx + dx, ny = by + dy
-        if (nx >= 0 && nx < width && ny >= 0 && ny < height)
-          blizzardHitArea.add(`${nx},${ny}`)
-      }
-    }
-    let cx = bx, cy = by
-    for (let i = 0; i < 2; i++) {
-      const next = blizzardNextPos(cx, cy)
-      if (next) { blizzardNextMoves.push(`${next.x},${next.y}`); cx = next.x; cy = next.y }
-    }
-  }
-
-  // Build special-tile lookup: "x,y" -> color
-  const specialTileColors = {}
-  for (const tile of Object.values(special_tiles)) {
-    for (const coord of tile.coords) {
-      specialTileColors[`${coord.x},${coord.y}`] = tile.color
     }
   }
 
@@ -69,9 +42,9 @@ export default function GameBoard({ mapData, validCoords, pendingType, onCellCli
       const key = `${x},${y}`
       const cellData = cells[y][x]
       const isValid = validCoords.has(key)
-      const specialColor = specialTileColors[key]
-      const blizzardHit = blizzardHitArea.has(key)
-      const blizzardNextIndex = blizzardNextMoves.indexOf(key) >= 0 ? blizzardNextMoves.indexOf(key) : null
+      const specialColor = groundColors[key]
+      const zoneColor = zoneColors[key]
+      const icons = cellIcons[key]
       const moveCostInfo = movePaths?.[key]
 
       rowCells.push(
@@ -93,8 +66,8 @@ export default function GameBoard({ mapData, validCoords, pendingType, onCellCli
           onCellAttack={() => onCellAttack?.(x, y)}
           moveHeroName={heroMoveMap?.[`${x},${y}`]}
           onCellMove={() => onCellMove?.(x, y)}
-          blizzardHit={blizzardHit}
-          blizzardNextIndex={blizzardNextIndex}
+          zoneColor={zoneColor}
+          icons={icons}
         />
       )
     }

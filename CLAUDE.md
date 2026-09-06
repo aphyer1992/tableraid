@@ -4,12 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Tableraid is a turn-based tabletop-style boss-battle simulation: heroes fight bosses/minions on an 11x11 grid with D&D-style movement rules. The core engine (`map.py`, `figure.py`, `heroes/`, `encounters/`, `items/`, `events.py`, `conditions.py`, `combat_helpers.py`) is pure Python with no UI dependency, and is driven by two separate frontends:
+Tableraid is a turn-based tabletop-style boss-battle simulation: heroes fight bosses/minions on an 11x11 grid with D&D-style movement rules. The core engine (`map.py`, `figure.py`, `heroes/`, `encounters/`, `items/`, `events.py`, `conditions.py`, `combat_helpers.py`) is pure Python with no UI dependency, driven by **`frontend/` + `api/`** — a React/Vite web frontend talking to a FastAPI backend.
 
-- **`ui.py`** — legacy tkinter UI. **Frozen**; don't extend it for new content.
-- **`frontend/` + `api/`** — a React/Vite web frontend talking to a FastAPI backend. This is the actively developed UI.
-
-Both UIs implement the same duck-typed controller interface (`hero_move`, `hero_attack`, `choose_friendly_target`, `execute_attack`, ...) that ability/card effect code calls, which is why effect code never imports tkinter or FastAPI directly.
+An earlier tkinter UI (`ui.py`) has been removed; the `GameController` interface (`hero_move`, `hero_attack`, `choose_friendly_target`, `execute_attack`, ...) it used to share with the web controller is still duck-typed rather than a formal base class, which is why effect code never imports FastAPI directly — it just calls these methods on whatever controller is passed in.
 
 **For deeper detail, read these before working in the relevant area** (kept separate from this file so they don't go stale together):
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — the API/session/campaign layer and web frontend, in depth.
@@ -19,9 +16,6 @@ Both UIs implement the same duck-typed controller interface (`hero_move`, `hero_
 ## Commands
 
 ```bash
-# Run the legacy tkinter game directly
-python main.py
-
 # Run the web backend (from repo root)
 python -m uvicorn api.main:app --reload
 
@@ -59,7 +53,7 @@ There's no single "run all tests" entrypoint — run the test files individually
 
 ### API / web layer (`api/`)
 
-`GameSession` (one `Map` + heroes for a single fight) exposes `action_*` methods that the FastAPI routes in `main.py` call. `GameController` is the web equivalent of `ui.py`: instead of drawing anything, it stores a `pending_interaction` dict describing what the player needs to click next, which `action_select` resolves. `CampaignSession` sits above single fights: roster, week, boss order, loot. Sessions are in-memory only (`sessions: dict[str, GameSession]`), keyed by client-generated UUID — no auth, no database, no persistence beyond the base64-JSON save-string export/import. Full details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+`GameSession` (one `Map` + heroes for a single fight) exposes `action_*` methods that the FastAPI routes in `api/main.py` call. `GameController` implements the engine's duck-typed controller interface: instead of drawing anything, it stores a `pending_interaction` dict describing what the player needs to click next, which `action_select` resolves. `CampaignSession` sits above single fights: roster, week, boss order, loot. Sessions are in-memory only (`sessions: dict[str, GameSession]`), keyed by client-generated UUID — no auth, no database, no persistence beyond the base64-JSON save-string export/import. Full details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ### Frontend (`frontend/src/`)
 
@@ -68,6 +62,6 @@ React + Vite, no game logic of its own — every action posts to `/api/action` o
 ## Adding new content
 
 - **New hero**: add an archetype dict to `heroes/hero_archetypes.py`; add abilities in `ability.py` with effects in `ability_effects.py`.
-- **New encounter**: subclass `EncounterBase`, implement `setup_map()` and `perform_boss_turn()`, add a `card_effects_*.py` file. Don't wire it into `ui.py` — target the `GameController` interface.
+- **New encounter**: subclass `EncounterBase`, implement `setup_map()` and `perform_boss_turn()`, add a `card_effects_*.py` file, and target the `GameController` interface.
 - **New condition**: add to the `Condition` enum in `game_conditions.py`, add a listener in `conditions.py`, add display config in `effects_display.py`.
-- Effect/card code should call the controller's duck-typed methods (`hero_attack`, `execute_attack`, etc.) rather than assuming tkinter or FastAPI — this is what keeps the engine UI-agnostic.
+- Effect/card code should call the controller's duck-typed methods (`hero_attack`, `execute_attack`, etc.) rather than assuming a concrete controller — this is what keeps the engine UI-agnostic.

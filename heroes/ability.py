@@ -57,23 +57,6 @@ class Ability:
             return False
         return True
 
-    def cast(self, map, energy_spent):
-        if not self.is_castable():
-            raise ValueError("Ability cannot be cast")
-        effective = self.effective_cost()
-        if self.variable_cost:
-            assert(energy_spent >= effective)
-        else:
-            assert(energy_spent == effective)
-        self.hero.spend_energy(energy_spent)
-        self.hero.energy_spent_abilities += energy_spent
-        if self.move_cost:
-            self.hero.move_available = False
-        if self.attack_cost:
-            self.hero.attack_available = False
-        self.used = True
-        self.effect_fn(map, self.hero, energy_spent)
-
 taunt_ability = Ability(
     name="Taunt",
     description="Until next turn, enemies will prioritize you over equidistant heroes.",

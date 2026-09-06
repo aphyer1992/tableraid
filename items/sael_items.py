@@ -1,10 +1,9 @@
 import random
 from game_events import GameEvent
 from game_conditions import Condition
-from game_targeting import TargetingContext
-from figure import FigureType
 from items.item_base import Item, ItemSlot
 from heroes.ability import Ability
+from combat_helpers import aoe_attack
 
 
 # ---------------------------------------------------------------------------
@@ -42,16 +41,20 @@ class StormsEye(Item):
         )
 
     def apply(self, hero, fight_map):
-        def listener(**kwargs):
-            figure = kwargs.get('figure')
-            if figure != hero.figure:
-                return
-            adjacent = fight_map.get_figures_within_distance(figure.position, 2)
-            for target in adjacent:
-                if target.targeting_parameters.get(TargetingContext.ENEMY_TARGETABLE, False) and target.figure_type in (FigureType.BOSS, FigureType.MINION):
-                    fight_map.deal_damage(figure, target, physical_damage=0, elemental_damage=1)
-                    print(f"{hero.name}: Storm's Eye — dealt 1 elemental to {target.name}.")
-        fight_map.events.register(GameEvent.FIGURE_MOVED, listener)
+        def effect_fn(figure, energy_spent, ui=None):
+            aoe_attack(figure, ui, range=2, elemental_damage=1)
+            print(f"{hero.name}: Storm's Eye — dealt 1 elemental to enemies within Range 2.")
+
+        storms_eye_ability = Ability(
+            name="Storm's Eye",
+            description="Move: deal 1 Elemental damage to all enemies within Range 2.",
+            effect_fn=effect_fn,
+            energy_cost=0,
+            move_cost=True,
+            hotkey=None,
+        )
+        storms_eye_ability.hero = hero
+        hero.abilities.append(storms_eye_ability)
 
 
 # ---------------------------------------------------------------------------

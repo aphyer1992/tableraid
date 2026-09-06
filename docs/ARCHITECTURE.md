@@ -22,12 +22,14 @@ frontend/ (React, Vite)  --HTTP-->  api/main.py (FastAPI)
 
 The engine (`map.py`, `figure.py`, `heroes/`, `encounters/`, `items/`,
 `events.py`, `conditions.py`, `combat_helpers.py`) has **no UI dependency**.
-Both `ui.py` (legacy tkinter) and `api/game_controller.py` (web) implement
-the same duck-typed interface that ability effects and card effects call:
-`hero_move`, `hero_attack`, `choose_friendly_target`, `execute_attack`. This
-is why `ability_effects.py` and `encounters/card_effects_*.py` never import
-tkinter or FastAPI — they just call `ui.hero_attack(...)` etc. and whichever
-concrete controller is active handles it.
+`api/game_controller.py`'s `GameController` implements a duck-typed
+interface that ability effects and card effects call: `hero_move`,
+`hero_attack`, `choose_friendly_target`, `execute_attack`. This is why
+`ability_effects.py` and `encounters/card_effects_*.py` never import
+FastAPI directly — they just call `ui.hero_attack(...)` etc. on whatever
+controller is passed in. (An earlier tkinter UI, `ui.py`, implemented the
+same interface before it was removed — the interface stayed duck-typed
+rather than becoming a formal base class.)
 
 ## API / session layer (`api/`)
 
@@ -37,8 +39,8 @@ concrete controller is active handles it.
   `action_cast_ability`, `action_select`, `action_end_turn`,
   `action_restart_round`, `action_cancel`). `phase` is one of `idle`,
   `placement`, `hero_turn`, `game_over`.
-- **`game_controller.py` — `GameController`**: the web equivalent of
-  `ui.py`. Instead of drawing anything, it stores a `pending_interaction`
+- **`game_controller.py` — `GameController`**: implements the engine's
+  duck-typed controller interface for the web. Instead of drawing anything, it stores a `pending_interaction`
   dict (`type`, `valid_choices`, `callback`, extras) describing what the
   player needs to click next. `GameSession.action_select(x, y)` resolves it
   by calling the stored callback. This is how e.g. "choose an attack target"

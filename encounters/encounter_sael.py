@@ -82,6 +82,10 @@ sael_cards = [
 ]
 
 class EncounterSael(EncounterBase):
+    # Number of blizzards sharing the track below, evenly spaced around it.
+    # A harder variant can bump this (e.g. 2 for a pair 180 degrees apart).
+    NUM_BLIZZARDS = 1
+
     def __init__(self):
         super().__init__()
         self.name = "Sael"
@@ -100,6 +104,16 @@ class EncounterSael(EncounterBase):
         self.special_tiles = {
             "blizzard_path": {'coords': blizzard_tiles, 'color' : "#aae9f7"}
         }
+        # The same border tiles, ordered into a single clockwise loop starting
+        # at the top-left corner. A blizzard's position is just an index into
+        # this track, so advancing it is a step forward, and placing several
+        # blizzards evenly apart is just spacing their starting indices out.
+        self.blizzard_track = (
+            [Coords(x, 8) for x in range(2, 9)] +       # top: left to right
+            [Coords(8, y) for y in range(7, 1, -1)] +   # right: top to bottom
+            [Coords(x, 2) for x in range(7, 1, -1)] +   # bottom: right to left
+            [Coords(2, y) for y in range(3, 8)]         # left: bottom to top
+        )
 
     def shuffle_deck(self):
         most_cards = [c for c in self.card_list if c["id"] != 10]
@@ -133,27 +147,49 @@ class EncounterSael(EncounterBase):
             lambda figure, roll_data, damage_type, **kwargs: sael_biting_cold_listener(figure, roll_data, damage_type, map)
         )
 
-        blizzard = Figure("Blizzard", FigureType.MARKER)
-        map.add_figure(blizzard, Coords(5, 8), on_occupied='displace')
+        # Blizzards start evenly spaced around the track, beginning at (5, 8).
+        start_index = self.blizzard_track.index(Coords(5, 8))
+        track_length = len(self.blizzard_track)
+        spacing = track_length // self.NUM_BLIZZARDS
+        for i in range(self.NUM_BLIZZARDS):
+            position = self.blizzard_track[(start_index + i * spacing) % track_length]
+            map.add_figure(Figure("Blizzard", FigureType.MARKER), position, on_occupied='displace')
 
-    def activate_blizzard(self):
-        print('Blizzard is moving...')
-        blizzard = self.map.get_figures_by_name("Blizzard")[0]
+    def _next_blizzard_position(self, position):
+        index = self.blizzard_track.index(position)
+        return self.blizzard_track[(index + 1) % len(self.blizzard_track)]
 
-        if blizzard.position.y == 2 and blizzard.position.x != 2: # move left along the bottom
-            self.map.move_figure(blizzard, Coords(blizzard.position.x - 1, blizzard.position.y))
-        elif blizzard.position.y != 8 and blizzard.position.x == 2: # move up along the left
-            self.map.move_figure(blizzard, Coords(blizzard.position.x, blizzard.position.y + 1))
-        elif blizzard.position.y == 8 and blizzard.position.x != 8: # move right along the top
-            self.map.move_figure(blizzard, Coords(blizzard.position.x + 1, blizzard.position.y))
-        elif blizzard.position.y != 2 and blizzard.position.x == 8: # move down along the right
-            self.map.move_figure(blizzard, Coords(blizzard.position.x, blizzard.position.y - 1))
-        else:
-            raise ValueError("Blizzard is in an unexpected position: {}".format(blizzard.position))
-        
+    def activate_blizzard(self, blizzard):
+        print('{} is moving...'.format(blizzard.name))
+        self.map.move_figure(blizzard, self._next_blizzard_position(blizzard.position))
+
         for hero in self.map.get_figures_by_type(FigureType.HERO, {TargetingContext.AOE_ABILITY_HITTABLE: True}):
             if self.map.distance_between(blizzard.position, hero.position) <= 2:
                 self.map.deal_damage(blizzard, hero, physical_damage=0, elemental_damage=1)
+
+    def activate_blizzards(self):
+        for blizzard in self.map.get_figures_by_name("Blizzard"):
+            self.activate_blizzard(blizzard)
+
+    def get_cell_highlights(self):
+        highlights = super().get_cell_highlights()
+        for blizzard in self.map.get_figures_by_name("Blizzard"):
+            highlights.append({
+                'kind': 'zone',
+                'coords': self.map.get_squares_within_distance(blizzard.position, 2),
+                'color': 'rgba(130,210,240,0.18)',
+            })
+
+            preview_pos = blizzard.position
+            for opacity in (0.55, 0.35):
+                preview_pos = self._next_blizzard_position(preview_pos)
+                highlights.append({
+                    'kind': 'icon',
+                    'coords': [preview_pos],
+                    'image': 'blizzard',
+                    'opacity': opacity,
+                })
+        return highlights
 
     def activate_elementals(self):
         elementals = self.map.get_figures_by_name("Frost Elemental")
@@ -167,7 +203,7 @@ class EncounterSael(EncounterBase):
         self.get_next_card()
 
     def perform_boss_turn(self):
-        self.activate_blizzard()
+        self.activate_blizzards()
         self.activate_elementals()
         self.activate_boss()
-        self.activate_blizzard()
+        self.activate_blizzards()

@@ -37,7 +37,7 @@ const VALID_COLORS = {
   default: 'rgba(100,180,255,0.45)',
 }
 
-export default function Cell({ x, y, figures, isValid, pendingType, specialColor, cellSize, onClick, onMouseDown, onMouseUp, isCursor, attackHeroName, onCellAttack, moveHeroName, onCellMove, blizzardHit, blizzardNextIndex, moveCostInfo }) {
+export default function Cell({ x, y, figures, isValid, pendingType, specialColor, cellSize, onClick, onMouseDown, onMouseUp, isCursor, attackHeroName, onCellAttack, moveHeroName, onCellMove, zoneColor, icons, moveCostInfo }) {
   // Determine background
   let bg = '#222'
   if (specialColor) bg = specialColor
@@ -86,33 +86,37 @@ export default function Cell({ x, y, figures, isValid, pendingType, specialColor
 
   return (
     <div style={style} onClick={isValid ? onClick : undefined} onMouseDown={onMouseDown} onMouseUp={onMouseUp}>
-      {/* Blizzard danger zone — faint blue tint on all hit squares */}
-      {blizzardHit && (
+      {/* Encounter-provided danger zone — faint tint on all hit squares */}
+      {zoneColor && (
         <div style={{
           position: 'absolute', inset: 0,
-          background: 'rgba(130,210,240,0.18)',
+          background: zoneColor,
           pointerEvents: 'none',
           zIndex: 1,
         }} />
       )}
 
-      {/* Blizzard next-move preview — translucent icon on destination squares */}
-      {blizzardNextIndex != null && (
+      {/* Encounter-provided preview icons (e.g. a hazard's next-move warning) */}
+      {icons && icons.length > 0 && (
         <div style={{
           position: 'absolute', inset: 0,
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           pointerEvents: 'none',
           zIndex: 2,
         }}>
-          <img
-            src="/images/blizzard.png"
-            alt="Blizzard incoming"
-            style={{
-              width: 36, height: 36,
-              borderRadius: '50%',
-              opacity: blizzardNextIndex === 0 ? 0.55 : 0.35,
-            }}
-          />
+          {icons.map((icon, i) => (
+            <img
+              key={i}
+              src={`/images/${icon.image}.png`}
+              alt=""
+              style={{
+                width: 36, height: 36,
+                borderRadius: '50%',
+                opacity: icon.opacity,
+                position: i > 0 ? 'absolute' : 'relative',
+              }}
+            />
+          ))}
         </div>
       )}
 

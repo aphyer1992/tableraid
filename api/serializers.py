@@ -117,14 +117,13 @@ def serialize_map(game_map, heroes):
             })
         cells.append(row)
 
-    # Special tiles (lava, blizzard borders, etc.)
-    special_tiles = {}
-    if hasattr(game_map.encounter, 'special_tiles'):
-        for tile_name, tile_data in game_map.encounter.special_tiles.items():
-            special_tiles[tile_name] = {
-                'color': tile_data.get('color'),
-                'coords': [{'x': c.x, 'y': c.y} for c in tile_data.get('coords', [])],
-            }
+    # Cell highlights: terrain coloring, hazard danger zones, preview icons -
+    # whatever the encounter wants to draw on the board, recomputed every turn.
+    cell_highlights = [
+        {**{k: v for k, v in highlight.items() if k != 'coords'},
+         'coords': [{'x': c.x, 'y': c.y} for c in highlight['coords']]}
+        for highlight in game_map.encounter.get_cell_highlights()
+    ]
 
     return {
         'width': game_map.width,
@@ -132,7 +131,7 @@ def serialize_map(game_map, heroes):
         'cells': cells,
         'current_round': game_map.current_round,
         'heroes_activated': game_map.heroes_activated,
-        'special_tiles': special_tiles,
+        'cell_highlights': cell_highlights,
     }
 
 

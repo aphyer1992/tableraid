@@ -3,10 +3,6 @@ class EncounterBase:
         self.name = "Base Encounter"
         self.map = None  # Will be set as we join to a map object
 
-    def get_name(self) -> str:
-        """Returns the unique identifier for the encounter."""
-        return self.name
-    
     def get_boss_display_info(self):
         """
         Returns a list of display items for the boss panel.
@@ -25,3 +21,29 @@ class EncounterBase:
 
     def get_map_dimensions(self):
         return(11, 11)  # Default dimensions, can be overridden
+
+    def get_cell_highlights(self):
+        """
+        Cell overlays for the web frontend, recomputed every time the map is
+        serialized (whether or not they actually change turn to turn). This
+        is the single hook for anything that colors or decorates map cells.
+
+        Returns a list of highlight dicts, each with a 'kind':
+          {'kind': 'ground', 'coords': [Coords, ...], 'color': <css color>}
+              Base tile color, e.g. terrain (opaque, replaces the cell background).
+          {'kind': 'zone', 'coords': [Coords, ...], 'color': <css color>}
+              Translucent overlay, e.g. a hazard's current danger area.
+          {'kind': 'icon', 'coords': [Coords, ...], 'image': <name>, 'opacity': <0-1>}
+              Preview icon overlay, e.g. a hazard's next-move warning.
+        See api/serializers.serialize_map for how these are turned into JSON.
+
+        Default implementation turns self.special_tiles (if the subclass set
+        one up) into 'ground' highlights, so subclasses that only need static
+        terrain coloring can keep populating that attribute and get 'ground'
+        highlights for free; override this (calling super() for the ground
+        tiles) to add zones/icons for anything state-dependent.
+        """
+        return [
+            {'kind': 'ground', 'coords': tile_data['coords'], 'color': tile_data['color']}
+            for tile_data in getattr(self, 'special_tiles', {}).values()
+        ]

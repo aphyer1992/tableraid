@@ -15,11 +15,6 @@ def sael_biting_cold_listener(figure, roll_data, damage_type, map):
         figure.current_health -= 1
         figure.add_condition(Condition.SLOWED, 1)
 
-def sael_avalanche_knockback_listener(figure, damage_taken, damage_source, map):
-    if figure.figure_type == FigureType.HERO and isinstance(damage_source, Figure) and damage_source.figure_type == FigureType.BOSS:
-        map.knock_back(figure, damage_source.position, damage_taken['physical_damage_taken'])
-
-
 def sael_avalanche_crush(map, sael):
     def knockback_listener(figure, damage_taken, damage_source, **kwargs):
         if figure.figure_type == FigureType.HERO and isinstance(damage_source, Figure) and damage_source.figure_type == FigureType.BOSS:

@@ -168,12 +168,6 @@ class Map:
     def get_square_contents(self, coords):
         return self.cell_contents[coords.y][coords.x]
     
-    def get_figure_by_id(self, figure_id):
-        for figure in self.figures:
-            if figure.id == figure_id:
-                return figure
-        return None
-    
     def get_figures_by_type(self, figure_type, targeting_filters=None):
         """
         Get figures by type, optionally filtered by targeting parameters.

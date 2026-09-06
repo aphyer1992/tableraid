@@ -17,11 +17,11 @@ the final piece of content, just the current WIP one.
 
 ## UI
 
-- **`ui.py` (tkinter)** is legacy/frozen. It was the original interface;
-  the web frontend (`frontend/` + `api/`) is now the actively developed UI
-  and where new feature work happens. Don't extend `ui.py` for new
-  abilities/encounters — implement against `GameController`'s interface
-  instead (see [ARCHITECTURE.md](ARCHITECTURE.md)).
+- The original tkinter UI (`ui.py`, plus its `main.py` entry point and the
+  tkinter encounter-select screen in the top-level `campaign.py`) has been
+  removed now that the web frontend is functional. `frontend/` + `api/` is
+  the only UI; implement new abilities/encounters against `GameController`'s
+  interface (see [ARCHITECTURE.md](ARCHITECTURE.md)).
 - The web UI itself is still young (`first shot at web UI` /
   `latest web ui` / `some attempts at UI` are the most recent commits) —
   expect rough edges in `frontend/src/App.jsx` and friends.

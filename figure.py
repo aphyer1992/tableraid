@@ -62,20 +62,6 @@ class Figure:
         self.map.events.trigger(GameEvent.GET_MOVE, figure=self, move_data=move_data)
         return move_data["value"]
 
-    def get_representation_text(self):
-        if self.fixed_representation:
-            return self.fixed_representation
-        elif self.figure_type == FigureType.HERO:
-            return('{}\n{}/{}'.format(self.name[0:2], self.current_health, self.max_health))    
-        elif self.figure_type == FigureType.BOSS:
-            return('{}\n{}/{}'.format(self.name[0:5], self.current_health, self.max_health))
-        elif self.figure_type == FigureType.MINION:
-            # Use prefix if available (for Charr minions), otherwise use name
-            prefix = self.get_effect('prefix', self.name[0:2])
-            return('{}\n{}/{}'.format(prefix, self.current_health, self.max_health))
-        else:
-            return(self.name[0:2])
-        
     def roll_defense(self, damage_type, damage_source=None):
         if damage_type == 'Physical':
             effective_def = self.physical_def
@@ -128,9 +114,6 @@ class Figure:
         else:
             self.active_effects[effect_key] = effect_value
 
-    def remove_effect(self, effect):
-        self.active_effects.pop(effect, None)
-
     def get_effect(self, effect_key, default_value=None):
         return self.active_effects.get(effect_key, default_value)
 
@@ -160,9 +143,3 @@ class Figure:
     def get_condition(self, condition, default_value=None):
         condition_name = self._normalize_condition_name(condition)
         return self.conditions.get(condition_name, default_value)
-    
-    def start_figure_action(self):
-        self.map.events.trigger(GameEvent.START_FIGURE_ACTION, figure=self)
-        
-    def end_figure_action(self):
-        self.map.events.trigger(GameEvent.END_FIGURE_ACTION, figure=self)
