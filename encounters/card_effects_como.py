@@ -301,7 +301,9 @@ def como_form_champion_attack(map, como):
     make_enemy_move(map, enemy=como, player=target_hero)
     
     if map.distance_between(como.position, target_hero.position) <= como.attack_range:
-        # Deal damage to primary target
+        # Deal damage to primary target. Grab its square first: if this kills it,
+        # target_hero.position becomes None but the line behind it still gets hit.
+        target_pos = target_hero.position
         map.deal_damage(como, target_hero, physical_damage=5, elemental_damage=0)
         
         # Hit targets in a line behind the primary target
@@ -309,7 +311,7 @@ def como_form_champion_attack(map, como):
         # angle_threshold = cos(10°) ≈ 0.985
         target_area = map.squares_within_cone(
             origin=como.position, 
-            target=target_hero.position, 
+            target=target_pos, 
             distance=4, 
             angle_threshold=0.995
         )
@@ -343,11 +345,12 @@ def como_form_inferno_attack(map, como):
     make_enemy_move(map, enemy=como, player=target_hero)
     
     if map.distance_between(como.position, target_hero.position) <= como.attack_range:
-        # Deal damage to primary target
+        # Deal damage to primary target (grab its square first in case this kills it)
+        target_pos = target_hero.position
         map.deal_damage(como, target_hero, physical_damage=2, elemental_damage=2)
         
         # Deal 1 elemental to other heroes within range 1 of target (excluding primary target)
-        nearby_heroes = map.get_figures_within_distance(target_hero.position, 1)
+        nearby_heroes = map.get_figures_within_distance(target_pos, 1)
         for hero in nearby_heroes:
             if hero.figure_type == FigureType.HERO and hero != target_hero:
                 map.deal_damage(como, hero, physical_damage=0, elemental_damage=1)

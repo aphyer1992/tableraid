@@ -74,11 +74,17 @@ def across_ignite_arrows(map):
             minion.add_effect('ignite_arrows', True, overwrite=True)
             stalkers_with_ignite.append(minion)
     
-    # Create a damage listener that applies splash damage when Stalkers attack
+    # Create a damage listener that applies splash damage when Stalkers attack.
+    # The splash is itself Stalker damage, so guard against it triggering a further
+    # splash (which bounced between adjacent heroes until RecursionError).
+    splashing = False
+
     def ignite_arrows_listener(figure, damage_taken, damage_source, **kwargs):
+        nonlocal splashing
         # Only trigger for Stalkers with ignite_arrows effect
         # figure = target (hero being damaged), damage_source = attacker (Stalker)
-        if (damage_source and 
+        if (not splashing and
+            damage_source and 
             isinstance(damage_source, Figure) and
             damage_source.figure_type == FigureType.MINION and
             damage_source.get_effect('minion_type') == CharrMinionType.STALKER.value and
@@ -89,11 +95,15 @@ def across_ignite_arrows(map):
             adjacent_positions = (map.get_horver_neighbors(figure.position) + 
                                 map.get_diag_neighbors(figure.position))
             
-            for pos in adjacent_positions:
-                for fig in map.get_square_contents(pos):
-                    if fig.figure_type == FigureType.HERO and fig != figure:
-                        print(f"{damage_source.name}'s ignited arrow splashes to {fig.name}!")
-                        map.deal_damage(damage_source, fig, physical_damage=0, elemental_damage=1)
+            splash_targets = [fig for pos in adjacent_positions for fig in map.get_square_contents(pos)
+                              if fig.figure_type == FigureType.HERO and fig != figure]
+            splashing = True
+            try:
+                for fig in splash_targets:
+                    print(f"{damage_source.name}'s ignited arrow splashes to {fig.name}!")
+                    map.deal_damage(damage_source, fig, physical_damage=0, elemental_damage=1)
+            finally:
+                splashing = False
     
     # Register the listener (persists beyond this turn)
     map.events.register(GameEvent.DAMAGE_TAKEN, ignite_arrows_listener)

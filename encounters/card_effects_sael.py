@@ -70,7 +70,10 @@ def sael_chilling_winds(map, sael):
 
 def sael_frost_tomb(map, sael):
     basic_action(map, sael)
-    target_hero = random.choice(map.get_figures_by_type(FigureType.HERO, {TargetingContext.ENEMY_TARGETABLE: True}))
+    candidates = map.get_figures_by_type(FigureType.HERO, {TargetingContext.ENEMY_TARGETABLE: True})
+    if not candidates:
+        return  # every remaining hero is already entombed/untargetable (or the basic action killed the last one)
+    target_hero = random.choice(candidates)
     tomb = Figure("Frost Tomb", FigureType.MINION, health=5, physical_def=4, elemental_def=4, move=0, cell_color="#0D126B")
     tomb.targeting_parameters[TargetingContext.RENDERING_PRIORITY] = 1 # in front of the hero.
     map.add_figure(tomb, target_hero.position, on_occupied='colocate')
@@ -122,7 +125,8 @@ def sael_frost_tomb(map, sael):
 
 def sael_whirlwind(map, sael):
     target_hero = choose_target_hero(map, sael)
-    make_enemy_move(map, enemy=sael, player=target_hero)
+    if target_hero:  # no targetable hero (e.g. all entombed): stay put, still whirl
+        make_enemy_move(map, enemy=sael, player=target_hero)
     aoe_attack(sael, map, range=2, 
                physical_damage=sael.physical_dmg, 
                elemental_damage=sael.elemental_dmg + 1, 
@@ -130,6 +134,8 @@ def sael_whirlwind(map, sael):
 
 def sael_frost_breath(map, sael):
     target_hero = choose_target_hero(map, sael)
+    if not target_hero:
+        return
     make_enemy_move(map, enemy=sael, player=target_hero)
 
     if map.distance_between(sael.position, target_hero.position) <= sael.attack_range:
@@ -160,7 +166,8 @@ def sael_ice_collapse_listener(map):
 
 def sael_ice_collapse(map, sael):
     basic_action(map, sael)
-    target_heroes = random.sample(map.get_figures_by_type(FigureType.HERO, {TargetingContext.ENEMY_TARGETABLE: True}), 2)
+    candidates = map.get_figures_by_type(FigureType.HERO, {TargetingContext.ENEMY_TARGETABLE: True})
+    target_heroes = random.sample(candidates, min(2, len(candidates)))  # fewer than 2 left: mark what's there
     for hero in target_heroes:
         incoming_ice = Figure("Incoming Ice", FigureType.MARKER, cell_color="#FFB6C1")
         map.add_figure(incoming_ice, hero.position, on_occupied='colocate')

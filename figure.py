@@ -115,7 +115,10 @@ class Figure:
             self.active_effects[effect_key] = effect_value
 
     def get_effect(self, effect_key, default_value=None):
-        return self.active_effects.get(effect_key, default_value)
+        # add_effect(key, None) is the codebase's idiom for clearing an effect, so a
+        # stored None means "not set" and falls back to the default.
+        value = self.active_effects.get(effect_key)
+        return default_value if value is None else value
 
     def _normalize_condition_name(self, condition_name):
         """Convert condition name to string, supporting both Condition enum and string inputs."""
