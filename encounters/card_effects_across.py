@@ -91,16 +91,15 @@ def across_ignite_arrows(map):
             damage_source.get_effect('ignite_arrows') and
             figure.figure_type == FigureType.HERO):
             
-            # Find heroes adjacent to the target
-            adjacent_positions = (map.get_horver_neighbors(figure.position) + 
-                                map.get_diag_neighbors(figure.position))
-            
-            splash_targets = [fig for pos in adjacent_positions for fig in map.get_square_contents(pos)
-                              if fig.figure_type == FigureType.HERO and fig != figure]
+            # 1 Elemental to the target and every hero adjacent to it (range 1 incl. its own square)
+            blast_positions = ([figure.position] + map.get_horver_neighbors(figure.position) +
+                               map.get_diag_neighbors(figure.position))
+            splash_targets = [fig for pos in blast_positions for fig in map.get_square_contents(pos)
+                              if fig.figure_type == FigureType.HERO]
             splashing = True
             try:
                 for fig in splash_targets:
-                    print(f"{damage_source.name}'s ignited arrow splashes to {fig.name}!")
+                    print(f"{damage_source.name}'s ignited arrow explodes, hitting {fig.name}!")
                     map.deal_damage(damage_source, fig, physical_damage=0, elemental_damage=1)
             finally:
                 splashing = False
