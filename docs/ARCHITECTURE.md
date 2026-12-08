@@ -96,13 +96,26 @@ rather than becoming a formal base class.)
 
 ## Restart Round (`game_state_snapshot.py`)
 
-`GameStateSnapshot` deep-copies map/figure/encounter state (including RNG
-state via `random.getstate()`) at the start of each hero turn
-(`GameSession.action_place_hero` / `action_end_turn`). `action_restart_round`
-restores it, letting a player retry a round if they misplay — this only
-works forward within the round that hasn't had a boss turn yet, and cannot
-resurrect figures removed since the snapshot (the code prints a warning and
-gives up in that case, rather than trying to recreate them).
+`GameStateSnapshot` copies the *whole* fight graph — `{map, heroes,
+controller}` and everything reachable from them: figures, encounter, the
+`EventManager` and every registered listener closure — plus the RNG state.
+`GameSession._take_snapshot()` is called at the start of each hero turn
+(the undo baseline, `undo_stack[0]`) and before each undoable action.
+Restoring (`_restore_snapshot`) builds a fresh copy and *swaps* it in for
+`session.map`/`heroes`/`controller`; nothing is patched in place. So figures
+killed since the snapshot come back, listeners registered or deregistered
+since are reverted, and a snapshot can be restored repeatedly.
+
+The copy is an in-memory pickle with two hooks (see the module docstring):
+closures are rebuilt with their cells copied through the same memo (stock
+`copy.deepcopy` treats functions as atomic, which would leave restored
+listeners pointing at the old figures), and code objects, module globals,
+plain module-level functions and *pinned* objects are shared by reference.
+`GameSession` is pinned because its win/loss listener closes over `self`.
+Rule for new code: anything outside the fight that a listener closes over
+must be pinned, and nothing outside the fight should hold long-lived
+references to figures/heroes (always go through `session.map`/`session.heroes`,
+since restore replaces them). `test_restart.py` covers this.
 
 ## Event/effect wiring patterns worth knowing before writing new content
 
@@ -110,9 +123,8 @@ gives up in that case, rather than trying to recreate them).
   card effects: `modify_stat_temporarily` (delta a stat, auto-revert on a
   given event — default `HERO_TURN_START`) and `register_temporary_listener`
   / `schedule_callback` (auto-deregistering listeners) — prefer these over
-  hand-rolling revert logic, since GameStateSnapshot's restore path assumes
-  effects are either encoded in `active_effects`/`conditions` or cleaned up
-  via one of these rather than left as untracked closures.
+  hand-rolling revert logic. (Undo/restart no longer depend on this — they
+  copy listener closures too — but it keeps effects correct within a round.)
 - `combat_helpers.py`'s `aoe_attack`/`aoe_attack_adjacent`/
   `aoe_attack_all_heroes` duck-type on whether they're given a UI (has
   `execute_attack`) or a raw `map` — same function serves hero abilities and

@@ -27,6 +27,7 @@ npm run build       # production build
 python test_movement.py     # pathfinding/movement (diagonal cost, hazards, flee, vanish)
 python test_api.py          # API/GameSession action flow
 python test_events.py       # event system
+python test_restart.py      # undo / restart round restores the whole fight (dead minions, listeners)
 python test_hazard_enemy.py # diagnostic script for a specific hazard-pathfinding edge case
 
 # Lint (see .pylintrc for disabled checks — mostly style rules are off, design/correctness checks stay on)
@@ -45,11 +46,11 @@ There's no single "run all tests" entrypoint — run the test files individually
 - **`heroes/ability.py`** / **`ability_effects.py`** — ability costs (`energy_cost`, `move_cost`, `attack_cost`, `variable_cost`) and their effects.
 - **`events.py`** (`EventManager`, observer pattern) + **`game_events.py`** (`GameEvent` enum) — `map.events.register(GameEvent.X, callback)` / `.trigger(GameEvent.X, **kwargs)`. This is the backbone most cross-cutting behavior (conditions, items, ability effects) hooks into.
 - **`game_conditions.py`** (the `Condition` enum) + **`conditions.py`** (listeners that tick/apply them) — status effects like Burn, Bleed, Regen, Slowed, Stunned, Shielded.
-- **`event_helpers.py`** — reusable primitives for effect code: `modify_stat_temporarily` (delta a stat, auto-revert on an event) and `register_temporary_listener`/`schedule_callback` (auto-deregistering listeners). Prefer these over hand-rolled revert logic — `GameStateSnapshot`'s restore path assumes effects live in `active_effects`/`conditions` or are cleaned up this way, not as untracked closures.
+- **`event_helpers.py`** — reusable primitives for effect code: `modify_stat_temporarily` (delta a stat, auto-revert on an event) and `register_temporary_listener`/`schedule_callback` (auto-deregistering listeners). Prefer these over hand-rolled revert logic.
 - **`combat_helpers.py`** — `aoe_attack`/`aoe_attack_adjacent`/`aoe_attack_all_heroes`, which duck-type on being passed a UI (has `execute_attack`) or a raw `map`, so the same function serves hero abilities and enemy/card effects.
 - **`encounters/`** — one file per boss (`encounter_sael.py`, `encounter_como.py`, `encounter_across.py`) subclassing `EncounterBase` (`setup_map()`, `perform_boss_turn()`, `get_boss_display_info()`), plus a `card_effects_*.py` per boss and shared `enemy_ai.py` for targeting.
 - **`items/`** — boss-specific gear (`sael_items.py`); `Item.apply(hero, map)` runs once at fight start, usually registering an event listener.
-- **`game_state_snapshot.py`** — deep-copies map/figure/encounter state (including RNG state) at the start of each hero turn to support "Restart Round".
+- **`game_state_snapshot.py`** — copies the whole fight graph (map, encounter, figures, heroes, controller, event-listener closures, RNG state) for Undo and "Restart Round"; restore swaps a fresh copy in rather than patching state. Objects outside the fight that a listener closes over (e.g. `GameSession`) must be passed as `pinned`. See ARCHITECTURE.md.
 
 ### API / web layer (`api/`)
 

@@ -136,14 +136,14 @@ class GameSession:
         if not self.placement_queue:
             self.phase = 'hero_turn'
             self.map.begin_hero_turn()
-            self.undo_stack = [GameStateSnapshot(self.map)]
+            self.undo_stack = [self._take_snapshot()]
             self.log_messages.append("All heroes placed. Hero turn begins!")
 
     def action_activate_hero(self, hero_name: str):
         if self.controller.pending_interaction is not None:
             raise ValueError("Resolve or cancel the pending interaction first")
         hero = self._get_hero(hero_name)
-        self.undo_stack.append(GameStateSnapshot(self.map))
+        self.undo_stack.append(self._take_snapshot())
         if not hero.activate():
             self.undo_stack.pop()  # no-op action; discard the wasted snapshot
             raise ValueError(f"Cannot activate {hero_name}")
@@ -157,7 +157,7 @@ class GameSession:
         hero = self._get_hero(hero_name)
         if not hero.move_available:
             raise ValueError(f"{hero_name} has no move available")
-        self.undo_stack.append(GameStateSnapshot(self.map))
+        self.undo_stack.append(self._take_snapshot())
         self._trim_undo_stack()
         hero.move_available = False
         self.controller.hero_move(hero)
@@ -174,7 +174,7 @@ class GameSession:
         hero = self._get_hero(hero_name)
         if not hero.attack_available:
             raise ValueError(f"{hero_name} has no attack available")
-        self.undo_stack.append(GameStateSnapshot(self.map))
+        self.undo_stack.append(self._take_snapshot())
         self._trim_undo_stack()
         hero.attack_available = False
         self.controller.hero_attack(hero)
@@ -207,7 +207,7 @@ class GameSession:
         else:
             energy_amount = ability.effective_cost()
 
-        self.undo_stack.append(GameStateSnapshot(self.map))
+        self.undo_stack.append(self._take_snapshot())
         self._trim_undo_stack()
         hero.spend_energy(energy_amount)
         hero.energy_spent_abilities += energy_amount
@@ -253,7 +253,7 @@ class GameSession:
         self.map.end_hero_turn()
         self.map.execute_boss_turn()
         self.map.begin_hero_turn()
-        self.undo_stack = [GameStateSnapshot(self.map)]
+        self.undo_stack = [self._take_snapshot()]
         self.log_messages.append(f"Round {self.map.current_round} begins")
 
     def action_restart_round(self):
@@ -261,7 +261,7 @@ class GameSession:
         if not self.undo_stack:
             raise ValueError("No snapshot available")
         baseline = self.undo_stack[0]
-        baseline.restore(self.map)
+        self._restore_snapshot(baseline)
         self.undo_stack = [baseline]
         self.controller.pending_interaction = None
         self.phase = 'hero_turn'
@@ -274,7 +274,7 @@ class GameSession:
         if len(self.undo_stack) <= 1:
             raise ValueError("Nothing to undo this round")
         snapshot = self.undo_stack.pop()
-        snapshot.restore(self.map)
+        self._restore_snapshot(snapshot)
         self.log_messages.append("Action undone")
 
     def action_cancel(self):
@@ -310,6 +310,22 @@ class GameSession:
             if h.name == hero_name:
                 return h
         raise ValueError(f"Hero '{hero_name}' not found")
+
+    def _take_snapshot(self) -> GameStateSnapshot:
+        """Deep-copy the whole fight (map, encounter, listeners, heroes, controller).
+        The session itself is pinned: its FIGURE_REMOVED listener closes over `self`,
+        and we want that closure to keep pointing at this live session, not a copy."""
+        return GameStateSnapshot(
+            {'map': self.map, 'heroes': self.heroes, 'controller': self.controller},
+            pinned=(self,),
+        )
+
+    def _restore_snapshot(self, snapshot: GameStateSnapshot):
+        """Swap in a fresh copy of the snapshotted fight in place of the current one."""
+        state = snapshot.restore()
+        self.map = state['map']
+        self.heroes = state['heroes']
+        self.controller = state['controller']
 
     def _trim_undo_stack(self):
         """Cap undo history defensively, always keeping the round-start baseline at [0]."""
