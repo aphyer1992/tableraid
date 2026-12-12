@@ -12,13 +12,16 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from api.game_session import GameSession, _resolve_display_names
+from api.game_session import GameSession, _resolve_display_names, get_encounter_display_name
 from figure import FigureType
+from items.sael_items import ALL_ITEMS as SAEL_ITEMS
 
 CAMPAIGN_BOSS_ORDER = ['sael', 'como']
 
+# Which items drop from each boss. Derived from each boss's own item list
+# (items/<boss>_items.py) rather than hand-copied, so the two can't drift.
 BOSS_LOOT_TABLES = {
-    'sael': ['frozen_crown', 'storms_eye', 'icicle_shards', 'glacial_bulwark', 'robes_of_true_ice', 'mana_storm_potion'],
+    'sael': [item.id for item in SAEL_ITEMS],
 }
 
 
@@ -99,11 +102,20 @@ class CampaignSession:
         from items import get_item
         for entry in party:
             hero_obj = self.current_fight._get_hero(entry['display_name'])
+            n_base_abilities = len(hero_obj.abilities)
             for item_id in entry['loot']:
                 get_item(item_id).apply(hero_obj, self.current_fight.map)
+            # Item actives (e.g. Storm's Eye) get number hotkeys 1, 2, 3... in item order
+            item_actives = [a for a in hero_obj.abilities[n_base_abilities:] if not a.passive and not a.hotkey]
+            for number, ability in enumerate(item_actives, start=1):
+                ability.hotkey = str(number)
+            if self.current_fight.game_log is not None:
+                self.current_fight.game_log.record(
+                    'items', hero=entry['display_name'], items=[get_item(i).name for i in entry['loot']],
+                    item_ids=list(entry['loot']))
 
         self.phase = 'fight'
-        self.log.append(f"Week {self.week}: Fighting {boss_id.capitalize()}.")
+        self.log.append(f"Week {self.week}: Fighting {get_encounter_display_name(boss_id)}.")
 
     # -------------------------------------------------------------------------
     # Fight outcome
@@ -114,7 +126,7 @@ class CampaignSession:
         if self.phase != 'fight':
             raise ValueError("Not in fight")
         boss_id = CAMPAIGN_BOSS_ORDER[self.boss_index]
-        self.log.append(f"Week {self.week}: Resigned fight against {boss_id.capitalize()}. Advancing to Week {self.week + 1}.")
+        self.log.append(f"Week {self.week}: Resigned fight against {get_encounter_display_name(boss_id)}. Advancing to Week {self.week + 1}.")
         self.week += 1
         self.boss_index = 0
         self.week_party = []
@@ -131,12 +143,12 @@ class CampaignSession:
         boss_id = CAMPAIGN_BOSS_ORDER[self.boss_index]
 
         if victory:
-            self.log.append(f"Week {self.week}: {boss_id.capitalize()} defeated!")
+            self.log.append(f"Week {self.week}: {get_encounter_display_name(boss_id)} defeated!")
             loot_table = BOSS_LOOT_TABLES.get(boss_id, [])
             self.pending_loot = random.sample(loot_table, min(2, len(loot_table)))
             self.phase = 'loot'
         else:
-            self.log.append(f"Week {self.week}: Defeated by {boss_id.capitalize()}. Advancing to Week {self.week + 1}.")
+            self.log.append(f"Week {self.week}: Defeated by {get_encounter_display_name(boss_id)}. Advancing to Week {self.week + 1}.")
             self.week += 1
             self.boss_index = 0
             self.week_party = []
@@ -164,7 +176,7 @@ class CampaignSession:
         else:
             self.phase = 'hub'
             next_boss = CAMPAIGN_BOSS_ORDER[self.boss_index]
-            self.log.append(f"Week {self.week} continues — next: {next_boss.capitalize()}.")
+            self.log.append(f"Week {self.week} continues — next: {get_encounter_display_name(next_boss)}.")
 
     # -------------------------------------------------------------------------
     # Roster management

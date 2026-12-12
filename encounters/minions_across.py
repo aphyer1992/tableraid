@@ -1,5 +1,6 @@
 """Activation functions for Charr minions in the Across the Wall encounter"""
 
+import combat_trace
 import random
 from coords import Coords
 from figure import FigureType
@@ -80,12 +81,13 @@ def activate_ash_walkers(encounter, map, minion_type_value):
                     
                     if splash_targets:
                         print(f"{minion.name}'s attack splashes to nearby heroes!")
-                        for hero in splash_targets:
-                            splash_damage = map.deal_damage(minion, hero, physical_damage=0, elemental_damage=damage_amount)
-                            # Life Siphon also heals from splash damage
-                            if is_life_siphon and splash_damage > 0:
-                                minion.heal(splash_damage, source=minion)
-                                print(f"{minion.name} heals {splash_damage} HP from Life Siphon splash!")
+                        with combat_trace.simultaneous():
+                            for hero in splash_targets:
+                                splash_damage = map.deal_damage(minion, hero, physical_damage=0, elemental_damage=damage_amount)
+                                # Life Siphon also heals from splash damage
+                                if is_life_siphon and splash_damage > 0:
+                                    minion.heal(splash_damage, source=minion)
+                                    print(f"{minion.name} heals {splash_damage} HP from Life Siphon splash!")
 
 
 def activate_flamecallers(encounter, map, minion_type_value):

@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from game_targeting import TargetingContext
 from effects_display import EFFECTS_DISPLAY
+from attack_colors import attack_color
 
 
 def _sanitize_boss_display(items):
@@ -54,6 +55,7 @@ def serialize_figure(figure, game_map):
         'conditions': dict(figure.conditions),
         'active_effects': dict(figure.active_effects),
         'cell_color': figure.cell_color,
+        'icon': figure.icon,
         'fixed_representation': figure.fixed_representation,
         'rendering_priority': figure.targeting_parameters.get(TargetingContext.RENDERING_PRIORITY, 0),
         'effects_display': effects,
@@ -84,6 +86,7 @@ def serialize_hero(hero, game_map):
     pos = game_map.get_figure_position(fig) if fig.map else None
     return {
         'name': hero.name,
+        'is_dead': fig.current_health <= 0,
         'current_energy': hero.current_energy,
         'max_energy': hero.max_energy,
         'activated': hero.activated,
@@ -166,3 +169,103 @@ def serialize_session(session):
         'undo_available': len(session.undo_stack) > 1,
         'log': session.log_messages[-20:],
     }
+
+# ---------------------------------------------------------------------------
+# Animation steps (see combat_trace.py)
+# ---------------------------------------------------------------------------
+
+def _xy(coords):
+    return {'x': coords.x, 'y': coords.y} if coords is not None else None
+
+
+def _figure_ref(figure, game_map):
+    if figure is None or not hasattr(figure, 'figure_type'):
+        return None
+    pos = game_map.positions.get(figure)
+    return {'id': getattr(figure, 'id', None), 'name': figure.name, 'type': figure.figure_type.value,
+            'position': _xy(pos)}
+
+
+def serialize_trace_step(kind, data, session):
+    """Turn one combat_trace record into a JSON animation step for the frontend.
+
+    Each step carries the board (and hero panel) as it stands right after the
+    recorded moment, so the client can animate from the previous step's board
+    into this one and never needs to re-implement any game logic."""
+    game_map = session.map
+    step = {'kind': kind}
+    if 'figure' in data:
+        step['figure'] = _figure_ref(data['figure'], game_map)
+    if kind == 'attack':
+        step['source'] = _figure_ref(data['source'], game_map)
+        step['target'] = _figure_ref(data['target'], game_map)
+        step['physical'] = data.get('physical', 0)
+        step['elemental'] = data.get('elemental', 0)
+        step['color'] = attack_color(data['source'], step['physical'], step['elemental'])
+    elif kind == 'aoe':
+        step['source'] = _figure_ref(data['source'], game_map)
+        step['origin'] = _xy(data['origin'])
+        step['radius'] = data.get('radius')  # None = whole board
+        if data.get('toward') is not None:  # a cone: drawn as an arc of the ring
+            step['toward'] = _xy(data['toward'])
+            step['half_angle'] = data.get('half_angle', 45)
+        step['color'] = attack_color(data['source'], data.get('physical', 0), data.get('elemental', 0))
+    elif kind == 'defense':
+        step['rolls'] = list(data['rolls'])
+    elif kind in ('hp', 'heal'):
+        step['amount'] = data['amount']
+    elif kind == 'move':
+        step['path'] = [_xy(c) for c in data['path']]
+    elif kind == 'banner':
+        step['text'] = data['text']
+    step['map'] = serialize_map(game_map, session.heroes)
+    step['heroes'] = [serialize_hero(h, game_map) for h in session.heroes]
+    return step
+
+
+class TraceStepRecorder:
+    """combat_trace listener that collects serialized animation steps for one
+    action. Consecutive single-square moves of the same figure (enemy AI moves
+    one square at a time) are merged into one step with the full path, so the
+    frontend shows one continuous slide. Records inside a
+    combat_trace.simultaneous() block become one {'kind': 'group', 'steps': [...]}
+    step, which the frontend plays as a single beat."""
+
+    def __init__(self, session):
+        self.session = session
+        self.steps = []
+        self._group_depth = 0
+        self._group = None
+
+    @staticmethod
+    def _append(steps, step):
+        prev = steps[-1] if steps else None
+        if (step['kind'] == 'move' and prev is not None and prev['kind'] == 'move'
+                and prev['figure'] and step['figure']
+                and prev['figure']['id'] == step['figure']['id']
+                and prev['path'][-1] == step['path'][0]):
+            prev['path'].extend(step['path'][1:])
+            prev['figure'] = step['figure']
+            prev['map'] = step['map']
+            prev['heroes'] = step['heroes']
+            return
+        steps.append(step)
+
+    def __call__(self, kind, data):
+        if kind == 'group_start':
+            self._group_depth += 1
+            if self._group_depth == 1:
+                self._group = []
+            return
+        if kind == 'group_end':
+            self._group_depth = max(0, self._group_depth - 1)
+            if self._group_depth == 0 and self._group is not None:
+                group, self._group = self._group, None
+                if len(group) == 1:
+                    self._append(self.steps, group[0])
+                elif group:
+                    self.steps.append({'kind': 'group', 'steps': group,
+                                       'map': group[-1]['map'], 'heroes': group[-1]['heroes']})
+            return
+        step = serialize_trace_step(kind, data, self.session)
+        self._append(self._group if self._group_depth else self.steps, step)

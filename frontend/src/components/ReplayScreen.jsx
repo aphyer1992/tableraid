@@ -1,0 +1,213 @@
+// Watch a recorded fight: a logs/*.jsonl game log or a playtest_runs/*.json
+// playtester game. The server re-runs the fight action by action (api/replay.py)
+// and each action comes back with the same animation steps a live game shows.
+
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { api } from '../api.js'
+import { usePlayback } from '../playback.jsx'
+import GameBoard from './GameBoard.jsx'
+import HeroPanel from './HeroPanel.jsx'
+import BossPanel from './BossPanel.jsx'
+
+const SPEEDS = [0.5, 1, 2, 4]
+const noop = () => {}
+const EMPTY = new Set()
+
+export default function ReplayScreen({ onBack }) {
+  const [logs, setLogs] = useState(null)
+  const [meta, setMeta] = useState(null)
+  const [frame, setFrame] = useState(null)
+  const [playing, setPlaying] = useState(false)
+  const [speed, setSpeed] = useState(1)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  const busyRef = useRef(false)
+  const playback = usePlayback(1 / speed)
+
+  useEffect(() => {
+    api.replayLogs().then(r => setLogs(r.logs)).catch(e => setError(e.message))
+  }, [])
+
+  const call = useCallback(async (fn, animate) => {
+    if (busyRef.current) return null
+    busyRef.current = true
+    setBusy(true)
+    setError(null)
+    try {
+      const f = await fn()
+      setFrame(f)
+      if (animate) playback.start(f)
+      else playback.skip()
+      return f
+    } catch (e) {
+      setError(e.message)
+      setPlaying(false)
+      return null
+    } finally {
+      busyRef.current = false
+      setBusy(false)
+    }
+  }, [playback.start, playback.skip]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const load = async (file) => {
+    setError(null)
+    setBusy(true)
+    try {
+      const r = await api.replayLoad(file)
+      setMeta(r.meta)
+      setFrame(r.frame)
+      playback.skip()
+      setPlaying(false)
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const stepOnce = useCallback(() => call(() => api.replayStep(), true), [call])
+  const seek = useCallback((index) => call(() => api.replaySeek(index), false), [call])
+
+  // Autoplay: once the current action's animation finishes, fetch the next one.
+  const lastHadSteps = (frame?.steps?.length ?? 0) > 0
+  useEffect(() => {
+    if (!playing || busy || playback.active || !frame) return
+    if (frame.done) { setPlaying(false); return }
+    const t = setTimeout(stepOnce, (lastHadSteps ? 350 : 120) / speed)
+    return () => clearTimeout(t)
+  }, [playing, busy, playback.active, frame, stepOnce, speed, lastHadSteps])
+
+  // Keys (when no animation is playing; during one, Space skips it):
+  // Space play/pause, Right next action, Left back one action.
+  useEffect(() => {
+    if (!meta) return
+    const onKey = (e) => {
+      if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return
+      if (e.key === ' ') { e.preventDefault(); setPlaying(p => !p) }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); setPlaying(false); stepOnce() }
+      else if (e.key === 'ArrowLeft' && frame) { e.preventDefault(); setPlaying(false); seek(frame.position - 1) }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [meta, frame, stepOnce, seek])
+
+  // ---------------------------------------------------------------- picker
+  if (!meta) {
+    return (
+      <div style={{ minHeight: '100vh', background: '#0f0f1a', color: '#eee', padding: 32 }}>
+        <div style={{ maxWidth: 820, margin: '0 auto' }}>
+          <button onClick={onBack} style={{ background: '#333', color: '#ccc', marginBottom: 16 }}>← Back</button>
+          <h2 style={{ marginBottom: 6 }}>Watch a replay</h2>
+          <p style={{ color: '#888', fontSize: 13, marginBottom: 16 }}>
+            Fights from <code>logs/</code> and playtester games from <code>playtest_runs/</code>.
+            Logs recorded before replays were added have no dice seed and can't be replayed.
+          </p>
+          {error && <div style={{ color: '#f66', marginBottom: 12 }}>{error}</div>}
+          {busy && <div style={{ color: '#aaa', marginBottom: 12 }}>Loading…</div>}
+          {!logs ? <div>Loading logs…</div> : logs.length === 0 ? <div>No logs found.</div> : (
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+              <thead>
+                <tr style={{ color: '#888', textAlign: 'left' }}>
+                  <th style={{ padding: 6 }}>Fight</th><th>Party</th><th>Result</th><th>Rounds</th><th />
+                </tr>
+              </thead>
+              <tbody>
+                {logs.map(l => (
+                  <tr key={l.file} style={{ borderTop: '1px solid #222', opacity: l.replayable ? 1 : 0.45 }}>
+                    <td style={{ padding: 6 }}>
+                      <div style={{ fontWeight: 700 }}>{l.encounter}</div>
+                      <div style={{ color: '#777', fontSize: 11 }}>
+                        {l.source === 'playtest' ? 'playtester · ' : ''}{l.file.replace('playtest:', '')}
+                      </div>
+                    </td>
+                    <td style={{ color: '#aaa' }}>{(l.party || []).join(', ')}</td>
+                    <td style={{ color: l.result === 'victory' ? '#5d5' : l.result ? '#e66' : '#888' }}>{l.result || '—'}</td>
+                    <td>{l.rounds ?? '—'}</td>
+                    <td style={{ textAlign: 'right' }}>
+                      <button disabled={!l.replayable || busy} onClick={() => load(l.file)}
+                        style={{ background: '#2471a3', color: '#fff' }}>
+                        {l.replayable ? 'Watch' : 'No seed'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  // ---------------------------------------------------------------- viewer
+  const fight = playback.view(frame?.state)
+  const position = frame?.position ?? 0
+  const currentRound = fight?.map?.current_round
+  const btn = { background: '#333', color: '#eee', padding: '4px 10px' }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
+      <div style={{ background: '#0a0a14', borderBottom: '1px solid #333', padding: '6px 12px', display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, flexWrap: 'wrap' }}>
+        <button onClick={() => { setMeta(null); setFrame(null); setPlaying(false); playback.skip() }} style={btn}>← Logs</button>
+        <strong style={{ color: '#f1c40f', marginRight: 8 }}>Replay: {meta.encounter}</strong>
+        <button onClick={() => { setPlaying(false); seek(0) }} disabled={busy} style={btn} title="Restart">⏮</button>
+        <button onClick={() => { setPlaying(false); seek(position - 1) }} disabled={busy || position === 0} style={btn} title="Back one action (←)">◀</button>
+        <button onClick={() => setPlaying(p => !p)} disabled={frame?.done} style={{ ...btn, background: playing ? '#7f5d1d' : '#1d6f3a', minWidth: 70 }} title="Space">
+          {playing ? '⏸ Pause' : '▶ Play'}
+        </button>
+        <button onClick={() => { setPlaying(false); stepOnce() }} disabled={busy || frame?.done} style={btn} title="Next action (→)">▶|</button>
+        <span style={{ color: '#888', marginLeft: 8 }}>Speed</span>
+        {SPEEDS.map(s => (
+          <button key={s} onClick={() => setSpeed(s)} style={{ ...btn, background: s === speed ? '#2471a3' : '#333', padding: '4px 8px' }}>{s}×</button>
+        ))}
+        <span style={{ color: '#888', marginLeft: 8 }}>Round</span>
+        <select value="" onChange={e => { setPlaying(false); seek(Number(e.target.value)) }} disabled={busy}
+          style={{ background: '#222', color: '#eee', border: '1px solid #444' }}>
+          <option value="">{currentRound ?? '—'}</option>
+          {meta.round_starts.map(r => <option key={r.index} value={r.index}>jump to round {r.round}</option>)}
+        </select>
+        <span style={{ color: '#aaa', marginLeft: 'auto' }}>
+          {position}/{frame?.total} · {frame?.action ?? 'start'}{busy ? ' …' : ''}
+        </span>
+      </div>
+      {frame?.diverged_at != null && (
+        <div style={{ background: '#5d4a1a', padding: '4px 12px', fontSize: 12 }}>
+          The replay stopped matching the log at action {frame.diverged_at + 1}, probably because the game code
+          changed since it was recorded. Everything after that point may differ from what actually happened.
+        </div>
+      )}
+      {(error || frame?.error) && (
+        <div style={{ background: '#7f1d1d', padding: '4px 12px', fontSize: 12 }}>
+          {error || `That action was rejected in the replay: ${frame.error}`}
+        </div>
+      )}
+      <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+        <div style={{ width: 220, overflowY: 'auto', background: '#16213e', borderRight: '1px solid #333' }}>
+          <HeroPanel heroes={fight?.heroes} phase={fight?.phase} pending={null} dispatch={noop} loading={true} undoAvailable={false} />
+        </div>
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+          <div style={{ flex: 1, overflowY: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+            {fight?.map && (
+              <GameBoard
+                mapData={fight.map}
+                playback={playback}
+                validCoords={EMPTY}
+                pendingType={null}
+                onCellClick={noop}
+                cursorPos={null}
+              />
+            )}
+          </div>
+          <div style={{ height: 90, overflowY: 'auto', background: '#0f0f1a', padding: '4px 12px', fontSize: 12, borderTop: '1px solid #333' }}>
+            {(frame?.state?.log || []).slice().reverse().map((msg, i) => (
+              <div key={i} style={{ color: '#aaa', lineHeight: 1.6 }}>{msg}</div>
+            ))}
+          </div>
+        </div>
+        <div style={{ width: 220, overflowY: 'auto', background: '#16213e', borderLeft: '1px solid #333' }}>
+          <BossPanel bossDisplay={fight?.boss_display} phase={fight?.phase} pending={null} dispatch={noop} loading={true} mapRound={currentRound} />
+        </div>
+      </div>
+    </div>
+  )
+}

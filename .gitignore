@@ -7,15 +7,39 @@ __pycache__/
 *.egg-info/
 dist/
 build/
-.env
-.venv
+.venv/
 venv/
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Secrets / local env
+.env
+.env.*
+*.pem
+*.key
+
+# Claude Code local settings (shared .claude/settings.json is fine to commit)
+.claude/settings.local.json
 
 # Node / frontend
-frontend/node_modules/
+node_modules/
 frontend/dist/
 frontend/.vite/
+npm-debug.log*
 
-# OS
+# OS / editor
 .DS_Store
 Thumbs.db
+desktop.ini
+*.swp
+
+# Per-fight game logs (game_log.py)
+logs/
+*.log
+
+# Playtest run outputs (playtest/ code is tracked; its results are not)
+playtest_runs/
+_to_delete/

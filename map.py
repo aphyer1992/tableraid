@@ -1,5 +1,6 @@
 from coords import Coords
-from figure import FigureType
+from figure import Figure, FigureType
+import combat_trace
 from events import EventManager
 from game_events import GameEvent
 from conditions import setup_condition_listeners
@@ -90,6 +91,8 @@ class Map:
                 if ability.setup_routine is not None:
                     ability.setup_routine(figure.hero)
 
+        if figure.figure_type in (FigureType.BOSS, FigureType.MINION):
+            combat_trace.record('spawn', figure=figure)
         self.events.trigger(GameEvent.FIGURE_ADDED, figure=figure, coords=coords)
         
     def remove_figure(self, figure):
@@ -155,11 +158,16 @@ class Map:
                 damage_dealt = self.deal_damage(hazard_source, figure, physical_damage=0, elemental_damage=total_hazard_damage)
                 if damage_dealt > 0:
                     print(f"{figure.name} takes {damage_dealt} elemental damage from hazards!")
+                if figure not in self.figures:
+                    return  # the hazards killed it on the way (already removed from the map)
         
         # Execute the movement
         self.cell_contents[old_coords.y][old_coords.x].remove(figure)
         self.cell_contents[coords.y][coords.x].append(figure)
         self.positions[figure] = coords
+        if old_coords != coords:
+            trace_path = list(path) if path else [old_coords, coords]
+            combat_trace.record('move', figure=figure, path=trace_path)
         self.events.trigger(GameEvent.FIGURE_MOVED, figure=figure, old_coords=old_coords, new_coords=coords)
 
     def get_figure_position(self, figure):
@@ -268,7 +276,22 @@ class Map:
             impassible_types = set()
         visited = {}
         came_from = {}
+        parent_cost = {}  # cost of the route through came_from[sq]
         queue = [(start, 0.0)]
+
+        def _set_parent(neighbor, new_cost):
+            # Keep the cheapest parent; only use the pythagorean tiebreaker between
+            # equally cheap routes. (Previously the tiebreaker could swap a diagonal
+            # step for an orthogonal two-step detour, so enemies walked L-shapes.)
+            if neighbor not in came_from or new_cost < parent_cost[neighbor]:
+                came_from[neighbor] = current
+                parent_cost[neighbor] = new_cost
+            elif tiebreaker_target is not None and new_cost == parent_cost[neighbor]:
+                current_parent = came_from[neighbor]
+                current_dist = math.sqrt((current_parent.x - tiebreaker_target.x) ** 2 + (current_parent.y - tiebreaker_target.y) ** 2)
+                new_dist = math.sqrt((current.x - tiebreaker_target.x) ** 2 + (current.y - tiebreaker_target.y) ** 2)
+                if new_dist < current_dist:
+                    came_from[neighbor] = current
         while queue:
             current, cost = queue.pop(0)
             if current in visited:
@@ -284,15 +307,7 @@ class Map:
                     and (neighbor == target or not any(figure.figure_type in impassible_types for figure in self.cell_contents[neighbor.y][neighbor.x]))
                 ):
                     queue.append((neighbor, cost + 1))
-                    if neighbor not in came_from:
-                        came_from[neighbor] = current
-                    elif tiebreaker_target is not None:
-                        # Use pythagorean distance as tiebreaker
-                        current_parent = came_from[neighbor]
-                        current_dist = math.sqrt((current_parent.x - tiebreaker_target.x) ** 2 + (current_parent.y - tiebreaker_target.y) ** 2)
-                        new_dist = math.sqrt((current.x - tiebreaker_target.x) ** 2 + (current.y - tiebreaker_target.y) ** 2)
-                        if new_dist < current_dist:
-                            came_from[neighbor] = current
+                    _set_parent(neighbor, cost + 1)
             for neighbor in self.get_diag_neighbors(current):
                 can_move, _ = self.can_move_diagonal(current, neighbor, impassible_types)
                 if (
@@ -301,15 +316,7 @@ class Map:
                     and (neighbor == target or not any(figure.figure_type in impassible_types for figure in self.cell_contents[neighbor.y][neighbor.x]))
                 ):
                     queue.append((neighbor, cost + 1.5))
-                    if neighbor not in came_from:
-                        came_from[neighbor] = current
-                    elif tiebreaker_target is not None:
-                        # Use pythagorean distance as tiebreaker
-                        current_parent = came_from[neighbor]
-                        current_dist = math.sqrt((current_parent.x - tiebreaker_target.x) ** 2 + (current_parent.y - tiebreaker_target.y) ** 2)
-                        new_dist = math.sqrt((current.x - tiebreaker_target.x) ** 2 + (current.y - tiebreaker_target.y) ** 2)
-                        if new_dist < current_dist:
-                            came_from[neighbor] = current
+                    _set_parent(neighbor, cost + 1.5)
         # Floor all costs to match D&D rounding
         costs = {coord: int(cost) for coord, cost in visited.items()}
         if return_paths:
@@ -549,6 +556,8 @@ class Map:
         return all_paths
     
     def knock_back(self, figure, knockback_origin, knockback_distance):
+        if figure not in self.figures:  # e.g. killed by Biting Cold during the hit that knocks it back
+            return
         # Determine direction vector (dx, dy)
         dx = figure.position.x - knockback_origin.x
         dy = figure.position.y - knockback_origin.y
@@ -605,30 +614,40 @@ class Map:
             figure.take_damage(physical_damage=remaining_distance, elemental_damage=0, damage_source="Knockback collision")
 
     def deal_damage(self, source, target, physical_damage, elemental_damage, reduce_health=True):
+        if (isinstance(source, Figure) and source is not target and source in self.positions
+                and source.figure_type in (FigureType.HERO, FigureType.BOSS, FigureType.MINION)
+                and (physical_damage or elemental_damage)):
+            combat_trace.record('attack', source=source, target=target,
+                                physical=physical_damage, elemental=elemental_damage)
         damage_taken = target.take_damage(physical_damage, elemental_damage, damage_source=source, reduce_health=reduce_health)
         return damage_taken
 
     def begin_hero_turn(self):
         self.events.trigger(GameEvent.HERO_TURN_START)
         self.heroes_activated = 0
-        for hero_figure in self.get_figures_by_type(FigureType.HERO):
-            hero_figure.hero.reset_turn()
-            self.events.trigger(GameEvent.START_FIGURE_ACTION, figure=hero_figure)
+        with combat_trace.simultaneous():
+            for hero_figure in self.get_figures_by_type(FigureType.HERO):
+                hero_figure.hero.reset_turn()
+                self.events.trigger(GameEvent.START_FIGURE_ACTION, figure=hero_figure)
     
     def end_hero_turn(self):
-        for hero_figure in self.get_figures_by_type(FigureType.HERO):
-            self.events.trigger(GameEvent.END_FIGURE_ACTION, figure=hero_figure)
+        with combat_trace.simultaneous():
+            for hero_figure in self.get_figures_by_type(FigureType.HERO):
+                self.events.trigger(GameEvent.END_FIGURE_ACTION, figure=hero_figure)
         self.events.trigger(GameEvent.HERO_TURN_END)
 
     def execute_boss_turn(self):
+        combat_trace.record('banner', text='Enemy turn')
         self.events.trigger(GameEvent.BOSS_TURN_START)
-        for figure in self.get_figures_by_type([FigureType.BOSS, FigureType.MINION]):
-            self.events.trigger(GameEvent.START_FIGURE_ACTION, figure=figure)
+        with combat_trace.simultaneous():
+            for figure in self.get_figures_by_type([FigureType.BOSS, FigureType.MINION]):
+                self.events.trigger(GameEvent.START_FIGURE_ACTION, figure=figure)
 
         self.encounter.perform_boss_turn()
 
-        for figure in self.get_figures_by_type([FigureType.BOSS, FigureType.MINION]):
-            self.events.trigger(GameEvent.END_FIGURE_ACTION, figure=figure)
+        with combat_trace.simultaneous():
+            for figure in self.get_figures_by_type([FigureType.BOSS, FigureType.MINION]):
+                self.events.trigger(GameEvent.END_FIGURE_ACTION, figure=figure)
         self.events.trigger(GameEvent.BOSS_TURN_END)
         
         # Increment round counter at the end of boss turn

@@ -76,8 +76,17 @@ def make_enemy_move(game_map, enemy, player, move_range=None, impassible_types=N
         print(f"Enemy AI: {enemy.name} is already in range ({chebyshev(enemy.position, player.position)} <= {enemy.attack_range}), not moving.")
         return
     
-    # Get all adjacent squares to the player
+    def occupied(square):
+        # Enemies may path through allies, but must not end their move on another figure's square.
+        return square != enemy.position and any(
+            f is not enemy and f.figure_type != FigureType.MARKER
+            for f in game_map.get_square_contents(square))
+
+    # Get all adjacent squares to the player, preferring ones nobody else is standing on
     adjacent_squares = game_map.get_horver_neighbors(player.position) + game_map.get_diag_neighbors(player.position)
+    free_squares = [sq for sq in adjacent_squares if not occupied(sq)]
+    if free_squares:
+        adjacent_squares = free_squares
     
     # Find the closest square(s) by pathfinding distance
     min_dist = float('inf')
@@ -107,7 +116,7 @@ def make_enemy_move(game_map, enemy, player, move_range=None, impassible_types=N
     
     # Walk backwards from best_square to find the square we can reach with our movement
     current = best_square
-    while path_costs[current] > move_range:
+    while current != enemy.position and (path_costs[current] > move_range or occupied(current)):
         current = path_came_from[current]
     
     destination = current

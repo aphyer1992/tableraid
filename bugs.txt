@@ -1,0 +1,4 @@
+1. Restart-round still is not bug-free.  I have seen e.g. an elemental add that was killed during the round not reappear when the round restarted.
+I don't know if there's a fully-robust way to do it.  I feel like the ideal approach would be if Python has an iterative deep-copy we could simply use to copy the whole gamestate at start of round.  The prospect of needing to make every single event-handler etc. track state and revert appropriately does not spark joy.
+
+2. A dead hero shows Attack and Move buttons in their panel as if they had activated, that should probably be greyed out.

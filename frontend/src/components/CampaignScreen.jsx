@@ -1,9 +1,6 @@
 import { useState } from 'react'
 import { api } from '../api.js'
 
-const BOSS_DISPLAY = { sael: "Sa'el", como: 'Comorragh' }
-const bossName = (id) => BOSS_DISPLAY[id] || id
-
 export default function CampaignScreen({ campaignState, onAction, onFightStart, availableHeroes, error, loading }) {
   const { campaign } = campaignState
   const { week, boss_order, boss_index, phase, roster, week_party, log } = campaign
@@ -18,13 +15,13 @@ export default function CampaignScreen({ campaignState, onAction, onFightStart, 
       </div>
       <div style={{ display: 'flex', gap: 8 }}>
         {boss_order.map((b, i) => (
-          <div key={b} style={{
+          <div key={b.id} style={{
             padding: '5px 14px', borderRadius: 4, fontSize: 13,
             background: i < boss_index ? '#1e8449' : i === boss_index ? '#922b21' : '#2c3e50',
             color: i < boss_index ? '#adffa9' : '#fff',
             border: i === boss_index ? '1px solid #e74c3c' : '1px solid transparent',
           }}>
-            {bossName(b)}{i < boss_index ? ' ✓' : ''}
+            {b.name}{i < boss_index ? ' ✓' : ''}
           </div>
         ))}
       </div>

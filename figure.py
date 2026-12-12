@@ -1,4 +1,5 @@
 import random
+import combat_trace
 from enum import Enum
 from game_events import GameEvent
 from game_conditions import Condition
@@ -12,7 +13,7 @@ class FigureType(Enum):
 
 
 class Figure:
-    def __init__(self, name, figure_type, health=None, physical_def=0, elemental_def=0, move=0, physical_dmg=0, elemental_dmg=0, attack_range=1, fixed_representation=None, cell_color=None, hazard_damage=0):
+    def __init__(self, name, figure_type, health=None, physical_def=0, elemental_def=0, move=0, physical_dmg=0, elemental_dmg=0, attack_range=1, fixed_representation=None, cell_color=None, icon=None, hazard_damage=0):
         self.name = name
         self.figure_type = figure_type
         self.max_health = health if health is not None else 1
@@ -35,6 +36,7 @@ class Figure:
         self.active_effects = {} # e.g. { 'gained_combo_points': True, 'combo_points': 0 }
         self.fixed_representation = fixed_representation
         self.cell_color = cell_color
+        self.icon = icon  # Web frontend image key (e.g. 'sael' -> /images/sael.png); None falls back to text
         self.map = None  # Will be set when added to a map
 
     @classmethod
@@ -75,19 +77,23 @@ class Figure:
         self.map.events.trigger(GameEvent.DEFENSE_ROLL, figure=self, roll_data=roll_data, damage_type=damage_type, damage_source=damage_source)
         roll = roll_data["value"]
         print('Defense roll for {} against {} damage: {}'.format(self.name, damage_type, roll))
-        if roll >= effective_def: # successful defense
-            return True
-        else:
-            return False
+        blocked = roll >= effective_def  # successful defense
+        if getattr(self, '_trace_rolls', None) is not None:
+            self._trace_rolls.append({'type': damage_type, 'roll': roll, 'target': effective_def, 'blocked': blocked})
+        return blocked
     
     def take_damage(self, physical_damage, elemental_damage, damage_source=None, reduce_health=True):
+        self._trace_rolls = trace_rolls = []
         physical_rolls = [self.roll_defense('Physical', damage_source) for _ in range(physical_damage)]
         elemental_rolls = [self.roll_defense('Elemental', damage_source) for _ in range(elemental_damage)]
+        self._trace_rolls = None
         damage_taken = {
             'physical_damage_taken' : sum(1 for roll in physical_rolls if not roll),
             'elemental_damage_taken' : sum(1 for roll in elemental_rolls if not roll)
         } # defined this way so listeners can edit.
-        self.map.events.trigger(GameEvent.DAMAGE_TAKEN, figure=self, damage_taken=damage_taken, damage_source=damage_source)
+        if trace_rolls:
+            combat_trace.record('defense', figure=self, rolls=trace_rolls)
+        self.map.events.trigger(GameEvent.DAMAGE_TAKEN, figure=self, damage_taken=damage_taken, damage_source=damage_source, reduce_health=reduce_health)
         if reduce_health:
             self.lose_health(damage_taken['physical_damage_taken'] + damage_taken['elemental_damage_taken'], source=damage_source)
 
@@ -98,6 +104,8 @@ class Figure:
             raise ValueError("Health loss amount must be positive")
         was_alive = self.current_health > 0
         self.current_health = max(0, self.current_health - amount)
+        if amount > 0:
+            combat_trace.record('hp', figure=self, amount=amount, source=source)
         if was_alive and self.current_health == 0:
             self.map.events.trigger(GameEvent.FIGURE_DEATH, figure=self)
             self.map.remove_figure(self)
@@ -105,7 +113,10 @@ class Figure:
     def heal(self, amount, source=None):
         if amount < 0:
             raise ValueError("Healing amount must be positive")
+        healed = min(self.max_health, self.current_health + amount) - self.current_health
         self.current_health = min(self.max_health, self.current_health + amount)
+        if healed > 0:
+            combat_trace.record('heal', figure=self, amount=healed)
         self.map.events.trigger(GameEvent.HEALED, figure=self, amount=amount, source=source)
 
     def add_effect(self, effect_key, effect_value, overwrite=False):
@@ -115,7 +126,10 @@ class Figure:
             self.active_effects[effect_key] = effect_value
 
     def get_effect(self, effect_key, default_value=None):
-        return self.active_effects.get(effect_key, default_value)
+        # add_effect(key, None) is the codebase's idiom for clearing an effect, so a
+        # stored None means "not set" and falls back to the default.
+        value = self.active_effects.get(effect_key)
+        return default_value if value is None else value
 
     def _normalize_condition_name(self, condition_name):
         """Convert condition name to string, supporting both Condition enum and string inputs."""

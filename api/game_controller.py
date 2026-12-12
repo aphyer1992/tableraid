@@ -124,6 +124,38 @@ class GameController:
         if after_attack_callback:
             after_attack_callback(attacking_figure, target_figure, dmg_dealt, self)
 
+    def request_choice(self, interaction_type, choices, callback_fn, message=None,
+                       hero_name=None, cancellable=True, move_paths=None):
+        """Generic "pick one of these squares" prompt, for encounter/card effects
+        that need a player decision (e.g. Visage of Terror's flee destination).
+
+        choices: iterable of Coords. callback_fn(coords) runs once the player picks.
+        cancellable=False marks a forced choice: action_cancel won't dismiss it.
+        A choice raised during the enemy turn pauses that turn: GameSession finishes
+        it (starts the next hero turn) once no interaction is pending any more."""
+        choices = list(choices)
+
+        def resolve(coords_obj):
+            self.pending_interaction = None  # clear first so the callback can chain another prompt
+            callback_fn(coords_obj)
+
+        self.pending_interaction = {
+            'type': interaction_type,
+            'valid_choices': [{'x': c.x, 'y': c.y} for c in choices],
+            'message': message,
+            'hero_name': hero_name,
+            'cancellable': cancellable,
+            'callback': resolve,
+        }
+        if move_paths is not None:
+            self.pending_interaction['move_paths'] = {
+                f"{c.x},{c.y}": {
+                    'move_cost': info.get('move_cost', 0),
+                    'hazard_damage': info.get('hazard_damage', 0),
+                }
+                for c, info in move_paths.items()
+            }
+
     # -------------------------------------------------------------------------
     # Interaction resolution (called by the API layer)
     # -------------------------------------------------------------------------

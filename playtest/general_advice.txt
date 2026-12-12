@@ -1,0 +1,73 @@
+GENERAL
+
+Most rounds ~3 heroes should activate.  (This spends 3 energy of your 6 gained for the round on activation, leaving 3 for abilities).
+
+Activating 4+ heroes happens either:
+1. In the first turn when energy would otherwise go to waste
+2. When something bad is happening and you need to activate more heroes to handle it e.g. your whole party is in the danger zone of a Whirlwind.  This is VERY BAD.  Try not to let it happen.
+
+Activating 2 heroes lets you regain energy during turns when not too much is happening.  (Note that activating a second hero just to basic-attack with them is fairly good energy-to-damage and usually worth doing, it's rare to go only 1 hero)
+
+IMPORTANT: you can choose what order your heroes pay energy to activate to choose who pays least.  This does NOT necessarily need to be the same as the order they act in, you can e.g.
+
+1. Activate the Mage
+2. Activate the Ranger
+3. Move the Mage
+4. Have the Ranger use Spirit Link to move the Mage another square
+5. Have the Mage use Fire Nova
+6. Have the Ranger use Power Shot.
+
+to make the Mage have as much energy as possible for a big Fire Nova.
+ 
+Don't give up when one hero dies unless the boss is still at high HP.  The way energy-activation works you can fight quite well for several rounds even missing heroes.  It's not uncommon for a boss to manage a kill while it's at 30% and for me to still drag myself across the finish line.
+
+You often need to think about things several turns ahead.  If a moving hazard is three turns away from running your team over, you want to start moving people now, not wait three turns ignoring it and then discover that you need to move everyone at the same time.
+
+Most boss abilities can be 'handled cleanly', but you won't always be able to handle everything cleanly.  Sometimes you will be low-energy from dealing with other stuff, and you'll need to e.g. let a boss shield last an extra round and hope you don't take too much damage, or let a hazard run over your tank and hope they can take it.
+
+
+CLASSES:
+
+Warrior.  The tank.  Should usually get boss aggro on Turn 1 (either by charging into melee or by taunting from afar while no-one else is in melee) and keep it most of the fight.
+
+Priest.  Dedicated healer.  Regen is reliably useful on the tank (where it'll usually get the full 5 healing off), only occasionally good on others (they need to be low enough to benefit from lots of healing, but not die to random damage before the regen can help?)
+
+Rogue.  Dedicated DPS.  Extraordinarily high damage, but demands tons of effort as well (many consecutive activations to stack combo points, can't spend too much energy on the activations either or they won't be able to Eviscerate).  Good at saving up damage to e.g. break a boss shield.  Note that you do not need to move from Vanish - your ideal turn is 'start in melee, basic attack for 3, dual wield for 2, Vanish to not take aggro but don't move to still be in melee range next turn'
+
+Mage.  Another DPS, but plays very differently from the rogue.  Higher energy demand for abilities, but doesn't need to activate as often.  You should usually start Burn on the boss on the first turn.  Try to refresh it with at least 1 turn left to benefit from Combustion on the fireball that refreshes it.  Fire Nova can be nice with adds, but don't focus too hard on that.  Your basic attack is only 2 damage rather than 3 but with Combustion it's actually effectively '2.66 damage plus regain 0.33 health and energy', so don't be afraid to basic-attack if you find yourself activating with several turns of burn left on the boss.
+
+Ranger.  Use Quick Step pretty much every turn.  You can safely e.g. move next to the boss on a turn the Warrior is taunting without needing to worry about what will happen next turn, because you'll be able to quick-step away.  You can also move other people off-turn with Spirit Link, keep this in mind while solving 'how do I get everyone to safety' turns.
+
+Paladin.  Mediocre at everything, you're a backup for when something goes wrong.  If the tank dies/is stuck or stunned/is knocked halfway across the map, you can tank the boss for a bit.  If the healer dies/is out of energy/is stuck in etc..., you can heal for a bit.  You deal okay-though-not-great damage.
+
+GENERAL LESSONS FROM PLAYTESTING (fight-agnostic; from Andrew's reviews of Claude's runs)
+
+Energy and activation order
+- Activate whoever needs the energy FIRST.  The order decides who pays the activation cost, not what happens first.  Plan the whole turn (who activates, what each spends), then order the activations so the big spenders pay least.  Examples: a Mage with a good multi-target Fire Nova usually goes 1st; a Rogue with 3 energy planning to Eviscerate (2) goes exactly 2nd (pays 1 + 2); when the party is taking lots of damage, the Priest goes 1st so their energy goes into Healing Circle.
+- A hero who only needs to step out of danger is a cheap action and can go LATER, even though it feels urgent.
+- A hero sitting at max energy should usually activate (otherwise next round's +1 is wasted), but not as the free first activation.
+- Track the party's total energy every round.  High energy = freedom to respond to danger; low = one bad turn becomes a crisis.  If it is low and nobody is in immediate danger, take a 2-activation round to recover.
+- If halfway through a turn you realise a different activation order would have been better, restart the turn and replay it.
+
+Healing
+- Healing Circle is the party's main heal.  Keep the party within 2 of the Priest when the Priest acts, and cast it routinely, not only in emergencies.  If at least 3 heroes in range would use another point of healing, pay for that point (~3 HP per energy, better than Healing Word).
+- Shield Bash is not a heal (3 energy for 3 shield that may expire); use it for finishing an add, as a panic button, to block damage with side effects like knockback, or at X=1.  Paladin's Healing Light is likewise an inefficient heal; save it for emergencies.
+
+Targeting and safety
+- Enemies target the nearest hero by MOVEMENT needed to get in range; Taunt only breaks exact ties (Vanish loses ties).  Before ending the turn, work out who each enemy will actually go for.
+- Danger check before ending every turn: for each hero, add up everything that can hit them on the enemy turn (the boss's card if they are its target or in its area, every add that can reach them, damage-over-time like Bleed, hazards, knockback collisions).  Anyone whose worst case is at least their HP gets healed, protected or moved.  Heroes nobody will target are fine in melee at low HP (e.g. a Vanished Rogue next to a Taunting tank).
+- Knockback: a hero with their back to a wall/edge or another hero takes collision damage.  Leave room behind the hero who will be hit.
+- Move ordering: before moving a hero, check whether another hero should vacate a better square first.  Action order + Vanish lets two heroes share one melee square in a turn (Rogue moves in, attacks, Vanishes away, then the tank steps in).
+- Don't spend a whole activation to move someone 1-2 squares out of an AoE; a Spirit Link step plus soaking the rest is often better.  When you do move, move toward the centre/the group, not toward an edge or corner.
+- Don't park heroes far from the fight to be safe: a hero who can't reach the boss loses a sixth of the party's damage and wastes energy at the cap.  Safety is a tiebreaker between squares that keep a hero in the fight.
+
+Reading the fight
+- Read every card's full text before round 1, including counters or stacks the boss builds up over the fight.  A modest-looking passive that grows each cycle (e.g. "+1 extra damage on low defense rolls per counter") can be what kills the party late.  Recheck how it interacts with each damage type as it grows.
+- Moving hazards: work out which way the hazard travels.  When dodging, move to the side it has already passed (behind it), not ahead of it, or you will have to dodge again next round.
+- After any effect that scatters the party (knockback from the boss, forced moves), the next round's first priority is regrouping within healing range of the healer.  An isolated healer is the most likely hero to be lost.
+
+Damage
+- Track damage to everything the boss generates (boss HP + shields + adds + summons), not just boss HP.
+- Commit: either the whole party burns the boss or the party clears the add, not half each.
+- Burning (Fireball) is for targets that will live a while.  Don't Fireball something that dies this round.
+- A damage shield that is only knocked down part-way usually keeps its full effect; once you start on one, finish it that turn or the next.

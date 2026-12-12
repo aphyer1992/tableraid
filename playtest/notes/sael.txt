@@ -1,0 +1,114 @@
+CLAUDE'S SAEL NOTES (fight-specific; NOT for fresh balance-run sessions)
+Moved out of tactical_advice.txt. Lessons from Claude's Sael runs 1-11 and Andrew's reviews of them.
+
+LESSONS FROM CLAUDE'S PLAYTESTS (Sael)
+
+Run 1 (seed 101, lost round 12, Sael at 76) and run 2 (seed 202, lost round 9, Sael at 68):
+
+- STAY COMPACT AROUND THE MIDDLE.  In Andrew's win the Ranger, Mage and Priest averaged 2.5-3 squares from the centre (5,5).  In Claude's losses they averaged 4-6.6, out in the corners.  Rule of thumb: keep every backliner within about 3 squares of the centre and within about 3 squares of at least one other hero.  A hero in a corner is a free Frost Tomb kill (run 2: Priest alone at (1,1), tombed, died) and has nowhere to go when the Blizzard arrives.
+- DON'T PARK THE HEALER ALONE.  The Priest should stand next to (not behind and far from) the Paladin or Ranger, so someone can attack the Tomb the same round.
+- COUNT DIAGONALS CAREFULLY when predicting Sael's target.  Distance alternates 1,2,1,2 on diagonals.  Run 1 lost the Mage because Sael's reach to the Mage tied with her reach to the knocked-back Paladin, and I had miscounted.  When the tank is knocked back, assume she can reach anyone within her move+1 and check each ranged hero.
+- IF THE WARRIOR DIES, the Paladin must take aggro the same round (taunt / step into melee), and the backline must step out of her reach.
+- BLEEDS FROM ICICLE SHARDS SNOWBALL once the healer is gone.  Losing the Priest early was what turned both runs from "behind" into "lost".
+
+Run 3 (seed 303, effectively lost round 20 with Sael at 29; everyone alive and on Andrew's pace until round 18):
+
+What worked:
+- Bastion + Shield Bash 3 + Taunt fully absorbed both a Whirlwind and an Avalanche Crush (0 damage).
+- Frost Breath: move the tank to the side of Sael AWAY from the party before it fires, so the cone points at empty squares.
+- Healing Circle X=2 while the party is clumped tops up 5 heroes for 2 energy.  Use it right before Icicle Shards.
+- Mage Fire Nova from range 2 hits Sael and a nearby Elemental at once; a Fireball on a Frost Tomb plus Rogue hits frees the hero in one round.
+
+What killed me:
+- AFTER THE FIRST EYE OF THE STORM, ELEMENTAL DAMAGE IS ROUGHLY DOUBLE.  Every elemental defense roll of 1 (2 after the second Eye) does +1 damage and Slows.  One boss turn (Storm Shield pulse + Ice Collapse splash + two Blizzard hits + Biting Cold procs) took the party from ~full to Mage dead and two heroes at 1 HP.
+- I knowingly left the Mage in next round's Blizzard path ("I'll move him next turn").  In the Biting Cold phase that is fatal: the blizzard hits twice per round (it moves, hits, moves, hits) and Slow from Biting Cold means "next turn" you may only move 1.  Move people out of the Blizzard path the round BEFORE it arrives.
+- The second Storm Shield came when the Rogue had only 2 combo points, because I had spent Rogue turns on elementals and a Frost Tomb.  If Storm Shield hasn't come up yet in this pass through the deck, keep the Rogue stacking on Sael.  An unbroken shield in the Biting Cold phase pulses the whole party every round.
+- After Eye of the Storm knocked everyone south, I left the party there while the Blizzard was coming along the bottom edge (it goes clockwise, 2 squares per round).  Re-gather on the side the Blizzard will NOT reach in the next 3 rounds.
+
+Run 4 (seed 404, abandoned round 12: Sael at 51, Rogue and Ranger dead):
+- Rounds 1-9 were clean (Avalanche and a Frost Tomb on the Warrior both handled), then one boss turn lost two heroes.
+- TAUNT OR VANISH EVERY ROUND THAT MORE THAN ONE HERO IS ADJACENT TO SAEL.  On the Eye of the Storm turn the Warrior and the 3-HP Rogue were both adjacent and neither was taunting/vanished; her basic attack picked the Rogue and killed it.  Ties are random, not "probably the tank".
+- EYE OF THE STORM: don't line heroes up on the same ray out from Sael, and leave ~3 empty squares behind each hero.  Rogue (6,6), Ranger (6,7), Mage (6,8) near the top edge = knockback collisions, and collision damage is NOT rolled against defense.
+- Breaking Storm Shield takes ~20 damage rolls.  A 7-combo Eviscerate plus Ranger and Mage got it from 10 to 1, and the leftover point meant another pulse on the Eye turn.  Bring one more attacker than you think, or accept the pulse but heal first.
+- Dodging the Blizzard sent the Priest to the corner (8,1); Eye then threw it into the wall.  When the Blizzard is coming, move toward the party (even through a 1-damage tile), not away into a corner.
+
+Run 5 (seed 505, abandoned round 10: Sael at 71, Rogue at 1 HP, Eye of the Storm next):
+- Opening Avalanche Crush: the Warrior charged in with Shield Bash 4 but no Bastion (he had moved), got knocked back twice, and Sael followed him into the backline and hit the Rogue.  If Avalanche is the first card, consider letting her come to you: Warrior placed in front, Bastion (no move) + Taunt, everyone else out of her reach.
+- Storm Shield on round 2 (Rogue had 1 combo point) cost two rounds of pulses, and I did NOT top up before the Icicle Shards right after, so everyone got 2-3 Bleed.  Heal before Icicle Shards, every time.
+- ENERGY SPIRAL: I activated 4-5 heroes a round in rounds 3-7 to break the shield and free a Frost Tomb, and then couldn't afford the Warrior's Taunt or the Rogue's Vanish when they mattered.  Sael hit the Rogue on a random tie twice (rounds 9 and 10, same as run 4).  Andrew's "about 3 activations a round" rule is load-bearing; a 4th activation should buy something specific.
+- If the Warrior can't Taunt this round, the Rogue should not end its turn adjacent to Sael.
+
+ANDREW'S REVIEW OF CLAUDE'S RUN 3 (general principles):
+- A hero sitting at 5 energy should usually activate: otherwise next round's +1 is wasted.  Give them something useful even if small (e.g. Priest pre-emptively Renews the tank).
+- Activation order decides who pays.  Make the 1st (free) activation a hero who is NOT capped, and put capped (5-energy) heroes 2nd/3rd so their spending isn't wasted.  E.g. don't open with a 5-energy Rogue for 0.
+- Every move should also be a Blizzard move: when you have a choice of squares, take the one further clockwise (the direction the Blizzard travels), so it takes longer to catch up with you.
+- Move ordering: before moving a hero, check whether another hero should vacate a better square first.  E.g. Ranger Quick Steps up-left out of a square, THEN the slowed Priest steps into it, rather than the Priest stepping down-left away from the centre.
+- Standing next to an Ice Collapse mark is not automatically worse than moving: a tank who stays and Bastions often takes less expected damage than one who moves (and loses Bastion), and keeps their position.  Compute it.
+- Blizzard hits, measured from the logs: Andrew's 22-round win took 3 Blizzard hits.  Claude's runs took 9, 14, 11, 2 and 9 in 9-20 rounds.  Every move should circle the boss ahead of the Blizzard; "I'll eat one hit" adds up.
+- Fireball is for burning a target that will live a while (Sael, an elemental that won't reach you for turns).  Don't Fireball something that dies this round: 2 energy for 4 damage is worse than Ranger/Paladin's 1 energy for 5.  On a Frost Tomb next to Sael, step into range of both and Fire Nova (hits both, Combustion on Sael) then basic-attack the tomb.
+- Action order + Vanish lets two heroes share one melee square in a turn: the Rogue moves into the square, attacks (keeping combo alive), then Vanishes up to 2 away, and THEN the tank moves into the freed square.  Before deciding a hero "can't reach melee", check whether someone else can borrow the square first.
+- Shield Bash is NOT a heal: 3 energy for 3 shield counters (which may expire unused) vs the Priest's 1 energy for 3 healing.  Use it (a) for a bit of extra damage to finish an add, (b) as a panic button when the healer is dead/out, (c) to block damage with side effects like Avalanche Crush knockback, or (d) for X=1, which nearly always gets its value.
+- Paladin's Healing Light is likewise an inefficient heal (1 energy per 2 HP).  Don't top up someone at 3/5 who'll be in the next Healing Circle anyway; save it for emergencies.
+- Frost Breath targeting: if the Warrior Taunts and the Paladin doesn't, Sael picks the Warrior.  So the Paladin CAN stand in melee and attack; only the cone's direction matters, and that follows the Warrior.
+- Don't burn a whole activation to move someone 1-2 squares out of an AOE.  Often a Spirit Link step plus soaking the rest is better value.  And if you do move them, move them away from the Blizzard and toward the centre, not toward the edge.
+- Commit to a target plan: when Sael is low, either the whole party burns the boss or the party clears the add, not half each.  Splitting (rounds 16-18 of run 3) left both alive while the Blizzard arrived.
+
+LESSONS FROM CLAUDE'S RUN 6 (seed 606, abandoned round 13 with Sael at 65):
+- Pre-end-turn check: work out who Sael will actually target (nearest hero; ties go to a Taunter, away from a Vanished hero).  If that hero is at 4 HP or less, heal them, Bastion them, or move them out: one unblocked basic attack (4P) kills them.  Heroes she won't target are fine in melee at low HP, e.g. a 4 HP Rogue who is Vanished or standing next to a Taunting tank can stay there for many rounds.  Run 6's Warrior was the Taunter at 4 HP with no Bastion, and the Priest moved and plinked an add instead of using Healing Word on him, so he died.
+- Track damage to everything Sael generates, not just her HP: boss + Storm Shield + adds + tombs.  Each cycle through her deck adds roughly 25 HP of extra stuff to kill, so a 22-round win means about 150 total damage, ~7 per round.  Run 6 did 64 total in 12 rounds (8/6/12 in rounds 1-3, then about 3.5 per round in rounds 7-12); run 3 did 117 in 20 (~5.9 per round).  The fall-off after the Warrior got low and the tombs started is the thing to fix.
+- Free a tombed hero only when they will be safe once out: freeing the Mage just before Eye of the Storm would have knocked them into the Priest standing directly behind on the same ray.
+- With the Warrior dead the party fell apart within 2 rounds (no taunt, everyone at 2-3 HP).  Protect the tank as the first priority.
+
+PARTY ENERGY (measured from the logs, total energy of living heroes at the start of each hero turn):
+- Track the party's total energy every round.  It is your capacity to respond to danger: high means you can afford a 4th activation, a Healing Circle and a Bastion when something goes wrong; low means one bad card is a crisis.
+- Andrew's winning run held about 18-24 through round 11.  When it dipped (18 in round 3; 11-12 after the round 12 crisis) he activated only 2 heroes for a round or several (rounds 4, 11, 13-16) and rebuilt to 17-19 before pushing again.  He banked energy and then spent it in bursts (round 12: 20 down to 6).
+- Claude's runs slid down steadily from round 5 to 12-15 by round 8-9 and never rebuilt, because nearly every round used 3-4 activations (run 6: 3.7 per round, never 2).  Andrew averaged 3.0, with six rounds of 2.
+- Rule of thumb: if the party is below about 16 at the start of a turn and nobody is in immediate danger, take a 2-activation round to recover, even if it costs some damage.
+
+LESSONS FROM CLAUDE'S RUN 7 (seed 707, abandoned round 7 with Sael at 70, Warrior/Ranger/Priest dead):
+- Damage pace was good (39 to boss+shield in 6 rounds, about 6.5 per round) and energy stayed 18-25, but two positioning mistakes lost the run in two boss turns.
+- Count Bleed in the danger check.  Bleed N is N more 1P hits (one at the end of each turn) on top of the card.  Run 7's Warrior sat at 5 HP with Bleed 2 next to Sael for Whirlwind (4P+1E) without Bastion and died.  Whirlwind round: the Warrior Bastions (or everyone within 2 leaves).
+- "Nearest" means least movement to reach an adjacent square, and Taunt only breaks exact ties.  In round 6 the Paladin taunted at (2,4) (2.5 movement away) but the Mage at (3,3) was 1.5 away, so Sael went for the Mage and Frost Breath's cone went south-west over the Mage, Ranger and Priest.  Before Frost Breath, check who is actually nearest by movement, and put the squishies behind the boss relative to that hero, not just "away from the Taunter".
+- The Blizzard track check must happen every round for every hero, including the backline.  Round 6 the Blizzard went (6,2),(5,2) and the Priest (4,2) and Ranger (3,2) were still parked in the south row where they started.  Combined with the cone, both died.
+
+ANDREW'S REVIEW OF RUN 7:
+- Early moves still ignored the Blizzard.  E.g. the Mage's round 1 move could have gone further left/west, so the Blizzard (which starts north and goes clockwise: east, south, west) takes longer to reach them.  Use a "rounds until the Blizzard hits this square" map for every move, not just when it is close.
+- When a lot of damage is needed in one round early (e.g. an early Storm Shield), the Mage is the burst hero: activate them cheaply (1st or 2nd) and dump energy into Fireball plus the biggest Fire Nova they can afford in range 2.
+- Round 3: the Rogue spent a move getting off the Ice Collapse mark and walked into the Blizzard's path at (6,6) instead of circling behind the boss.  An escape move should also be a Blizzard move.
+
+LESSONS FROM CLAUDE'S RUN 8 (seed 808, abandoned round 6 with Sael at 74 + 10 shield; Rogue and Ranger dead):
+- Avalanche Crush knockback: a Taunting Warrior with their back to the map edge takes collision damage on every hit.  Round 3's Warrior at (5,0) went 5 -> 2 under Bastion.  Before Avalanche, the Taunter needs 2-3 empty squares behind them (away from Sael).
+- Frost Elementals threaten every square within 2 of them (move 1, then attack 1P+1E).  Count them in the danger check.  Round 5 the Rogue moved to (6,5) next to an elemental's reach and the Ranger Quick Stepped to (1,5) next to the other one.  Elemental (up to 2) + Storm Shield pulse (1) + Bleed (1) killed both from 4 HP.
+- The per-hero worst case for the coming boss turn = card damage if they are targeted or in its area + Blizzard (if within 2 of either step) + every elemental that can reach them + shield pulse + Bleed + Biting Cold.  Every hero whose worst case is at least their HP gets fixed before ending the turn.
+- Andrew's review of run 8: the bigger problem was over-weighting Blizzard safety.  The Paladin was placed in the bottom-left corner (to dodge a round-1 Whirlwind and the Blizzard) and was still out of reach of Sael in round 4, having never acted.  A hero who can't reach the fight loses a sixth of the party's damage and wastes energy at the cap every round.  Blizzard timing is a TIEBREAKER between squares that keep a hero in the fight (melee within one move of where Sael will be, ranged within range), not a reason to stand far away.  Placement: everyone should be able to reach Sael's likely position within one move.
+
+LESSONS FROM CLAUDE'S RUN 9 (seed 909, stopped at round 8 with Sael at 61 + 10 shield; all six alive but at 1-4 HP, Rogue entombed):
+- With the threat preview and three rewinds, nobody died through round 7, but the party spent most activations dodging (Blizzard, elementals, being the nearest hero) instead of dealing damage.  Sael took only ~39 damage in 7 rounds once the shield went up.
+- Storm Shield on round 6 with the party already worn down was the turning point: its 1E pulse to everyone each boss turn, plus the Blizzard and elementals, ground everyone to 1-3 HP within two rounds.  When Storm Shield lands, either burst it down immediately (Mage Fireball + big Nova, Rogue Eviscerate, Ranger Power Shot, Paladin Smite) or heal ahead of the pulses; doing neither is a slow wipe.
+- The party drifted to the edges (south row, then corners) to dodge things, which made every later round worse.  Compact play near the centre, where moving one square changes your exposure, is cheaper than running across the map.
+
+COMPARISON: ANDREW'S SECOND WIN (24 rounds, no deaths) vs CLAUDE'S RUNS (measured from logs/replays):
+- Damage dealt per round is about the same (Andrew ~6.3 to boss+shield+adds; Claude 5.3-6.5).  Damage taken per round is about the same (Andrew ~4.8; Claude 3.0-6.2).  Distance from the boss is about the same (~2).
+- The big difference is HEALING: Andrew healed ~4.5 HP per round, roughly matching damage taken.  Claude healed 1.2-2.6 per round, so the party slowly bled out.
+- Where Andrew's healing came from: Healing Circle cast 9 times in 23 rounds, almost always X=1 (or X=3 once after Eye of the Storm) with 5-6 heroes in range, i.e. 5-6 HP for 1 energy.  That is 62 of his 107 healing.  Claude cast Healing Circle 3 times in 20 rounds (run 3), twice in 9 (run 6) and never in run 9, and used single-target Healing Word instead (3 HP for 1 energy).
+- So: Healing Circle is the party's main heal.  Keep the party within 2 of the Priest when the Priest acts, and cast it routinely, not only in emergencies.
+- Andrew's correction: X=1 in that run was forced (the Priest only had 1 energy), not ideal.  Rule: if at least 3 heroes in range would use another point of healing, pay for that point.  A Circle healing 3+ heroes is ~3 HP per energy, better than Healing Word.
+- ACTIVATION ORDER (Andrew): activate whoever needs the energy FIRST; the order is about who pays the activation cost, not about what has to happen first.  Before acting, plan the whole turn: list who activates and what each spends, then order them so the big spenders pay least.
+  * Rogue with 3 energy planning to Eviscerate (2) after Storm Shield and then Vanish away for a few rounds: act exactly 2nd (pay 1 + 2), so others save energy.
+  * Mage with a good multi-target Nova: usually act 1st, to pour maximum energy into the Nova.
+  * Party taking lots of damage and close to dying: Priest 1st, every round, so the energy goes into Healing Circle X.
+  * A hero who just needs to step out of something (e.g. Paladin leaving an Ice Collapse mark) is a cheap action: it can go LATER, even though it feels urgent.  Urgency is not a reason to go first.
+  * While learning: if halfway through a turn you realise a different order would have been better, restart the turn and replay it in the better order.
+- Andrew also took almost no damage from elementals (2 in 24 rounds) or the Blizzard (5, all after round 18).
+
+LESSONS FROM CLAUDE'S RUN 10 (seed 1010, stopped at round 11 with Sael at 68 + 2 shield; all alive but Priest 1, Ranger/Paladin/Mage 2 HP, and the preview gave the Priest ~100% and the Ranger ~95% to die that turn):
+- Rounds 1-8 went well using "activate whoever needs the energy first" plus the threat preview: Sael 100 -> 71 by round 5 (about 7 damage a round), the party mostly full, one elemental killed early, and a Frost Tomb broken in the same turn.
+- From round 6 on, damage fell to about 2 a round (rounds 7-10: 1, 1, 6, 2) as turns went to dodging and healing.  The collapse came from the second Storm Shield cycle.  Round 8's shield was knocked down to 4 but not broken, so its 1E pulse hit everyone on rounds 9, 10 and 11, on top of Icicle Shards (Bleed 2 each), Eye of the Storm with Biting Cold (+1 and Slow), and then a second Storm Shield.  A shield at 4 pulses exactly as hard as one at 10: once you start on it, finish it that turn or the next.
+- Eye of the Storm: a hero near the map edge on Sael's ray takes collision damage.  The Ranger at (4,0) was ~90% to die before moving off the edge.  Check every hero's ray and the room behind them before ending the turn ahead of Eye.
+- Party energy ran down to 11-12 just when the party needed Circle X=2-3 every round.  The round 6 Whirlwind dodge (five activations) was the expensive turn that left nothing for rounds 9-11.
+
+LESSONS FROM CLAUDE'S RUN 11 (seed 1111, first run with --bonus-energy 1; stopped round 17 with Sael at 33 + 10 shield; Rogue, Warrior, Priest dead):
+- The handicap raised damage a lot: Sael was at 47 by round 11 (run 10 without it: 68).
+- Rounds 7-8: I moved the backline WEST to dodge the Blizzard while it was coming down the east side and along the bottom, i.e. straight into its next leg.  Move to the side it has already passed (behind it), not ahead of it.
+- Biting Cold killed the Warrior and the Rogue.  After each Eye of the Storm, any elemental defense roll <= the counter costs 1 extra HP and Slows.  With 2 counters, every elemental pulse (Blizzard, Storm Shield, Chilling Winds) is roughly double damage; low-HP heroes must be out of all of them.
+- Eye of the Storm scattered the party to three corners; the Priest ended far from everyone, got tombed, then was caught alone.  Regroup around the Priest the round after Eye.

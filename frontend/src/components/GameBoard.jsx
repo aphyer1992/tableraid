@@ -1,4 +1,5 @@
 import Cell from './Cell.jsx'
+import { PlaybackOverlay } from '../playback.jsx'
 
 const CELL_SIZE = 60
 
@@ -11,7 +12,7 @@ const TYPE_COLORS = {
   marker: 'transparent',
 }
 
-export default function GameBoard({ mapData, validCoords, pendingType, onCellClick, onCellMouseDown, onCellMouseUp, cursorPos, heroAttackMap, onCellAttack, heroMoveMap, onCellMove, movePaths }) {
+export default function GameBoard({ mapData, validCoords, pendingType, onCellClick, onCellMouseDown, onCellMouseUp, cursorPos, heroAttackMap, onCellAttack, heroMoveMap, onCellMove, movePaths, playback }) {
   const { width, height, cells, cell_highlights = [] } = mapData
 
   // Cell highlights are computed encounter-side and cover everything from
@@ -34,6 +35,9 @@ export default function GameBoard({ mapData, validCoords, pendingType, onCellCli
     }
   }
 
+  // A figure that is mid-slide is drawn by the playback overlay, not its cell.
+  const hiddenIds = playback?.hiddenFigureIds
+
   // Render rows bottom-to-top (y=0 at bottom)
   const rows = []
   for (let y = height - 1; y >= 0; y--) {
@@ -52,7 +56,7 @@ export default function GameBoard({ mapData, validCoords, pendingType, onCellCli
           key={key}
           x={x}
           y={y}
-          figures={cellData.figures}
+          figures={hiddenIds?.size ? cellData.figures.filter(f => !hiddenIds.has(f.id)) : cellData.figures}
           isValid={isValid}
           pendingType={pendingType}
           specialColor={specialColor}
@@ -79,8 +83,19 @@ export default function GameBoard({ mapData, validCoords, pendingType, onCellCli
   }
 
   return (
-    <div style={{ border: '2px solid #444', display: 'inline-block' }}>
+    <div style={{ border: '2px solid #444', display: 'inline-block', position: 'relative' }}>
       {rows}
+      {playback?.step && (
+        <PlaybackOverlay
+          key={playback.index}
+          step={playback.step}
+          width={width}
+          height={height}
+          cellSize={CELL_SIZE}
+          onSkip={playback.skip}
+          pace={playback.pace}
+        />
+      )}
     </div>
   )
 }

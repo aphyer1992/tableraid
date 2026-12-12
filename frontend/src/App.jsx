@@ -7,9 +7,8 @@ import SetupScreen from './components/SetupScreen.jsx'
 import HomeScreen from './components/HomeScreen.jsx'
 import CampaignSetupScreen from './components/CampaignSetupScreen.jsx'
 import CampaignScreen from './components/CampaignScreen.jsx'
-
-const BOSS_DISPLAY = { sael: "Sa'el", como: 'Comorragh' }
-const bossName = (id) => BOSS_DISPLAY[id] || id
+import { usePlayback } from './playback.jsx'
+import ReplayScreen from './components/ReplayScreen.jsx'
 
 export default function App() {
   const [mode, setMode] = useState('home')
@@ -19,6 +18,8 @@ export default function App() {
   const [meta, setMeta] = useState(null)
   const [loading, setLoading] = useState(false)
   const [cursorPos, setCursorPos] = useState({ x: 0, y: 0 })
+  const playback = usePlayback() // step-by-step animation of each action's results
+  const startPlayback = playback.start
   const [xCostPrimed, setXCostPrimed] = useState(null) // { heroName, abilityIdx, abilityName, energy, minEnergy, maxEnergy }
   const isDraggingRef = useRef(false)
   const dragDestRef = useRef(null)   // mouseup coords if fired before 'move' response
@@ -44,6 +45,7 @@ export default function App() {
     try {
       const newState = await api.action(type, extra)
       setGameState(newState)
+      startPlayback(newState)
       // Handle drag-to-move: coordinate between mousedown dispatch and mouseup handler
       if (type === 'move' && isDraggingRef.current) {
         const dest = dragDestRef.current
@@ -56,9 +58,11 @@ export default function App() {
           if (!isSameCell && valid.some(c => c.x === dest.x && c.y === dest.y)) {
             const s2 = await api.action('select', dest)
             setGameState(s2)
+            startPlayback(s2)
           } else {
             const s2 = await api.action('cancel', {})
             setGameState(s2)
+            startPlayback(s2)
           }
         } else {
           // Case A: mouseup hasn't fired yet — store pending so mouseup can read it without stale closure
@@ -167,6 +171,7 @@ export default function App() {
     try {
       const cs = await api.campaignFightAction(type, extra)
       setCampaignState(cs)
+      if (cs.fight) startPlayback(cs)
       const phase = cs.campaign.phase
       if (phase !== 'fight') {
         setMode(`campaign_${phase}`)
@@ -182,9 +187,11 @@ export default function App() {
           if (!isSameCell && valid.some(c => c.x === dest.x && c.y === dest.y)) {
             const cs2 = await api.campaignFightAction('select', dest)
             setCampaignState(cs2)
+            startPlayback(cs2)
           } else {
             const cs2 = await api.campaignFightAction('cancel', {})
             setCampaignState(cs2)
+            startPlayback(cs2)
           }
         } else {
           pendingRef.current = cs.fight?.pending_interaction
@@ -202,7 +209,8 @@ export default function App() {
   }, [])
 
   // Active fight state — either single game or campaign fight
-  const activeFight = mode === 'campaign_fight' ? campaignState?.fight : gameState
+  // While an action's animation plays, show the board as of the current step.
+  const activeFight = playback.view(mode === 'campaign_fight' ? campaignState?.fight : gameState)
   const activeDispatch = mode === 'campaign_fight' ? campaignDispatch : dispatch
 
   // Clicks resolve pending interactions during hero turn (placement handled by mousedown)
@@ -396,8 +404,13 @@ export default function App() {
       <HomeScreen
         onSingle={() => { setError(null); setMode('single_setup') }}
         onCampaign={() => { setError(null); setMode('campaign_setup') }}
+        onReplay={() => { setError(null); setMode('replay') }}
       />
     )
+  }
+
+  if (mode === 'replay') {
+    return <ReplayScreen onBack={() => setMode('home')} />
   }
 
   if (mode === 'single_setup') {
@@ -485,7 +498,7 @@ export default function App() {
   const campaignFightHeader = mode === 'campaign_fight' && campaignState ? (
     <div style={{ background: '#0a0a14', borderBottom: '1px solid #333', padding: '4px 16px', display: 'flex', gap: 24, alignItems: 'center', fontSize: 13 }}>
       <span style={{ color: '#f1c40f' }}>Week <strong>{campaignState.campaign.week}</strong></span>
-      <span style={{ color: '#aaa' }}>vs <strong style={{ color: '#e74c3c' }}>{bossName(campaignState.campaign.current_boss) || 'Boss'}</strong></span>
+      <span style={{ color: '#aaa' }}>vs <strong style={{ color: '#e74c3c' }}>{campaignState.campaign.current_boss?.name || 'Boss'}</strong></span>
       <button
         onClick={handleCampaignResign}
         disabled={loading}
@@ -507,7 +520,7 @@ export default function App() {
           phase={activeFight?.phase}
           pending={pending}
           dispatch={activeDispatch}
-          loading={loading}
+          loading={loading || playback.active}
           undoAvailable={activeFight?.undo_available}
         />
       </div>
@@ -527,13 +540,13 @@ export default function App() {
         {pending && (
           <div style={{ background: '#1e3a5f', padding: '6px 12px', fontSize: 13, display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ flex: 1 }}>{interactionLabel(pending)} — click a highlighted cell</span>
-            <button
+            {pending.cancellable !== false && <button
               onClick={() => activeDispatch('cancel')}
               disabled={loading}
               style={{ background: '#7f1d1d', color: '#fff', fontSize: 11, padding: '2px 8px', borderRadius: 3 }}
             >
               Cancel
-            </button>
+            </button>}
           </div>
         )}
         {xCostPrimed && (
@@ -566,6 +579,7 @@ export default function App() {
           {activeFight?.map && (
             <GameBoard
               mapData={activeFight.map}
+              playback={playback}
               validCoords={validCoords}
               pendingType={pending?.type || (activeFight.phase === 'placement' ? 'placement' : null)}
               onCellClick={handleCellClick}
@@ -596,7 +610,7 @@ export default function App() {
           phase={activeFight?.phase}
           pending={pending}
           dispatch={activeDispatch}
-          loading={loading}
+          loading={loading || playback.active}
           mapRound={activeFight?.map?.current_round}
         />
       </div>
@@ -613,6 +627,7 @@ function heroNeedsAction(h) {
 }
 
 function interactionLabel(pending) {
+  if (pending.message) return pending.message
   switch (pending.type) {
     case 'hero_move': return `Move ${pending.hero_name}`
     case 'hero_attack': return `Attack with ${pending.hero_name}`

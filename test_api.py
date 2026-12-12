@@ -21,7 +21,7 @@ def make_session(encounter='sael', heroes=None):
     if heroes is None:
         heroes = ['Warrior', 'Ranger']
     s = GameSession()
-    s.start(encounter, heroes)
+    s.start_simple(encounter, heroes)
     return s
 
 

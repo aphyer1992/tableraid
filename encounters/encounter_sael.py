@@ -1,3 +1,4 @@
+import combat_trace
 from encounters.encounter_base import EncounterBase
 from encounters.card_effects_sael import (
     sael_avalanche_crush,
@@ -10,13 +11,15 @@ from encounters.card_effects_sael import (
     sael_frost_breath,
     sael_ice_collapse,
     sael_eye_of_the_storm,
-    sael_biting_cold_listener
+    sael_biting_cold_listener,
+    sael_biting_cold_damage_listener,
 )
 from figure import Figure, FigureType
 import random
 from coords import Coords
 from encounters.enemy_ai import basic_action
 from game_targeting import TargetingContext
+from game_events import GameEvent
 
 sael_cards = [
     {   
@@ -136,8 +139,9 @@ class EncounterSael(EncounterBase):
 
     def setup_map(self, map):
         sael = Figure(
-            "Sa'el, Frozen Queen", FigureType.BOSS, 
-            health=100, physical_def=4, elemental_def=4, move=3, physical_dmg=4, elemental_dmg=0, attack_range=1
+            "Sa'el, Frozen Queen", FigureType.BOSS,
+            health=100, physical_def=4, elemental_def=4, move=3, physical_dmg=4, elemental_dmg=0, attack_range=1,
+            icon='sael'
         )
         # sael starts in the middle
         map.add_figure(sael, Coords(5,5))
@@ -146,6 +150,7 @@ class EncounterSael(EncounterBase):
             "defense_roll", 
             lambda figure, roll_data, damage_type, **kwargs: sael_biting_cold_listener(figure, roll_data, damage_type, map)
         )
+        map.events.register(GameEvent.DAMAGE_TAKEN, sael_biting_cold_damage_listener)
 
         # Blizzards start evenly spaced around the track, beginning at (5, 8).
         start_index = self.blizzard_track.index(Coords(5, 8))
@@ -153,7 +158,7 @@ class EncounterSael(EncounterBase):
         spacing = track_length // self.NUM_BLIZZARDS
         for i in range(self.NUM_BLIZZARDS):
             position = self.blizzard_track[(start_index + i * spacing) % track_length]
-            map.add_figure(Figure("Blizzard", FigureType.MARKER), position, on_occupied='displace')
+            map.add_figure(Figure("Blizzard", FigureType.MARKER, icon='blizzard'), position, on_occupied='displace')
 
     def _next_blizzard_position(self, position):
         index = self.blizzard_track.index(position)
@@ -163,9 +168,11 @@ class EncounterSael(EncounterBase):
         print('{} is moving...'.format(blizzard.name))
         self.map.move_figure(blizzard, self._next_blizzard_position(blizzard.position))
 
-        for hero in self.map.get_figures_by_type(FigureType.HERO, {TargetingContext.AOE_ABILITY_HITTABLE: True}):
-            if self.map.distance_between(blizzard.position, hero.position) <= 2:
-                self.map.deal_damage(blizzard, hero, physical_damage=0, elemental_damage=1)
+        with combat_trace.simultaneous():
+            combat_trace.record('aoe', source=blizzard, origin=blizzard.position, radius=2, physical=0, elemental=1)
+            for hero in self.map.get_figures_by_type(FigureType.HERO, {TargetingContext.AOE_ABILITY_HITTABLE: True}):
+                if self.map.distance_between(blizzard.position, hero.position) <= 2:
+                    self.map.deal_damage(blizzard, hero, physical_damage=0, elemental_damage=1)
 
     def activate_blizzards(self):
         for blizzard in self.map.get_figures_by_name("Blizzard"):
@@ -199,6 +206,7 @@ class EncounterSael(EncounterBase):
     
     def activate_boss(self):
         print("Sa'el is activating her next card: {}".format(self.next_card['name']))
+        combat_trace.record('banner', text=f"{self.name}: {self.next_card['name']}")
         self.next_card['function'](self.map, self.map.get_figures_by_type(FigureType.BOSS)[0])
         self.get_next_card()
 

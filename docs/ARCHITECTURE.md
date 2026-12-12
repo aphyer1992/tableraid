@@ -96,13 +96,26 @@ rather than becoming a formal base class.)
 
 ## Restart Round (`game_state_snapshot.py`)
 
-`GameStateSnapshot` deep-copies map/figure/encounter state (including RNG
-state via `random.getstate()`) at the start of each hero turn
-(`GameSession.action_place_hero` / `action_end_turn`). `action_restart_round`
-restores it, letting a player retry a round if they misplay — this only
-works forward within the round that hasn't had a boss turn yet, and cannot
-resurrect figures removed since the snapshot (the code prints a warning and
-gives up in that case, rather than trying to recreate them).
+`GameStateSnapshot` copies the *whole* fight graph — `{map, heroes,
+controller}` and everything reachable from them: figures, encounter, the
+`EventManager` and every registered listener closure — plus the RNG state.
+`GameSession._take_snapshot()` is called at the start of each hero turn
+(the undo baseline, `undo_stack[0]`) and before each undoable action.
+Restoring (`_restore_snapshot`) builds a fresh copy and *swaps* it in for
+`session.map`/`heroes`/`controller`; nothing is patched in place. So figures
+killed since the snapshot come back, listeners registered or deregistered
+since are reverted, and a snapshot can be restored repeatedly.
+
+The copy is an in-memory pickle with two hooks (see the module docstring):
+closures are rebuilt with their cells copied through the same memo (stock
+`copy.deepcopy` treats functions as atomic, which would leave restored
+listeners pointing at the old figures), and code objects, module globals,
+plain module-level functions and *pinned* objects are shared by reference.
+`GameSession` is pinned because its win/loss listener closes over `self`.
+Rule for new code: anything outside the fight that a listener closes over
+must be pinned, and nothing outside the fight should hold long-lived
+references to figures/heroes (always go through `session.map`/`session.heroes`,
+since restore replaces them). `test_restart.py` covers this.
 
 ## Event/effect wiring patterns worth knowing before writing new content
 
@@ -110,10 +123,57 @@ gives up in that case, rather than trying to recreate them).
   card effects: `modify_stat_temporarily` (delta a stat, auto-revert on a
   given event — default `HERO_TURN_START`) and `register_temporary_listener`
   / `schedule_callback` (auto-deregistering listeners) — prefer these over
-  hand-rolling revert logic, since GameStateSnapshot's restore path assumes
-  effects are either encoded in `active_effects`/`conditions` or cleaned up
-  via one of these rather than left as untracked closures.
+  hand-rolling revert logic. (Undo/restart no longer depend on this — they
+  copy listener closures too — but it keeps effects correct within a round.)
 - `combat_helpers.py`'s `aoe_attack`/`aoe_attack_adjacent`/
   `aoe_attack_all_heroes` duck-type on whether they're given a UI (has
   `execute_attack`) or a raw `map` — same function serves hero abilities and
   enemy/card effects.
+
+## Action animation (`combat_trace.py` → `frontend/src/playback.jsx`)
+
+The engine calls `combat_trace.record(kind, **data)` at visible moments:
+`attack` (in `Map.deal_damage`, when the source is a hero/boss/minion),
+`defense` (dice in `Figure.take_damage`), `hp` (`Figure.lose_health`, before
+any death removal), `heal`, `move` (`Map.move_figure`, with the path), `spawn`
+(boss/minion `add_figure`) and `banner` (enemy turn start, boss card plays in
+each encounter). Outside a `combat_trace.recording(...)` block these are
+no-ops, so tests and snapshots are unaffected.
+
+`api/main.py`'s `_dispatch_game_action` wraps every action in a
+`TraceStepRecorder` (`api/serializers.py`), which turns each record into a
+step carrying the board and hero panel as of that moment (consecutive
+single-square moves of one figure are merged into one path). The action
+response gets a `steps` list next to the final state. `usePlayback` in
+`frontend/src/playback.jsx` shows each step's board in turn with an overlay
+(sliding token, attack streak, defense dice, -N / +N, banner), blocks input
+while playing, and Space / Enter / Esc / a click on the board skips to the
+end. `PACE` at the top of `playback.jsx` scales all timings. New content
+gets animation for free as long as it goes through these engine calls; add a
+`combat_trace.record('banner', text=...)` for any new boss card loop.
+
+Simultaneous effects: wrap a loop in `with combat_trace.simultaneous():` (AOE
+helpers in `combat_helpers.py`, the start/end-of-turn condition ticks in
+`map.py`, and the multi-target card loops already are). The recorder turns it
+into one `group` step, and the frontend plays every attack at once, then every
+set of dice, then every HP change, then any knockback.
+
+## Replays (`api/replay.py`, `frontend/src/components/ReplayScreen.jsx`)
+
+`GameSession.start` seeds the RNG per fight and the seed goes into the game
+log's `fight_start`. A replay starts a fresh session with the same encounter,
+party, items and seed and re-runs the logged actions one at a time, traced like
+live actions, so they animate the same way. Each replayed board is checked
+against the logged one, and the first mismatch is reported (`diverged_at`).
+Playtester runs (`playtest_runs/*.json`) are rebuilt through
+`playtest.sim.PlaytestGame` into a temporary log first. Routes:
+`/api/replay/logs|load|step|seek`. Home screen → Watch Replay. Logs written
+before the seed was recorded can't be replayed.
+
+Attack colours live in `attack_colors.py` (per hero archetype / figure name,
+physical vs elemental). Area attacks record an `aoe` step (origin + radius,
+None = whole board) inside their simultaneous block. The frontend draws an
+expanding ring for these and drops that attacker's per-target streaks. This is
+done in `combat_helpers.aoe_attack*` and for Sa'el's blizzards, Ice Collapse
+and Eye of the Storm, and Comorragh's meteors; add a `combat_trace.record('aoe', ...)`
+to any new card loop that should show a ring.

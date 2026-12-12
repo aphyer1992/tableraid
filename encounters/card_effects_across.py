@@ -1,3 +1,4 @@
+import combat_trace
 from figure import Figure, FigureType
 from game_conditions import Condition
 from game_events import GameEvent
@@ -74,26 +75,36 @@ def across_ignite_arrows(map):
             minion.add_effect('ignite_arrows', True, overwrite=True)
             stalkers_with_ignite.append(minion)
     
-    # Create a damage listener that applies splash damage when Stalkers attack
+    # Create a damage listener that applies splash damage when Stalkers attack.
+    # The splash is itself Stalker damage, so guard against it triggering a further
+    # splash (which bounced between adjacent heroes until RecursionError).
+    splashing = False
+
     def ignite_arrows_listener(figure, damage_taken, damage_source, **kwargs):
+        nonlocal splashing
         # Only trigger for Stalkers with ignite_arrows effect
         # figure = target (hero being damaged), damage_source = attacker (Stalker)
-        if (damage_source and 
+        if (not splashing and
+            damage_source and 
             isinstance(damage_source, Figure) and
             damage_source.figure_type == FigureType.MINION and
             damage_source.get_effect('minion_type') == CharrMinionType.STALKER.value and
             damage_source.get_effect('ignite_arrows') and
             figure.figure_type == FigureType.HERO):
             
-            # Find heroes adjacent to the target
-            adjacent_positions = (map.get_horver_neighbors(figure.position) + 
-                                map.get_diag_neighbors(figure.position))
-            
-            for pos in adjacent_positions:
-                for fig in map.get_square_contents(pos):
-                    if fig.figure_type == FigureType.HERO and fig != figure:
-                        print(f"{damage_source.name}'s ignited arrow splashes to {fig.name}!")
+            # 1 Elemental to the target and every hero adjacent to it (range 1 incl. its own square)
+            blast_positions = ([figure.position] + map.get_horver_neighbors(figure.position) +
+                               map.get_diag_neighbors(figure.position))
+            splash_targets = [fig for pos in blast_positions for fig in map.get_square_contents(pos)
+                              if fig.figure_type == FigureType.HERO]
+            splashing = True
+            try:
+                with combat_trace.simultaneous():
+                    for fig in splash_targets:
+                        print(f"{damage_source.name}'s ignited arrow explodes, hitting {fig.name}!")
                         map.deal_damage(damage_source, fig, physical_damage=0, elemental_damage=1)
+            finally:
+                splashing = False
     
     # Register the listener (persists beyond this turn)
     map.events.register(GameEvent.DAMAGE_TAKEN, ignite_arrows_listener)
@@ -244,19 +255,20 @@ def boss_firestorm(map, boss):
         if not markers:
             return
         
-        for marker in markers:
-            # Deal 2 damage to heroes on marker position
-            for figure in map.get_square_contents(marker.position):
-                if figure.figure_type == FigureType.HERO:
-                    print(f"Firestorm detonates on {figure.name}!")
-                    map.deal_damage(marker, figure, physical_damage=0, elemental_damage=2)
-            
-            # Deal 1 damage to adjacent heroes
-            adjacent_positions = map.get_horver_neighbors(marker.position) + map.get_diag_neighbors(marker.position)
-            for pos in adjacent_positions:
-                for figure in map.get_square_contents(pos):
+        with combat_trace.simultaneous():
+            for marker in markers:
+                # Deal 2 damage to heroes on marker position
+                for figure in map.get_square_contents(marker.position):
                     if figure.figure_type == FigureType.HERO:
-                        map.deal_damage(marker, figure, physical_damage=0, elemental_damage=1)
+                        print(f"Firestorm detonates on {figure.name}!")
+                        map.deal_damage(marker, figure, physical_damage=0, elemental_damage=2)
+            
+                # Deal 1 damage to adjacent heroes
+                adjacent_positions = map.get_horver_neighbors(marker.position) + map.get_diag_neighbors(marker.position)
+                for pos in adjacent_positions:
+                    for figure in map.get_square_contents(pos):
+                        if figure.figure_type == FigureType.HERO:
+                            map.deal_damage(marker, figure, physical_damage=0, elemental_damage=1)
         
         # Remove markers
         for marker in markers:
@@ -284,11 +296,12 @@ def boss_incendiary_bonds(map, boss):
         
         # Damage all heroes within range 2
         all_heroes = map.get_figures_by_type(FigureType.HERO)
-        for hero in all_heroes:
-            if map.distance_between(target.position, hero.position) <= 2:
-                print(f"Incendiary Bonds detonate on {hero.name}!")
-                map.deal_damage(boss, hero, physical_damage=0, elemental_damage=3)
-                hero.add_condition(Condition.BURN, 3, incremental=False)
+        with combat_trace.simultaneous():
+            for hero in all_heroes:
+                if map.distance_between(target.position, hero.position) <= 2:
+                    print(f"Incendiary Bonds detonate on {hero.name}!")
+                    map.deal_damage(boss, hero, physical_damage=0, elemental_damage=3)
+                    hero.add_condition(Condition.BURN, 3, incremental=False)
     
     schedule_callback(map, GameEvent.BOSS_TURN_START, detonate_bonds)
 
@@ -309,10 +322,11 @@ def boss_legion_commander(map, boss):
     print(f"{target.name} receives a Hunter's Mark!")
     
     # Damage all marked heroes
-    for hero in heroes:
-        if hero.get_effect('hunters_mark'):
-            print(f"{hero.name} takes damage from their Hunter's Mark!")
-            map.deal_damage(boss, hero, physical_damage=1, elemental_damage=0)
+    with combat_trace.simultaneous():
+        for hero in heroes:
+            if hero.get_effect('hunters_mark'):
+                print(f"{hero.name} takes damage from their Hunter's Mark!")
+                map.deal_damage(boss, hero, physical_damage=1, elemental_damage=0)
 
 def boss_conjure_flame(map, boss):
     """Conjure Flame - Boss's basic attack this turn gets +3 elemental and knockback"""

@@ -1,3 +1,4 @@
+import combat_trace
 from figure import Figure, FigureType
 from game_targeting import TargetingContext
 from game_events import GameEvent
@@ -30,22 +31,26 @@ def como_meteor_falls_listener(map, encounter):
     if not markers:
         return
     
-    for marker in markers:
-        for hero in map.get_figures_by_type(FigureType.HERO, {TargetingContext.AOE_ABILITY_HITTABLE: True}):
-            if hero.position == marker.position:
-                map.deal_damage(marker, hero, physical_damage=3, elemental_damage=3)
-            if map.distance_between(marker.position, hero.position) == 1:
-                map.deal_damage(marker, hero, physical_damage=0, elemental_damage=1)
+    with combat_trace.simultaneous():
+        for marker in markers:
+            combat_trace.record('aoe', source=marker, origin=marker.position, radius=1, physical=3, elemental=3)
+            for hero in map.get_figures_by_type(FigureType.HERO, {TargetingContext.AOE_ABILITY_HITTABLE: True}):
+                if hero.position is None:
+                    continue  # killed by an earlier meteor's impact this same turn
+                if hero.position == marker.position:
+                    map.deal_damage(marker, hero, physical_damage=3, elemental_damage=3)
+                elif map.distance_between(marker.position, hero.position) == 1:
+                    map.deal_damage(marker, hero, physical_damage=0, elemental_damage=1)
 
     for marker in markers:
-        lava_tile = Figure("LAVA", FigureType.MARKER, cell_color="#ff4500", hazard_damage=1)
+        lava_tile = Figure("LAVA", FigureType.MARKER, cell_color="#ff4500", hazard_damage=1, icon='lava')
         map.add_figure(lava_tile, marker.position, on_occupied='colocate')
-        
+
         # Spawn Doomguard if Call of the Legion was used
         if encounter.spawn_doomguard_on_meteor:
-            doomguard = Figure("Doomguard", FigureType.MINION, 
-                             health=6, physical_def=4, elemental_def=4, 
-                             move=1, physical_dmg=2, elemental_dmg=0, attack_range=1)
+            doomguard = Figure("Doomguard", FigureType.MINION,
+                             health=6, physical_def=4, elemental_def=4,
+                             move=1, physical_dmg=2, elemental_dmg=0, attack_range=1, icon='doomguard')
             map.add_figure(doomguard, marker.position, on_occupied='colocate')
             print(f"A Doomguard spawns at {marker.position}!")
             encounter.spawn_doomguard_on_meteor = False  # Reset flag after spawning
@@ -115,123 +120,87 @@ def como_meteor_shower(map):
     for _ in range(2):
         como_aim_meteor(map, map.encounter)
 
+VISAGE_FLEE_DISTANCE = 3
+
 def como_visage(map):
-    """Visage of Terror - Heroes must flee 3 spaces or take damage"""
+    """Visage of Terror - All heroes must move 3 spaces away from Comorragh; a hero
+    unable to move the full distance loses 1 health per unspent move.
+
+    Heroes flee one at a time, furthest from Comorragh first, each choosing their
+    destination through the controller's pending-choice flow (map.ui.request_choice).
+    Each hero's options are worked out when it's their turn to flee, so squares
+    vacated/taken by earlier fleers are accounted for. The turn's meteor is aimed
+    only after everyone has fled (see EncounterComo.perform_boss_turn)."""
     como = map.get_figures_by_type(FigureType.BOSS)[0]
     como_basic_action(map, como, map.encounter)
-    
-    # Mark that we need to aim meteor after fleeing completes
-    map.visage_needs_meteor_aim = True
-    
-    # Get all heroes and sort by distance from Comorragh (furthest first)
+
     heroes = map.get_figures_by_type(FigureType.HERO, {TargetingContext.ENEMY_TARGETABLE: True})
-    heroes_with_distance = [(hero, map.distance_between(hero.position, como.position)) for hero in heroes]
-    heroes_with_distance.sort(key=lambda x: x[1], reverse=True)
-    
-    # Store flee data for processing
-    if not hasattr(map, 'visage_flee_queue'):
-        map.visage_flee_queue = []
-    
-    # Process each hero and determine flee options
-    for hero, _ in heroes_with_distance:
-        # Get all valid flee squares with path info
-        flee_info = map.move_away_squares(hero, como)
-        
-        if not flee_info:
-            # Can't flee at all - take 3 damage
-            hero.lose_health(3, source=como)
-            print(f"{hero.name} cannot flee and takes 3 damage!")
-            continue
-        
-        # Find maximum distance achievable within hero's movement
-        max_flee_distance = 0
-        for coords, info in flee_info.items():
-            if info['move_cost'] <= hero.move:
-                max_flee_distance = max(max_flee_distance, info['move_cost'])
-        
-        # Determine damage and valid destinations
-        if max_flee_distance >= 3:
-            # Can flee full 3 spaces - no damage
-            damage = 0
-            valid_destinations = {coords: info for coords, info in flee_info.items() if info['move_cost'] == 3}
-        else:
-            # Can't flee full 3 spaces - will take damage for difference after fleeing
-            damage = int(3 - max_flee_distance)
-            valid_destinations = {coords: info for coords, info in flee_info.items() if info['move_cost'] == max_flee_distance}
-        
-        # Store flee data for UI to process (damage will be applied after movement)
-        if valid_destinations:
-            map.visage_flee_queue.append({
-                'hero': hero,
-                'destinations': valid_destinations,
-                'damage': damage  # Store damage to apply after fleeing
-            })
-    
-    # Process the flee queue via UI
+    heroes.sort(key=lambda h: map.distance_between(h.position, como.position), reverse=True)
+
+    map.encounter.visage_flee_queue = list(heroes)
     como_visage_process_next_flee(map)
 
+def _visage_flee_options(map, hero, como):
+    """Return (destinations, unspent_moves) for a fleeing hero: the squares that get
+    them as far as possible (up to 3 moves) away from Comorragh, with path info."""
+    flee_info = map.move_away_squares(hero, como) or {}
+    reachable = {c: info for c, info in flee_info.items()
+                 if 0 < info['move_cost'] <= min(hero.move, VISAGE_FLEE_DISTANCE)}
+    if not reachable:
+        return {}, VISAGE_FLEE_DISTANCE
+    best = max(info['move_cost'] for info in reachable.values())
+    destinations = {c: info for c, info in reachable.items() if info['move_cost'] == best}
+    return destinations, int(VISAGE_FLEE_DISTANCE - best)
+
+def _visage_finish(map):
+    encounter = map.encounter
+    encounter.visage_flee_queue = None
+    if getattr(encounter, 'visage_meteor_deferred', False):
+        encounter.visage_meteor_deferred = False
+        como_aim_meteor(map, encounter)  # now that everyone has fled, aim at their new squares
+
 def como_visage_process_next_flee(map):
-    """Process the next hero in the Visage of Terror flee queue"""
-    if not hasattr(map, 'visage_flee_queue') or not map.visage_flee_queue:
-        # Queue is empty, cleanup and continue
-        if hasattr(map, 'visage_flee_queue'):
-            delattr(map, 'visage_flee_queue')
-        
-        # Now that all heroes have fled, aim the meteor at their new positions
-        if hasattr(map, 'visage_needs_meteor_aim') and map.visage_needs_meteor_aim:
-            como_aim_meteor(map, map.encounter)
-            map.visage_needs_meteor_aim = False
-        
-        # Clear UI state and redraw
-        if hasattr(map, 'ui'):
-            map.ui.select_mode = None
-            map.ui.select_message = None
-            map.ui.select_color = None
-            map.ui.select_cmd = None
-            map.ui.valid_choices = []
-            map.ui.move_paths = None
-            map.ui.draw_map()
-            map.ui.draw_hero_panel()
-        return
-    
-    # Get next hero to flee
-    flee_data = map.visage_flee_queue.pop(0)
-    hero_figure = flee_data['hero']
-    valid_destinations = flee_data['destinations']  # Dict with path info
-    damage = flee_data.get('damage', 0)  # Damage to apply after fleeing
-    
-    # Get UI reference from map (needs to be set when UI is created)
-    if not hasattr(map, 'ui'):
-        print("Warning: Map doesn't have UI reference, cannot process Visage flee movement")
-        return
-    
-    ui = map.ui
-    
-    # Create a custom callback that processes the next hero after this one moves
-    def flee_move_callback(coords):
-        # Execute the movement with path
-        if coords != hero_figure.position:
-            path = valid_destinations[coords]['path']
-            map.move_figure(hero_figure, coords, path=path)
-        
-        # Apply damage after fleeing (if hero couldn't flee full distance)
-        if damage > 0:
-            hero_figure.lose_health(damage, source=map.get_figures_by_type(FigureType.BOSS)[0])
-            max_flee = valid_destinations[coords]['move_cost']
-            print(f"{hero_figure.name} could only flee {max_flee} spaces and takes {damage} damage!")
-        
-        # Process next hero in queue (this will update UI state and redraw)
-        como_visage_process_next_flee(map)
-    
-    # Set up the UI for flee movement
-    ui.select_mode = 'visage_flee'
-    ui.valid_choices = list(valid_destinations.keys())
-    ui.move_paths = valid_destinations  # Store path info for potential display
-    ui.select_message = f"Visage of Terror: {hero_figure.hero.name} must flee 3 spaces from Comorragh or take 3 damage"
-    ui.select_color = "lightgreen"
-    ui.select_cmd = flee_move_callback
-    ui.draw_map()
-    print(f"{hero_figure.name} must choose a flee destination!")
+    """Prompt the next hero in the Visage of Terror flee queue (or finish up)."""
+    encounter = map.encounter
+    queue = getattr(encounter, 'visage_flee_queue', None)
+    bosses = map.get_figures_by_type(FigureType.BOSS)
+    while queue:
+        hero_figure = queue.pop(0)
+        if hero_figure.position is None or not bosses:
+            continue  # died since the card resolved (or the boss did)
+        como = bosses[0]
+        destinations, unspent = _visage_flee_options(map, hero_figure, como)
+
+        if not destinations:
+            print(f"{hero_figure.name} cannot flee and loses {unspent} health!")
+            hero_figure.lose_health(unspent, source=como)
+            continue
+
+        def flee_callback(coords, hero_figure=hero_figure, destinations=destinations, unspent=unspent, como=como):
+            if coords != hero_figure.position:
+                map.move_figure(hero_figure, coords, path=destinations[coords].get('path'))
+            if unspent > 0 and hero_figure.position is not None:
+                print(f"{hero_figure.name} could only flee {VISAGE_FLEE_DISTANCE - unspent} spaces and loses {unspent} health!")
+                hero_figure.lose_health(unspent, source=como)
+            como_visage_process_next_flee(map)
+
+        controller = getattr(map, 'ui', None)
+        if controller is None or not hasattr(controller, 'request_choice'):
+            # Headless (no controller): pick a destination automatically.
+            flee_callback(random.choice(list(destinations)))
+            return
+        hero_name = hero_figure.hero.name if getattr(hero_figure, 'hero', None) else hero_figure.name
+        message = f"Visage of Terror: {hero_name} must flee from Comorragh"
+        if unspent:
+            message += f" (can only manage {VISAGE_FLEE_DISTANCE - unspent} of 3 spaces: will lose {unspent} health)"
+        controller.request_choice(
+            'visage_flee', list(destinations), flee_callback,
+            message=message, hero_name=hero_name, cancellable=False,
+            move_paths={c: info for c, info in destinations.items()},
+        )
+        return  # resumes from flee_callback once the player picks a square
+
+    _visage_finish(map)
 
 def como_rite(map):
     """Rite of Flame - Move to furthest lava, gain shields, heal while shielded"""
@@ -301,7 +270,9 @@ def como_form_champion_attack(map, como):
     make_enemy_move(map, enemy=como, player=target_hero)
     
     if map.distance_between(como.position, target_hero.position) <= como.attack_range:
-        # Deal damage to primary target
+        # Deal damage to primary target. Grab its square first: if this kills it,
+        # target_hero.position becomes None but the line behind it still gets hit.
+        target_pos = target_hero.position
         map.deal_damage(como, target_hero, physical_damage=5, elemental_damage=0)
         
         # Hit targets in a line behind the primary target
@@ -309,14 +280,15 @@ def como_form_champion_attack(map, como):
         # angle_threshold = cos(10°) ≈ 0.985
         target_area = map.squares_within_cone(
             origin=como.position, 
-            target=target_hero.position, 
+            target=target_pos, 
             distance=4, 
             angle_threshold=0.995
         )
         
-        for hero in map.get_figures_by_type(FigureType.HERO, {TargetingContext.AOE_ABILITY_HITTABLE: True}):
-            if hero != target_hero and hero.position in target_area:
-                map.deal_damage(como, hero, physical_damage=5, elemental_damage=0)
+        with combat_trace.simultaneous():
+            for hero in map.get_figures_by_type(FigureType.HERO, {TargetingContext.AOE_ABILITY_HITTABLE: True}):
+                if hero != target_hero and hero.position in target_area:
+                    map.deal_damage(como, hero, physical_damage=5, elemental_damage=0)
 
 def como_form_inferno(map):
     """Enter Form of the Inferno - Changes basic attack to AOE attack"""
@@ -343,14 +315,16 @@ def como_form_inferno_attack(map, como):
     make_enemy_move(map, enemy=como, player=target_hero)
     
     if map.distance_between(como.position, target_hero.position) <= como.attack_range:
-        # Deal damage to primary target
+        # Deal damage to primary target (grab its square first in case this kills it)
+        target_pos = target_hero.position
         map.deal_damage(como, target_hero, physical_damage=2, elemental_damage=2)
         
         # Deal 1 elemental to other heroes within range 1 of target (excluding primary target)
-        nearby_heroes = map.get_figures_within_distance(target_hero.position, 1)
-        for hero in nearby_heroes:
-            if hero.figure_type == FigureType.HERO and hero != target_hero:
-                map.deal_damage(como, hero, physical_damage=0, elemental_damage=1)
+        nearby_heroes = map.get_figures_within_distance(target_pos, 1)
+        with combat_trace.simultaneous():
+            for hero in nearby_heroes:
+                if hero.figure_type == FigureType.HERO and hero != target_hero:
+                    map.deal_damage(como, hero, physical_damage=0, elemental_damage=1)
 
 def como_form_swap(map):
     """Swap Forms between Champion and Inferno"""

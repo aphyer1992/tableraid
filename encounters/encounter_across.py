@@ -1,3 +1,4 @@
+import combat_trace
 from encounters.encounter_base import EncounterBase
 from encounters.card_effects_across import (
     across_suffering,
@@ -341,12 +342,14 @@ class EncounterAcross(EncounterBase):
         # Execute minion card function if it exists
         if self.next_card.get('function'):
             print(f"Charr use their ability: {self.next_card['name']}")
+            combat_trace.record('banner', text=f"Charr: {self.next_card['name']}")
             self.next_card['function'](self.map)
         
         if self.phase == 'BOSS_FIGHT':
             # Boss phase: Execute boss ability and basic action
             boss = self.map.get_figures_by_type(FigureType.BOSS)[0]
             print(f"Boss uses: {self.next_boss_card['name']}")
+            combat_trace.record('banner', text=f"{boss.name}: {self.next_boss_card['name']}")
             self.next_boss_card['function'](self.map, boss)
             self.boss_action()
         

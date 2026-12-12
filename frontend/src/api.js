@@ -52,4 +52,10 @@ export const api = {
   campaignExport: () => request('/campaign/export'),
   campaignImport: (save_string) =>
     request('/campaign/import', { method: 'POST', body: JSON.stringify({ save_string }) }),
+
+  // Replays (api/replay.py)
+  replayLogs: () => request('/replay/logs'),
+  replayLoad: (file) => request('/replay/load', { method: 'POST', body: JSON.stringify({ file }) }),
+  replayStep: () => request('/replay/step', { method: 'POST', body: JSON.stringify({}) }),
+  replaySeek: (index) => request('/replay/seek', { method: 'POST', body: JSON.stringify({ index }) }),
 }

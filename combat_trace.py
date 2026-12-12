@@ -1,0 +1,69 @@
+"""
+combat_trace: a tiny hook the engine calls at visually interesting moments
+(defense dice, HP loss, healing, movement, attacks, spawns, boss card plays).
+
+The engine never depends on who is listening. A listener (e.g. the web
+session, which turns each record into an animation step for the frontend)
+subscribes with `with recording(callback): ...` for the duration of one
+action. Outside of a `recording` block `record()` is a no-op, so tests,
+simulations and snapshot/restore are unaffected.
+
+Listeners are kept in a ContextVar so concurrent requests (FastAPI runs sync
+routes in a threadpool) never see each other's records.
+
+Record kinds and their data (figures are passed as Figure objects; the
+listener decides how to serialize them):
+    'attack'  source, target, physical, elemental
+    'aoe'     source, origin (Coords), radius (None = whole board), physical, elemental,
+              optionally toward (Coords) + half_angle (degrees) for a cone
+              (recorded inside the simultaneous() block of an area attack; the
+              frontend draws an expanding ring instead of one streak per target)
+    'defense' figure, rolls: [{'type': 'Physical'|'Elemental', 'roll', 'target', 'blocked'}]
+    'hp'      figure, amount, source            (after health is reduced, before any death removal)
+    'heal'    figure, amount                    (actual HP restored, after the heal)
+    'move'    figure, path: [Coords, ...]       (after the figure is repositioned)
+    'spawn'   figure                            (after a figure is added)
+    'banner'  text                              (e.g. the boss card being played)
+
+Simultaneous effects (an AOE hitting several heroes, every figure's Burn/Bleed
+ticking at end of round) are wrapped in `with simultaneous(): ...`, which
+brackets their records with 'group_start' / 'group_end' (nesting is allowed;
+listeners should only close a group at the outermost end). The web frontend
+plays a group as one beat: all attacks together, then all dice, then all HP.
+"""
+
+import contextvars
+from contextlib import contextmanager
+
+_listeners = contextvars.ContextVar('combat_trace_listeners', default=())
+
+
+def record(kind, **data):
+    for listener in _listeners.get():
+        try:
+            listener(kind, data)
+        except Exception as e:  # a trace listener must never break the game
+            print(f"combat_trace listener error on '{kind}': {e!r}")
+
+
+def is_recording():
+    return bool(_listeners.get())
+
+
+@contextmanager
+def recording(listener):
+    token = _listeners.set(_listeners.get() + (listener,))
+    try:
+        yield
+    finally:
+        _listeners.reset(token)
+
+
+@contextmanager
+def simultaneous():
+    """Mark the records made inside as happening at the same time."""
+    record('group_start')
+    try:
+        yield
+    finally:
+        record('group_end')

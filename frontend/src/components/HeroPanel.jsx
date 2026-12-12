@@ -49,7 +49,8 @@ export default function HeroPanel({ heroes, phase, pending, dispatch, loading, u
 }
 
 function HeroCard({ hero, isHeroTurn, pending, dispatch, loading }) {
-  const canAct = isHeroTurn && !pending && !loading
+  const isDead = hero.is_dead ?? hero.current_health <= 0
+  const canAct = isHeroTurn && !pending && !loading && !isDead
   const activationCost = hero.activation_cost ?? 0
   const hpPct = hero.max_health > 0 ? (hero.current_health / hero.max_health) * 100 : 0
   const hpColor = hpPct > 60 ? '#4caf50' : hpPct > 30 ? '#ff9800' : '#f44336'
@@ -67,16 +68,17 @@ function HeroCard({ hero, isHeroTurn, pending, dispatch, loading }) {
   return (
     <div style={{
       background: '#0f3460',
-      border: hero.activated ? '1px solid #f1c40f' : '1px solid #1a5276',
-      boxShadow: hero.activated ? '0 0 6px rgba(241,196,15,0.45)' : 'none',
+      border: hero.activated && !isDead ? '1px solid #f1c40f' : '1px solid #1a5276',
+      boxShadow: hero.activated && !isDead ? '0 0 6px rgba(241,196,15,0.45)' : 'none',
       borderRadius: 5,
       padding: '5px 6px',
       marginBottom: 5,
-      opacity: hero.can_activate === false && !hero.activated ? 0.5 : 1,
+      opacity: isDead || (hero.can_activate === false && !hero.activated) ? 0.5 : 1,
+      filter: isDead ? 'grayscale(1)' : 'none',
     }}>
       {/* Row 1: name · hp · energy · extras */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 2 }}>
-        <span style={{ fontWeight: 700, fontSize: 12, minWidth: 52 }}>{hero.name}</span>
+        <span style={{ fontWeight: 700, fontSize: 12, minWidth: 52 }}>{hero.name}{isDead && ' 💀'}</span>
         <span style={{ fontSize: 11, color: hpColor, whiteSpace: 'nowrap' }}>
           {hero.current_health}/{hero.max_health}
         </span>
@@ -90,7 +92,11 @@ function HeroCard({ hero, isHeroTurn, pending, dispatch, loading }) {
 
       {/* Row 2: action buttons */}
       <div style={{ display: 'flex', gap: 3, marginBottom: 4 }}>
-        {!hero.activated ? (
+        {isDead ? (
+          <button disabled style={{ flex: 1, background: '#333', color: '#888', fontSize: 11, padding: '2px 0' }}>
+            Dead
+          </button>
+        ) : !hero.activated ? (
           <button
             onClick={() => dispatch('activate', { hero: hero.name })}
             disabled={!canAct || hero.can_activate === false || hero.current_energy < activationCost}

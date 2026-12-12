@@ -1,0 +1,62 @@
+Fresh Sa'el calibration notes (my own lessons, written between runs)
+
+=== Run 1 (seed 2001): crashed in round 12 boss turn (engine error), boss 33/100, 4 heroes alive (Warrior, Mage dead). Trajectory: loss. ===
+Mechanics learned (not in the rules text):
+- Blizzard (*): orbits clockwise around the ring x/y in 2..8 (radius 3 square), 2 steps per round (one at start, one at end of boss turn); one lap ~12 rounds. It damages heroes within ~2 squares of where it passes. Park the party on the side it has just passed; check its next 2 squares every round.
+- Biting Cold (Eye of the Storm counter): each counter adds extra damage to the boss's elemental hits. Eye's 3E is converted to knockback but Biting Cold still dealt ~4 dmg each to Warrior and Priest (Warrior 5 -> dead). Eye is the 10th card; it reshuffles and goes to the bottom, so one Eye per ~10 rounds. Before Eye: everyone near full HP, room to be knocked back.
+- Dual Wield uses the move: the Rogue only gets it if they start the turn adjacent. Vanish's move can be 'stay' (select own square).
+- Frost Tomb: heal the entombed hero first (1E per turn end), Rogue attack+Dual Wield breaks 5HP tomb in ~1-2 turns.
+- Ice Collapse markers: resolve next boss turn start; get off the square and non-adjacent. Slowed heroes can't escape adjacency.
+- Engine bug: if a hero dies while Ice Collapse markers are pending, the boss turn crashes (dead hero has no position).
+What worked: Frost Breath = tank moves to the far side of boss, party behind. Whirlwind = only the tank within 2 of boss. Avalanche = taunting tank with shield, open lane behind for knockback.
+What went wrong:
+- Damage too low (~67 in 11 rounds). Need Rogue combo every round from an adjacent start square, Mage burn always up, Ranger Power Shot often.
+- Party got split (north / east / south) by Ice Collapse + Blizzard dodging; Priest couldn't reach everyone, elementals chipped isolated heroes. Keep the group together on one side, preferably where blizzard just passed.
+- Ignored elementals: they kill low-HP backliners. Consider killing them (5HP each) when they arrive.
+- Entered Eye of the Storm with the tank at 5/7 and party spread; Biting Cold wrecked us.
+
+=== Run 2 (seed 2002): DEFEAT in round 13, boss 26/100, 0 alive (first death round 5). ===
+- Card order was different (Icicle, Chilling, Storm Shield, Ice Collapse, Servants, Breath, Whirlwind, Tomb, Avalanche, Eye) but Eye of the Storm again came in round 10. Plan for Eye at round 10 every seed.
+- Ice Collapse: a hero adjacent to BOTH marked squares takes the 1P+1E twice, plus blizzard: my Mage (P7, every physical point lands) went 5 -> dead. Every hero adjacent to a mark must move, Mage first. Expensive, but cheaper than a dead Mage.
+- Storm Shield broken in one turn with Rogue (attack+DW+Eviscerate) + Mage (Fireball+Nova) + Paladin Smite + Warrior: worth it.
+- Whirlwind/Frost Breath dodged cleanly again (tank alone within 2 / tank on far side). These are solved.
+- Avalanche (round 9) took the Warrior 4 -> 1 even with 3 shield; then Eye round 10 killed Warrior and Priest. Eye + Biting Cold kills anyone low. Rounds 8-10 (Tomb, Avalanche, Eye in some order) are the crunch: bank energy in rounds 6-7 and enter round 10 with everyone near full HP and the Priest with energy.
+- Elementals reached the backline around round 8 and kept chipping the Priest. Kill them (5HP) as they arrive, or keep the healer away from them.
+- Damage pace: boss ~37 by round 9 both runs. Need ~25% more damage or to survive past Eye.
+- Frost Tomb on the Rogue next to the boss: could not break it safely. The tomb sits where the hero was.
+
+=== Run 3 (seed 2003): DEFEAT in round 11, boss 47/100, 0 alive (Warrior died round 7). I stopped acting from round 10 (2 low heroes left, Eye + Storm Shield up), so the final boss HP flatters the boss a bit. ===
+- Frost Tomb on the Warrior (round 3): broke it the same turn with Rogue attack+DW + Ranger basic attack, Warrior was freed and could still activate. Good.
+- Avalanche handled perfectly: taunt + Bastion (P2) + Shield Bash 2, Paladin moved 2 squares off by Spirit Link. Warrior took 0.
+- Whirlwind and Frost Breath dodged again, BUT the tank on the far side was next to an elemental and ate Frost Breath + elemental: 6 -> 1.
+- Warrior died round 7 at 4/7: boss 4P + adjacent elemental + Chilling Winds. The Priest was 4+ squares away and spent their energy on others. LESSON: the tank needs healing every round (Renew early, Healing Word when < 5), and the Priest must stay within Healing Word range of the tank.
+- With no tank, Icicle Shards -> Bleed equal to missing HP stacked up (Paladin got Bleed 5) and the party melted before Eye.
+- Overall pattern across 3 runs: every-round party-wide damage (Icicle, Chilling, Storm Shield pulses, blizzard, elementals) outpaces a Priest who only spends 1-2 energy per round. I kept scattering the party to dodge blizzard/ice, so Healing Circle hit 2-3 people at most.
+PLAN for run 4: keep everyone (except the tank, who is within Healing Word range) within 2 of the Priest; Priest activates FIRST almost every round with Healing Circle X=2; accept 1-2 blizzard damage rather than splitting the group; Renew the tank early; kill elementals before they reach the group (Mage Fireball + Ranger); go into round 10 (Eye) with everyone near full.
+
+=== Run 4 (seed 2004): ABANDONED in round 12 in a lost position: boss 61/100, 5 alive but Warrior 1/7, Paladin 3/6, everyone 1-4 energy. Rogue died round 10 (Eye). ===
+- Kept the group together and healed more, but spent rounds 4-9 paying for movement: blizzard sweep of the south row (R5-7), Whirlwind spacing, migrating east, then Ice Collapse marked two of the east cluster. Boss went 78 -> 66 in six rounds. Far too slow.
+- Blizzard measured at ~2 damage to a hero it passes near. That is less than the cost of a 2nd/3rd/4th activation to dodge it. Only dodge it with free movement (Quick Step, Vanish, a hero who is activating anyway).
+- Ice Collapse right before Eye (rounds 9-10): the Rogue could not leave the adjacency (Dual Wield used the move, nothing left to Vanish from) and died to adjacency + Biting Cold. Move first, attack after, when a mark is next to you.
+- Tight east cluster + Ice Collapse = everyone adjacent to a mark. Clusters need 1-square gaps (still within Healing Circle range 2).
+- Biting Cold at Eye hit Rogue, Mage, Warrior again. Warrior 6 -> 2.
+PLAN for run 5: stand and fight. Energy budget per round ~7 (6 + handicap): 3 activations (0+1+2) + Priest Healing Circle 2 + one damage ability. Priest first nearly every round. Tank Warrior kept >= 5 HP (Renew). Only dodge Whirlwind, Frost Breath, Ice Collapse marks; eat blizzard/pulses. Formation: diamond around the Priest with gaps (no two heroes adjacent), all within 2 of the Priest.
+
+=== Run 5 (seed 2005): DEFEAT in round 9, boss 53/100, 0 alive (Rogue died round 7). I stopped acting in round 9 with all five at 2-3 HP. ===
+- Standing and fighting gave the best early pace of any run (boss 57 by round 5).
+- Then Storm Shield (round 5) + Icicle Shards (round 6) back to back: I chipped the shield to 3 but didn't break it, so the pulse landed before the shards. Every hero ended at 1-2 HP with Bleed. LESSON: if Icicle Shards follows Storm Shield, the shield MUST break that round even if it means skipping heals, or heal everyone to full and accept the pulse.
+- Elementals arrived round 6 next to the melee and added ~2 damage a round to the Rogue/Paladin. Killing them early still looks necessary.
+OVERALL (5 runs, 0 wins): the party loses the attrition war in rounds 5-10. The every-round all-party damage (Storm Shield pulse, Icicle Shards bleed, Chilling Winds, blizzard ~2, two elementals) is more than one Priest can heal on 1-3 energy a round. Then Eye of the Storm in round 10 (Biting Cold) finishes whoever is low. Boss HP at the collapse: 26-61.
+
+=== Rules confirmed by Andrew after run 5 ===
+- Blizzard: circles the board on a fixed path (shown in the UI). Moves 1 space at the end of each hero turn and each boss turn, then deals 1 damage to every hero within 2 spaces (D&D distance: 1st diagonal 1, 2nd diagonal 2). Up to 2 damage per round if you stay near its path.
+- Biting Cold: if a hero's elemental defense roll is <= the boss's Biting Cold counters, they lose 1 extra HP and are Slowed for a turn.
+- Andrew's advice: this is an MMO-style fight. When wiping to damage, separate avoidable from unavoidable.
+  Avoidable: blizzard (plan migrations to the side it has passed, ~every 6 rounds, while energy is high), Storm Shield pulses (break the shield), Icicle bleed (top everyone up first), elementals (kill early), Ice Collapse adjacency (gaps between heroes), Biting Cold (be at full HP for round 10).
+  Unavoidable: ~1 per hero from Storm Shield, Icicle Shards and Chilling Winds, plus Eye of the Storm.
+
+=== Run 6 (seed 2006, after Andrew's rules; card_effects_sael.py was last modified 01:56, before this run): stopped acting in round 9, boss 53/100, Warrior 2/7, Paladin 1/6 entombed, party energy 7 total. ===
+- Storm Shield round 1 again: broke it to 1 in round 2 but not fully, so one pulse landed going into Icicle Shards; the Warrior took a 4P hit + shards = Bleed 4.
+- I tried to dodge the blizzard by moving the Rogue north and the Priest/Mage west, but the west side is where the blizzard goes in rounds 7-9, so I just moved them into its path. Elementals walked straight into the Priest/Paladin and the Paladin got entombed at 2 HP.
+- Same failure as before: by round 7-9 everyone is at 2-3 HP and 1-2 energy.
+NEXT: pick ONE side for the whole fight segment from the blizzard schedule (index at hero turn of round r is 2(r-1) on the 24-square ring starting (5,8) clockwise), drag the boss there with the tank, and keep the group on the boss's far side from the blizzard.

@@ -1,3 +1,4 @@
+import combat_trace
 from encounters.encounter_base import EncounterBase
 from figure import Figure, FigureType
 from coords import Coords
@@ -74,6 +75,8 @@ class EncounterComo(EncounterBase):
         self.current_form = None  # Can be 'champion' or 'inferno'
         self.spawn_doomguard_on_meteor = False  # Set by Call of the Legion
         self.cards_since_form_swap = 0  # Track cards to swap form every 3
+        self.visage_flee_queue = None  # heroes still to flee from Visage of Terror
+        self.visage_meteor_deferred = False  # meteor aim waits for Visage fleeing to finish
         self.initial_lava_coords = [Coords(1,5), Coords(9,5), Coords(5,1), Coords(5,9), Coords(2,2), Coords(8,2), Coords(2,8), Coords(8,8)]
         self.build_deck()
         self.get_next_card()
@@ -101,15 +104,16 @@ class EncounterComo(EncounterBase):
 
     def setup_map(self, map):
         como = Figure(
-            "Comorragh, Hellfire Prince", FigureType.BOSS, 
-            health=100, physical_def=4, elemental_def=4, move=3, physical_dmg=4, elemental_dmg=0, attack_range=1
+            "Comorragh, Hellfire Prince", FigureType.BOSS,
+            health=100, physical_def=4, elemental_def=4, move=3, physical_dmg=4, elemental_dmg=0, attack_range=1,
+            icon='como'
         )
         # como starts in the middle
         map.add_figure(como, Coords(5,5))
-        
+
         # Create actual LAVA figures at the initial lava tile locations
         for lava_coord in self.initial_lava_coords:
-            lava_tile = Figure("LAVA", FigureType.MARKER, cell_color="#ff4500", hazard_damage=1)
+            lava_tile = Figure("LAVA", FigureType.MARKER, cell_color="#ff4500", hazard_damage=1, icon='lava')
             map.add_figure(lava_tile, lava_coord, on_occupied='colocate')
         
         # Start in champion form
@@ -130,6 +134,7 @@ class EncounterComo(EncounterBase):
 
     def activate_boss(self):
         print("Comorragh is activating his next card: {}".format(self.next_card['name']))
+        combat_trace.record('banner', text=f"{self.name}: {self.next_card['name']}")
         self.next_card['function'](self.map)
         self.get_next_card()
         
@@ -174,5 +179,11 @@ class EncounterComo(EncounterBase):
         self.activate_doomguards()
         self.process_meteor_impacts()  # Meteors land after boss acts, so new Doomguards don't activate this turn
         self.activate_boss()
-        como_aim_meteor(self.map, self)  # Aim new meteor for next turn
+        if self.visage_flee_queue:
+            # Visage of Terror is waiting on heroes to pick where they flee: aim the
+            # meteor once they're done (como_visage_process_next_flee), not at the
+            # squares they're about to leave.
+            self.visage_meteor_deferred = True
+        else:
+            como_aim_meteor(self.map, self)  # Aim new meteor for next turn
         self.lava_heal()

@@ -1,0 +1,98 @@
+GENERAL
+
+Most rounds ~3 heroes should activate.  (This spends 3 energy of your 6 gained for the round on activation, leaving 3 for abilities).
+
+Activating 4+ heroes happens either:
+1. In the first turn when energy would otherwise go to waste
+2. When something bad is happening and you need to activate more heroes to handle it e.g. your whole party is in the danger zone of a Whirlwind.  This is VERY BAD.  Try not to let it happen.
+
+Activating 2 heroes lets you regain energy during turns when not too much is happening.  (Note that activating a second hero just to basic-attack with them is fairly good energy-to-damage and usually worth doing, it's rare to go only 1 hero)
+
+IMPORTANT: you can choose what order your heroes pay energy to activate to choose who pays least.  This does NOT necessarily need to be the same as the order they act in, you can e.g.
+
+1. Activate the Mage
+2. Activate the Ranger
+3. Move the Mage
+4. Have the Ranger use Spirit Link to move the Mage another square
+5. Have the Mage use Fire Nova
+6. Have the Ranger use Power Shot.
+
+to make the Mage have as much energy as possible for a big Fire Nova.
+ 
+Don't give up when one hero dies unless the boss is still at high HP.  The way energy-activation works you can fight quite well for several rounds even missing heroes.  It's not uncommon for e.g. Sael to manage a kill while she's at 30% and for me to still drag myself across the finish line.
+
+You often need to think about things several turns ahead.  If Sa'el's blizzard is three turns away from running your team over, you want to start moving people now, not wait three turns ignoring it and then discover that you need to move everyone at the same time.
+
+Most boss abilities can be 'handled cleanly', but you won't always be able to handle everything cleanly.  Sometimes you will be low-energy from dealing with other stuff, and you'll need to e.g. let Storm Shield last an extra round and hope you don't take too much damage, or let the Blizzard run over your tank and hope they can take it.
+
+
+CLASSES:
+
+Warrior.  The tank.  Should usually get boss aggro on Turn 1 (either by charging into melee or by taunting from afar while no-one else is in melee) and keep it most of the fight.
+
+Priest.  Dedicated healer.  Regen is reliably useful on the tank (where it'll usually get the full 5 healing off), only occasionally good on others (they need to be low enough to benefit from lots of healing, but not die to random damage before the regen can help?)
+
+Rogue.  Dedicated DPS.  Extraordinarily high damage, but demands tons of effort as well (many consecutive activations to stack combo points, can't spend too much energy on the activations either or they won't be able to Eviscerate).  Good at saving up damage to e.g. break a Storm Shield.  Note that you do not need to move from Vanish - your ideal turn is 'start in melee, basic attack for 3, dual wield for 2, Vanish to not take aggro but don't move to still be in melee range next turn'
+
+Mage.  Another DPS, but plays very differently from the rogue.  Higher energy demand for abilities, but doesn't need to activate as often.  You should usually start Burn on the boss on the first turn.  Try to refresh it with at least 1 turn left to benefit from Combustion on the fireball that refreshes it.  Fire Nova can be nice with adds, but don't focus too hard on that.  Your basic attack is only 2 damage rather than 3 but with Combustion it's actually effectively '2.66 damage plus regain 0.33 health and energy', so don't be afraid to basic-attack if you find yourself activating with several turns of burn left on the boss.
+
+Ranger.  Use Quick Step pretty much every turn.  You can safely e.g. move next to the boss on a turn the Warrior is taunting without needing to worry about what will happen next turn, because you'll be able to quick-step away.  You can also move other people off-turn with Spirit Link, keep this in mind while solving 'how do I get everyone to safety' turns.
+
+Paladin.  Mediocre at everything, you're a backup for when something goes wrong.  If the tank dies/is stuck in a frost tomb/is knocked halfway across the map, you can tank the boss for a bit.  If the healer dies/is out of energy/is stuck in etc..., you can heal for a bit.  You deal okay-though-not-great damage.
+
+
+BOSSES
+
+SAEL:
+
+PAY ATTENTION TO THE BLIZZARD.  All of your moves, even if you are nowhere near the blizzard, should be thinking about rotating your characters to places they will be safe for longer.
+
+Generally try to tank Sael in the middle of the map.  You can pull her out towards the edge, but this makes it very hard to deal when the blizzard comes rolling through her location.  If she's in the middle, it is easier for you to rotate around her.
+
+Cards:
+
+Avalanche Crush.  The danger here is that Sael's first attack can knock away the tank, and then she can run off and e.g. one-shot the Mage.  Your Warrior should be using Bastion and Shield Bash here - Bastion lets him take damage only on 2+, and if the shield counters from Shield Bash prevent the damage there will be no knockback.  If you aren't able to do this (Warrior out of energy?) try to at least make sure the Paladin and maybe Rogue will take the later attacks rather than the Priest or Mage.
+
+Storm Shield.  You ideally want to break the shield the same turn she uses it.  To do this, you will need your Rogue to have been stacking up combo points to unload here.
+
+Frost Tomb.  Not too bad unless she can target someone off in the middle of nowhere.  Be careful about leaving people far from the rest of your team, if they get Frost Tombed there it's very hard to get them out.  Most efficient way to damage the Tomb is with the Mage's AOE, but don't try too hard, killing it with normal damage is fine.
+
+Frost Elementals.  They hit surprisingly hard, try not to let them attack.  Again the Mage is efficient at killing them (AOE, or sometimes the DOT from Fireball if one won't get to you for a few turns), again don't fuss too much about that relative to killing them before they hit you.
+
+Icicle Shards.  Taxes your Priest.  Try to stay relatively healthy, it's much less bad if Sael hits the full-HP mage for 1 damage and then 1 bleed vs if they are on 3HP and she drops them to 2 and applies 3 Bleed.
+
+Chilling Winds.  More AOE tax.  Not too big a deal until she has Biting Cold, but it can be nasty when she applies 2 turns of Slow with it to someone who eats a Biting Cold proc.
+
+Whirlwind.  Get people out of range, clearly.  Note the D&D movement range - a knight's move is within Range 2, but two diagonal spaces is not.  Try to think about this in advance - if your whole party is within 2 spaces of Sael when she reveals this card you will have a very hard time getting them all out.  The Paladin doesn't mind taking a Whirlwind that much.  The Rogue can Vanish away.
+Note that sometimes you can pull the boss.  On this map (B = boss, W = warrior, H = other hero, X = empty):
+
+XHXXX
+HXXXX
+HXBXX
+HXWXX
+XXXXX
+
+there are four other heroes plus the warrior in range.  The most efficient way to deal with this is actually to move the warrior one tile down and right and have them taunt:
+
+XHXXX
+HXXXX
+HXBXX
+HXXXX
+XXXWX
+
+Here, the Warrior is 2 spaces away like all the other heroes, plus is taunting, so Sael will move to him:
+
+XHXXX
+HXXXX
+HXXXX
+HXXBX
+XXXWX
+
+and all the other heroes will be out of Whirlwind range.
+
+
+Frost Breath.  Much less threatening without Biting Cold.  Try to taunt her with a warrior/paladin in such a way that she'll point the breath away from the rest of the party.
+
+Ice Collapse.  Obviously the targeted heroes want to move.  The AOE is surprisingly hard-hitting though.  It's therefore better to spread out when you see this card - if you have 4 heroes all in a block, and she targets one of them with it, that hero will have to move, but the other 3 also really want to move to avoid taking the AOE.  Keep the Ranger movement in mind.
+
+Eye of the Storm.  Try to have your whole party on the same side of the boss to get knocked the same way, things get messy if they get knocked in all directions.  Then prepare yourselves for Biting Cold - during the next run through the deck, you'll be taking random spikes of damage and getting slowed down.  If the knockback is really scary, you can put your back to an obstacle and be knocked into it - no knockback, but extra physical damage taken.

@@ -1,25 +1,19 @@
 import { useState } from 'react'
 
-const FIGURE_ICONS = {
-  // Heroes
+// Hero classes are core engine content (not encounter-specific), so it's fine
+// for their icon to be a static lookup here. Everything encounter-owned
+// (bosses, minions, terrain, markers) instead sends its own `icon` field -
+// see Figure's `icon` param and api/serializers.py's serialize_figure.
+const HERO_ICONS = {
   'Warrior': 'warrior',
   'Paladin': 'paladin',
   'Rogue': 'rogue',
   'Ranger': 'ranger',
   'Mage': 'mage',
   'Priest': 'priest',
-  // Bosses
-  "Comorragh, Hellfire Prince": 'como',
-  "Sa'el, Frozen Queen": 'sael',
-  // Minions
-  'Frost Elemental': 'elemental',
-  'Doomguard': 'doomguard',
-  // Terrain
-  'ICEFALL': 'collapse',
-  'LAVA': 'lava',
-  // Markers
-  'Blizzard': 'blizzard',
 }
+
+const iconFor = (f) => f.icon || HERO_ICONS[f.name]
 
 const TYPE_COLORS = {
   hero: '#1b4f8a',
@@ -53,7 +47,7 @@ export default function Cell({ x, y, figures, isValid, pendingType, specialColor
 
   // Terrain figures that share the cell with the main figure (e.g. hero standing in lava)
   const terrainFigures = mainFigure
-    ? figures.filter(f => f !== mainFigure && FIGURE_ICONS[f.name])
+    ? figures.filter(f => f !== mainFigure && iconFor(f))
     : []
 
   // Background: marker cell_color bleeds through even when a hero/boss is on top
@@ -159,10 +153,10 @@ export default function Cell({ x, y, figures, isValid, pendingType, specialColor
         }}>
           {mainFigure.fixed_representation
             ? <span style={{ fontSize: 14 }}>{mainFigure.fixed_representation}</span>
-            : FIGURE_ICONS[mainFigure.name]
+            : iconFor(mainFigure)
             ? <>
                 <img
-                  src={`/images/${FIGURE_ICONS[mainFigure.name]}.png`}
+                  src={`/images/${iconFor(mainFigure)}.png`}
                   alt={mainFigure.name}
                   style={{
                     width: terrainFigures.length ? 36 : 50,
@@ -176,7 +170,7 @@ export default function Cell({ x, y, figures, isValid, pendingType, specialColor
                 {terrainFigures.map(terrain => (
                   <img
                     key={terrain.name}
-                    src={`/images/${FIGURE_ICONS[terrain.name]}.png`}
+                    src={`/images/${iconFor(terrain)}.png`}
                     alt={terrain.name}
                     style={{
                       width: 18,

@@ -15,9 +15,16 @@ from pydantic import BaseModel
 from typing import Optional
 
 from api.game_session import GameSession
-from api.serializers import serialize_session
+import api.game_session as _game_session_module
+
+# The web app logs every fight to logs/<time>_<encounter>.jsonl (see game_log.py / review_log.py)
+if _game_session_module.DEFAULT_LOG_DIR is None:
+    _game_session_module.DEFAULT_LOG_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'logs')
+import combat_trace
+from api.serializers import serialize_session, TraceStepRecorder
 from api.campaign_session import CampaignSession
 from api.campaign_serializer import serialize_campaign_response
+from api import replay as replay_mod
 
 app = FastAPI(title="Tableraid API")
 
@@ -130,11 +137,11 @@ def submit_action(req: ActionRequest, session_id: str = Query(...)):
         parts.append(f"({req.x},{req.y})")
     print(f"  >> {' '.join(parts)}")
     try:
-        _dispatch_game_action(session, req)
+        steps = _dispatch_game_action(session, req)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-    return serialize_session(session)
+    return {**serialize_session(session), 'steps': steps}
 
 
 # ---------------------------------------------------------------------------
@@ -142,7 +149,17 @@ def submit_action(req: ActionRequest, session_id: str = Query(...)):
 # ---------------------------------------------------------------------------
 
 def _dispatch_game_action(session: GameSession, req: ActionRequest):
-    """Shared action dispatch logic used by both single-game and campaign fight routes."""
+    """Shared action dispatch logic used by both single-game and campaign fight routes.
+
+    Returns the ordered animation steps (see combat_trace.py) the action produced,
+    for the frontend to play back before showing the final state."""
+    recorder = TraceStepRecorder(session)
+    with combat_trace.recording(recorder):
+        _run_game_action(session, req)
+    return recorder.steps
+
+
+def _run_game_action(session: GameSession, req: ActionRequest):
     match req.type:
         case "place_hero":
             session.action_place_hero(req.x, req.y)
@@ -225,12 +242,12 @@ def campaign_fight_action(req: ActionRequest, session_id: str = Query(...)):
         parts.append(f"({req.x},{req.y})")
     print(f"  >> [campaign] {' '.join(parts)}")
     try:
-        _dispatch_game_action(cs.current_fight, req)
+        steps = _dispatch_game_action(cs.current_fight, req)
         if cs.current_fight.phase == 'game_over':
             cs.handle_fight_outcome()
     except ValueError as e:
         raise HTTPException(400, str(e))
-    return serialize_campaign_response(cs)
+    return {**serialize_campaign_response(cs), 'steps': steps}
 
 
 @app.post("/api/campaign/loot/assign")
@@ -288,9 +305,60 @@ def campaign_import(req: CampaignImportRequest, session_id: str = Query(...)):
 
 
 # ---------------------------------------------------------------------------
+# Replays (see api/replay.py)
+# ---------------------------------------------------------------------------
+
+replays: dict[str, "replay_mod.Replay"] = {}
+
+
+class ReplayLoadRequest(BaseModel):
+    file: str
+
+
+class ReplaySeekRequest(BaseModel):
+    index: int
+
+
+def get_replay(session_id: str):
+    r = replays.get(session_id)
+    if r is None:
+        raise HTTPException(400, "No replay loaded")
+    return r
+
+
+@app.get("/api/replay/logs")
+def replay_logs():
+    return {'logs': replay_mod.list_logs()}
+
+
+@app.post("/api/replay/load")
+def replay_load(req: ReplayLoadRequest, session_id: str = Query(...)):
+    try:
+        r = replay_mod.open_replay(req.file)
+    except FileNotFoundError:
+        raise HTTPException(404, f"No such log: {req.file}")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    replays[session_id] = r
+    return {'meta': r.meta(), 'frame': r.frame()}
+
+
+@app.post("/api/replay/step")
+def replay_step(session_id: str = Query(...)):
+    return get_replay(session_id).step()
+
+
+@app.post("/api/replay/seek")
+def replay_seek(req: ReplaySeekRequest, session_id: str = Query(...)):
+    return get_replay(session_id).seek(req.index)
+
+
+# ---------------------------------------------------------------------------
 # Serve React frontend (after `npm run build` → frontend/dist/)
 # ---------------------------------------------------------------------------
 
 _frontend_dist = os.path.join(os.path.dirname(__file__), '..', 'frontend', 'dist')
+
 if os.path.isdir(_frontend_dist):
     app.mount("/", StaticFiles(directory=_frontend_dist, html=True), name="frontend")
+

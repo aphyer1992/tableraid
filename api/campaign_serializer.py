@@ -1,6 +1,7 @@
 """Serializer for CampaignSession → dict for frontend."""
 
 from api.campaign_session import CAMPAIGN_BOSS_ORDER
+from api.game_session import get_encounter_display_name
 from api.serializers import serialize_session
 from items import get_item
 
@@ -15,11 +16,12 @@ def _serialize_roster_entry(r):
 
 
 def serialize_campaign(cs):
+    current_boss_id = CAMPAIGN_BOSS_ORDER[cs.boss_index] if cs.boss_index < len(CAMPAIGN_BOSS_ORDER) else None
     return {
         'week': cs.week,
         'boss_index': cs.boss_index,
-        'boss_order': CAMPAIGN_BOSS_ORDER,
-        'current_boss': CAMPAIGN_BOSS_ORDER[cs.boss_index] if cs.boss_index < len(CAMPAIGN_BOSS_ORDER) else None,
+        'boss_order': [{'id': bid, 'name': get_encounter_display_name(bid)} for bid in CAMPAIGN_BOSS_ORDER],
+        'current_boss': {'id': current_boss_id, 'name': get_encounter_display_name(current_boss_id)} if current_boss_id else None,
         'phase': cs.phase,
         'roster': [_serialize_roster_entry(r) for r in cs.roster],
         'week_party': cs.week_party,

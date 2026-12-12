@@ -1,5 +1,6 @@
 """Helper functions for combat actions shared between heroes, enemies, and card effects"""
 
+import combat_trace
 from figure import FigureType
 from game_targeting import TargetingContext
 
@@ -53,22 +54,25 @@ def aoe_attack(attacker, ui_or_map, range, physical_damage=0, elemental_damage=0
                 targets.append(f)
     
     # Execute attacks
-    for target in targets:
-        if has_ui:
-            ui_or_map.execute_attack(
-                attacker, 
-                target, 
-                physical_damage=physical_damage, 
-                elemental_damage=elemental_damage,
-                after_attack_callback=after_attack_callback
-            )
-        else:
-            map_obj.deal_damage(
-                attacker,
-                target,
-                physical_damage=physical_damage,
-                elemental_damage=elemental_damage
-            )
+    with combat_trace.simultaneous():
+        combat_trace.record('aoe', source=attacker, origin=attacker.position, radius=range,
+                            physical=physical_damage, elemental=elemental_damage)
+        for target in targets:
+            if has_ui:
+                ui_or_map.execute_attack(
+                    attacker, 
+                    target, 
+                    physical_damage=physical_damage, 
+                    elemental_damage=elemental_damage,
+                    after_attack_callback=after_attack_callback
+                )
+            else:
+                map_obj.deal_damage(
+                    attacker,
+                    target,
+                    physical_damage=physical_damage,
+                    elemental_damage=elemental_damage
+                )
 
 
 def aoe_attack_adjacent(attacker, map, physical_damage=0, elemental_damage=0, 
@@ -108,7 +112,10 @@ def aoe_attack_all_heroes(attacker, map, physical_damage=0, elemental_damage=0):
         aoe_attack_all_heroes(flamecaller, map, elemental_damage=1)
     """
     heroes = map.get_figures_by_type(FigureType.HERO)
-    for hero in heroes:
-        map.deal_damage(attacker, hero, physical_damage=physical_damage, elemental_damage=elemental_damage)
+    with combat_trace.simultaneous():
+        combat_trace.record('aoe', source=attacker, origin=attacker.position, radius=None,
+                            physical=physical_damage, elemental=elemental_damage)
+        for hero in heroes:
+            map.deal_damage(attacker, hero, physical_damage=physical_damage, elemental_damage=elemental_damage)
     
     return heroes
