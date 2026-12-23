@@ -11,6 +11,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from api.game_session import GameSession
 from api.serializers import serialize_session
+from figure import FigureType
+from game_conditions import Condition
+from game_events import GameEvent
 
 
 # ---------------------------------------------------------------------------
@@ -156,7 +159,26 @@ def test_spirit_link_two_step():
     assert pending2['type'] == 'hero_move', f"Expected hero_move, got {pending2['type']}"
     assert pending2['hero_name'] == 'Warrior'
     assert len(pending2['valid_choices']) > 0
+    reach = max(max(abs(c['x'] - warrior_pos.x), abs(c['y'] - warrior_pos.y)) for c in pending2['valid_choices'])
+    assert reach == 2, f"Spirit Link should allow a move of 2, got {reach}"
     print("✓ test_spirit_link_two_step")
+
+
+def test_combustion_regains_energy_not_health():
+    """Combustion: a burning enemy rolling a 1 gives the Mage 1 energy and no health."""
+    s = make_session(heroes=['Mage', 'Warrior'])
+    place_all_heroes(s)
+    mage = s._get_hero('Mage')
+    boss = s.map.get_figures_by_type(FigureType.BOSS)[0]
+    boss.add_condition(Condition.BURN, 5)
+    mage.figure.current_health -= 2
+    mage.current_energy = 0
+    hp = mage.figure.current_health
+    s.map.events.trigger(GameEvent.DEFENSE_ROLL, figure=boss, roll_data={'value': 1},
+                         damage_type='Elemental', damage_source=mage.figure)
+    assert mage.current_energy == 1
+    assert mage.figure.current_health == hp
+    print("✓ test_combustion_regains_energy_not_health")
 
 
 def test_spirit_link_move_resolves():
@@ -271,6 +293,45 @@ def test_invalid_selection_raises():
 # Runner
 # ---------------------------------------------------------------------------
 
+def test_mana_storm_x_cost():
+    """Mana Storm Potion: an X-cost ability with X=2 costs 1 energy; X is what the player picks."""
+    from items.sael_items import ManaStormPotion
+    s = make_session(heroes=['Mage', 'Ranger'])
+    place_all_heroes(s)
+    mage = s._get_hero('Mage')
+    ManaStormPotion().apply(mage, s.map)
+    s.action_activate_hero('Mage')
+    nova_idx = next(i for i, a in enumerate(mage.abilities) if a.name == 'Fire Nova')
+    nova = mage.abilities[nova_idx]
+    seen_x = []
+    nova.effect_fn = lambda fig, x, ui=None: seen_x.append(x)
+
+    # Without the potion X costs X
+    assert nova.cost_for_x(2) == 2 and nova.max_x() == mage.current_energy
+
+    s.action_cast_ability('Mage', len(mage.abilities) - 1)  # drink the potion
+    assert nova.cost_for_x(2) == 1 and nova.cost_for_x(1) == 0
+    assert nova.max_x() == mage.current_energy + 1
+
+    start = mage.current_energy
+    s.action_cast_ability('Mage', nova_idx, 2)
+    assert seen_x == [2], seen_x
+    assert mage.current_energy == start - 1
+
+    # Undo refunds the energy actually paid
+    s.action_undo()
+    mage = s._get_hero('Mage')
+    assert mage.current_energy == start
+
+    # Can't pick an X the hero can't afford even with the discount
+    try:
+        s.action_cast_ability('Mage', nova_idx, start + 2)
+        raise AssertionError("expected ValueError")
+    except ValueError:
+        pass
+    print("✓ test_mana_storm_x_cost")
+
+
 if __name__ == "__main__":
     test_session_start()
     test_hero_placement()
@@ -278,10 +339,12 @@ if __name__ == "__main__":
     test_basic_move_sets_pending()
     test_select_resolves_move()
     test_spirit_link_two_step()
+    test_combustion_regains_energy_not_health()
     test_spirit_link_move_resolves()
     test_serializer_output()
     test_serializer_strips_callbacks()
     test_rogue_placement_and_combo_setup()
     test_invalid_selection_raises()
     test_invalid_selection_raises()
+    test_mana_storm_x_cost()
     print("\n🎉 All API tests passed!")

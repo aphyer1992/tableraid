@@ -10,8 +10,10 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import combat_trace
 from figure import FigureType
 from coords import Coords
+from game_events import GameEvent
 
 
 class GameController:
@@ -36,10 +38,15 @@ class GameController:
 
         targets_dict = {f.position: f for f in valid_targets}
 
-        def resolve(coords_obj):
+        trace_color = combat_trace.current_color()  # the casting ability's colour, for when this resolves
+        def _resolve(coords_obj):
             target = targets_dict[coords_obj]
             self.pending_interaction = None  # clear before callback so it can set a new one
             callback_fn(target)
+
+        def resolve(coords_obj):
+            with combat_trace.color(trace_color):
+                _resolve(coords_obj)
 
         self.pending_interaction = {
             'type': 'choose_friendly_target',
@@ -48,27 +55,30 @@ class GameController:
         }
 
     def hero_move(self, hero, move_distance=None, valid_destinations=None):
-        """Set up movement interaction. Does NOT consume move_available (caller handles that)."""
+        """Set up movement interaction. Does NOT consume move_available (caller handles that).
+
+        valid_destinations: optional {coords: path info} as returned by
+        Hero.get_valid_move_destinations (filter that dict to restrict a move). The path
+        info is what makes lava etc. hurt and show up in the move preview."""
         if move_distance is None:
             move_distance = hero.figure.move
 
         if valid_destinations is not None:
-            if isinstance(valid_destinations, list):
-                move_info = {
-                    dest: {'move_cost': 0, 'hazard_damage': 0, 'path': [dest]}
-                    for dest in valid_destinations
-                }
-            else:
-                move_info = valid_destinations
+            move_info = valid_destinations
         else:
             move_info = hero.get_valid_move_destinations(move_distance)
 
-        def resolve(coords_obj):
+        trace_color = combat_trace.current_color()  # the casting ability's colour, for when this resolves
+        def _resolve(coords_obj):
             self.pending_interaction = None
             if coords_obj != hero.figure.position:
                 path_data = move_info.get(coords_obj, {})
                 path = path_data.get('path') if path_data else None
                 self.map.move_figure(hero.figure, coords_obj, path=path)
+
+        def resolve(coords_obj):
+            with combat_trace.color(trace_color):
+                _resolve(coords_obj)
 
         self.pending_interaction = {
             'type': 'hero_move',
@@ -87,7 +97,8 @@ class GameController:
     def hero_attack(self, hero, range=None, physical_damage=None, elemental_damage=None,
                     after_attack_callback=None):
         """Set up attack target selection."""
-        if physical_damage is None and elemental_damage is None:
+        is_basic_attack = physical_damage is None and elemental_damage is None
+        if is_basic_attack:
             physical_damage = hero.archetype['physical_dmg']
             elemental_damage = hero.archetype['elemental_dmg']
         if range is None:
@@ -99,7 +110,8 @@ class GameController:
 
         targets_dict = {t.position: t for t in targets}
 
-        def resolve(coords_obj):
+        trace_color = combat_trace.current_color()  # the casting ability's colour, for when this resolves
+        def _resolve(coords_obj):
             target = targets_dict[coords_obj]
             self.pending_interaction = None
             self.execute_attack(
@@ -107,6 +119,12 @@ class GameController:
                 physical_damage, elemental_damage,
                 after_attack_callback
             )
+            if is_basic_attack:
+                self.map.events.trigger(GameEvent.HERO_BASIC_ATTACK, figure=hero.figure, target=target)
+
+        def resolve(coords_obj):
+            with combat_trace.color(trace_color):
+                _resolve(coords_obj)
 
         self.pending_interaction = {
             'type': 'hero_attack',

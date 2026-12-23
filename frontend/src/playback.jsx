@@ -13,7 +13,9 @@ const PACE = 1
 const STEP_MS = {
   banner: 1100,
   attack: 420,
+  line: 420,
   defense: 1000,
+  defense_reroll: 1900, // a die re-rolled by an item (Glacial Bulwark): old face, spin, new face
   hp: 650,
   heal: 650,
   spawn: 450,
@@ -23,8 +25,11 @@ const MOVE_MS_PER_SQUARE = 115
 
 function partDuration(step) {
   if (step.kind === 'move') return Math.max(1, step.path.length - 1) * MOVE_MS_PER_SQUARE + 80
+  if (step.kind === 'defense' && hasReroll(step.rolls)) return STEP_MS.defense_reroll
   return STEP_MS[step.kind] ?? 300
 }
+
+const hasReroll = (rolls) => (rolls || []).some(r => r.rerolled_from != null)
 
 // A beat = one or more parts shown at once over one board.
 function beatDuration(beat, pace) {
@@ -33,7 +38,7 @@ function beatDuration(beat, pace) {
 
 // Within a simultaneous group, play every attack at once, then every set of
 // dice, then every HP change, then any knockback moves, then anything else.
-const GROUP_RANK = { aoe: 0, attack: 0, defense: 1, hp: 2, heal: 2, move: 3 }
+const GROUP_RANK = { aoe: 0, line: 0, attack: 0, defense: 1, hp: 2, heal: 2, move: 3 }
 
 function toBeats(steps) {
   const beats = []
@@ -42,20 +47,31 @@ function toBeats(steps) {
       beats.push({ parts: [st], map: st.map, heroes: st.heroes })
       continue
     }
+    // A figure rolling a second set of dice in the group (e.g. a Biting Cold proc)
+    // starts a new wave, so its dice don't land on top of the first set.
+    const waves = new Map()
     const clusters = new Map()
     for (const sub of st.steps) {
-      const r = GROUP_RANK[sub.kind] ?? 4
+      const id = sub.figure?.id
+      if (sub.kind === 'defense') waves.set(id, waves.has(id) ? waves.get(id) + 1 : 0)
+      const r = (waves.get(id) ?? 0) * 10 + (GROUP_RANK[sub.kind] ?? 4)
       if (!clusters.has(r)) clusters.set(r, [])
       clusters.get(r).push(sub)
     }
-    // An area attack is drawn as one expanding ring, not a streak per target.
-    const aoeSources = new Set(st.steps.filter(p => p.kind === 'aoe' && p.source).map(p => p.source.id))
+    // An area attack is drawn as one expanding ring (a line attack as one streak
+    // to the line's far end), not a streak per target.
+    const aoeSources = new Set(st.steps.filter(p => (p.kind === 'aoe' || p.kind === 'line') && p.source).map(p => p.source.id))
+    let refIndex = 0
     for (const r of [...clusters.keys()].sort((a, b) => a - b)) {
-      const parts = clusters.get(r).filter(p => !(p.kind === 'attack' && p.source && aoeSources.has(p.source.id)))
+      const parts = clusters.get(r)
+        .filter(p => !(p.kind === 'attack' && p.source && aoeSources.has(p.source.id)))
+        .map(p => (p.kind === 'heal' && p.source && aoeSources.has(p.source.id) ? { ...p, source: null } : p))
       if (!parts.length) continue
       // Attacks and dice show the board before anyone's HP drops; HP changes
-      // and moves show it after the last of them.
-      const ref = r <= 1 ? parts[0] : parts[parts.length - 1]
+      // and moves show it after the last of them. Never step back to an older board.
+      const shown = clusters.get(r)[r <= 1 ? 0 : clusters.get(r).length - 1]
+      refIndex = Math.max(refIndex, st.steps.indexOf(shown))
+      const ref = st.steps[refIndex]
       beats.push({ parts, map: ref.map, heroes: ref.heroes })
     }
   }
@@ -134,6 +150,9 @@ const KEYFRAMES = `
 @keyframes tr-ring { 0% { transform: translate(-50%, -50%) scale(0.2); opacity: 1; } 100% { transform: translate(-50%, -50%) scale(1.3); opacity: 0; } }
 @keyframes tr-aoe { 0% { transform: scale(0.05); opacity: 1; } 80% { opacity: 0.9; } 100% { transform: scale(1); opacity: 0; } }
 @keyframes tr-aoe-fill { 0% { transform: scale(0.05); opacity: 0.25; } 100% { transform: scale(1); opacity: 0; } }
+@keyframes tr-reroll-spin-out { 0% { opacity: 1; transform: rotate(0) scale(1); } 100% { opacity: 0; transform: rotate(360deg) scale(0.4); } }
+@keyframes tr-reroll-spin-in { 0% { opacity: 0; transform: rotate(-360deg) scale(0.4); } 70% { opacity: 1; transform: rotate(10deg) scale(1.2); } 100% { opacity: 1; transform: rotate(0) scale(1); } }
+@keyframes tr-reroll-label { 0% { opacity: 0; transform: translate(-50%, 4px); } 20%, 85% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } }
 @keyframes tr-banner { 0% { opacity: 0; transform: translate(-50%, -8px); } 15%, 80% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }
 `
 
@@ -175,6 +194,11 @@ function Part({ part, map, center, cellSize, W, H, pace }) {
         <AttackStreak from={center(part.source.position)} to={center(part.target.position)}
           color={part.color} W={W} H={H} pace={pace} />
       ) : null
+    case 'line':
+      return part.source?.position && part.to ? (
+        <AttackStreak from={center(part.source.position)} to={center(part.to)}
+          color={part.color} W={W} H={H} pace={pace} />
+      ) : null
     case 'aoe':
       return part.origin ? (
         <AoeRing c={center(part.origin)} radius={part.radius} cellSize={cellSize} W={W} H={H}
@@ -184,8 +208,18 @@ function Part({ part, map, center, cellSize, W, H, pace }) {
     case 'defense':
       return pos ? <DefenseDice rolls={part.rolls} c={center(pos)} cellSize={cellSize} pace={pace} /> : null
     case 'hp':
+      return pos ? <Float c={center(pos)} cellSize={cellSize} heal={false} amount={part.amount} pace={pace} /> : null
     case 'heal':
-      return pos ? <Float c={center(pos)} cellSize={cellSize} heal={part.kind === 'heal'} amount={part.amount} pace={pace} /> : null
+      // A heal from another figure (Healing Word, Healing Light) draws a line from the
+      // healer; area heals drop it in favour of their ring (see toBeats).
+      return pos ? (
+        <>
+          {part.source?.position && (part.source.position.x !== pos.x || part.source.position.y !== pos.y) && (
+            <AttackStreak from={center(part.source.position)} to={center(pos)} color={part.color} W={W} H={H} pace={pace} />
+          )}
+          <Float c={center(pos)} cellSize={cellSize} heal amount={part.amount} pace={pace} color={part.color} />
+        </>
+      ) : null
     case 'spawn':
       return pos ? (
         <div style={{
@@ -298,6 +332,7 @@ function AttackStreak({ from, to, color = '#c3cad3', W, H, pace }) {
 function DefenseDice({ rolls, c, cellSize, pace }) {
   const top = c.y - cellSize / 2
   const above = top >= 26
+  const rerollSources = [...new Set(rolls.filter(r => r.rerolled_from != null).map(r => r.reroll_source).filter(Boolean))]
   return (
     <div style={{
       position: 'absolute', left: c.x, top: above ? top - 3 : top + 3,
@@ -305,25 +340,62 @@ function DefenseDice({ rolls, c, cellSize, pace }) {
       display: 'flex', gap: 3, padding: 3, borderRadius: 5,
       background: 'rgba(0,0,0,0.6)', pointerEvents: 'none', whiteSpace: 'nowrap',
     }}>
-      {rolls.map((r, i) => {
-        const elemental = r.type === 'Elemental'
-        return (
-          <div key={i} title={`${r.type} defense: rolled ${r.roll}, needed ${r.target}+`} style={{
-            width: 20, height: 20, borderRadius: 4,
-            background: elemental ? '#2d6cdf' : '#f5f0e1',
-            color: elemental ? '#fff' : '#222',
-            fontSize: 13, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            border: r.blocked ? '2px solid #3ddc84' : '2px solid #ff3b3b',
-            boxShadow: r.blocked ? 'none' : '0 0 6px #ff3b3b',
-            opacity: 0, animation: `tr-pop ${260 * pace}ms ease-out ${i * 70 * pace}ms forwards`,
-          }}>{r.roll}</div>
-        )
-      })}
+      {rerollSources.length > 0 && (
+        // e.g. "❄ Glacial Bulwark: re-roll!" over the dice, once the old die has been shown
+        <div style={{
+          position: 'absolute', left: '50%', [above ? 'bottom' : 'top']: '100%', marginBottom: 2, marginTop: 2,
+          fontSize: 11, fontWeight: 800, color: '#bfe9ff', textShadow: '0 0 4px #39a7ff, 0 0 2px #000',
+          opacity: 0, animation: `tr-reroll-label ${(STEP_MS.defense_reroll - 300) * pace}ms ease ${450 * pace}ms forwards`,
+        }}>❄ {rerollSources.join(', ')}: re-roll!</div>
+      )}
+      {rolls.map((r, i) => (r.rerolled_from != null
+        ? <RerolledDie key={i} r={r} i={i} pace={pace} />
+        : <Die key={i} r={r} value={r.roll} blocked={r.blocked}
+            style={{ opacity: 0, animation: `tr-pop ${260 * pace}ms ease-out ${i * 70 * pace}ms forwards` }} />
+      ))}
     </div>
   )
 }
 
-function Float({ c, cellSize, heal, amount, pace }) {
+function Die({ r, value, blocked, style, title }) {
+  const elemental = r.type === 'Elemental'
+  return (
+    <div title={title ?? `${r.type} defense: rolled ${value}, needed ${r.target}+`} style={{
+      width: 20, height: 20, borderRadius: 4,
+      background: elemental ? '#2d6cdf' : '#f5f0e1',
+      color: elemental ? '#fff' : '#222',
+      fontSize: 13, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center',
+      border: blocked ? '2px solid #3ddc84' : '2px solid #ff3b3b',
+      boxShadow: blocked ? 'none' : '0 0 6px #ff3b3b',
+      ...style,
+    }}>{value}</div>
+  )
+}
+
+// A die an item re-rolled: the original (failed) face pops in, spins away, and
+// the new face spins in with an icy glow.
+function RerolledDie({ r, i, pace }) {
+  const pop = 260 * pace
+  const delay = i * 70 * pace
+  const hold = 650 * pace   // how long the original face stays up
+  const spin = 380 * pace
+  const title = `${r.type} defense: rolled ${r.rerolled_from}, re-rolled by ${r.reroll_source || 'an item'} to ${r.roll}, needed ${r.target}+`
+  return (
+    <div style={{ position: 'relative', width: 20, height: 20 }}>
+      <div style={{ position: 'absolute', inset: 0, opacity: 0,
+        animation: `tr-pop ${pop}ms ease-out ${delay}ms forwards, tr-reroll-spin-out ${spin}ms ease-in ${delay + hold}ms forwards` }}>
+        <Die r={r} value={r.rerolled_from} blocked={false} title={title} />
+      </div>
+      <div style={{ position: 'absolute', inset: 0, opacity: 0,
+        animation: `tr-reroll-spin-in ${spin * 1.3}ms ease-out ${delay + hold + spin * 0.6}ms forwards` }}>
+        <Die r={r} value={r.roll} blocked={r.blocked} title={title}
+          style={{ boxShadow: `0 0 8px #6fd3ff, 0 0 3px #fff${r.blocked ? '' : ', 0 0 6px #ff3b3b'}` }} />
+      </div>
+    </div>
+  )
+}
+
+function Float({ c, cellSize, heal, amount, pace, color }) {
   const ms = STEP_MS.hp * pace
   return (
     <>

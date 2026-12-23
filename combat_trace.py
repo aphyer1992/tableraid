@@ -18,6 +18,10 @@ listener decides how to serialize them):
               optionally toward (Coords) + half_angle (degrees) for a cone
               (recorded inside the simultaneous() block of an area attack; the
               frontend draws an expanding ring instead of one streak per target)
+    'line'    source, to (Coords), physical, elemental
+              (a line attack, recorded inside its simultaneous() block: the
+              frontend draws one attack streak from source to `to`, the far end
+              of the line, instead of one streak per target)
     'defense' figure, rolls: [{'type': 'Physical'|'Elemental', 'roll', 'target', 'blocked'}]
     'hp'      figure, amount, source            (after health is reduced, before any death removal)
     'heal'    figure, amount                    (actual HP restored, after the heal)
@@ -36,10 +40,14 @@ import contextvars
 from contextlib import contextmanager
 
 _listeners = contextvars.ContextVar('combat_trace_listeners', default=())
+_color = contextvars.ContextVar('combat_trace_color', default=None)
 
 
 def record(kind, **data):
-    for listener in _listeners.get():
+    listeners = _listeners.get()
+    if listeners and 'color' not in data and _color.get() is not None:
+        data['color'] = _color.get()  # the ability/card in effect (see color())
+    for listener in listeners:
         try:
             listener(kind, data)
         except Exception as e:  # a trace listener must never break the game
@@ -67,3 +75,23 @@ def simultaneous():
         yield
     finally:
         record('group_end')
+
+
+def current_color():
+    return _color.get()
+
+
+@contextmanager
+def color(value):
+    """Records made inside carry `color` (a CSS colour, or {'physical': .., 'elemental': ..})
+    unless they set their own: how an ability or boss card gives everything it does its
+    colour. None leaves the current colour unchanged. See attack_colors.py."""
+    if value is None:
+        yield
+        return
+    token = _color.set(value)
+    try:
+        yield
+    finally:
+        _color.reset(token)
+

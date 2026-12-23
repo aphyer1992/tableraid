@@ -103,7 +103,7 @@ def encounter_reference(game):
             tags = [t for t, on in (('passive', ab.passive), ('X = energy spent', ab.variable_cost),
                                      ('uses move', ab.move_cost), ('uses attack', ab.attack_cost),
                                      ('usable without activating', ab.usable_off_turn)) if on]
-            out.append(f"   - {ab.name} (cost {ab.energy_cost}{'; ' + ', '.join(tags) if tags else ''}): {ab.description}")
+            out.append(f"   - {ab.name} (cost {ab.base_cost()}{'; ' + ', '.join(tags) if tags else ''}): {ab.description}")
     return "\n".join(out)
 
 

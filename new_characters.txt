@@ -1,0 +1,44 @@
+COMPLETE BUT IN NEED OF BALANCING
+
+Shaman.  HP 6.  Defense 5+/5+.  Move 3.  Attack 3 Range 1.
+
+Arc of Lightning.  Cost 1A.  Deal 4 Elemental Damage at Range 4.  If there is another enemy adjacent to the target, deal 2 Elemental Damage to one such enemy (chosen at random if multiple)
+Arc of Healing.  Cost 2M.  Heal 4 at Range 4.  If there is another wounded hero adjacent to the target, Heal 2 to them (choose at random if multiple, but prioritizing ones that are wounded)
+Stoneskin.  Cost 0.  Target hero in Range 4 (potentially yourself) gets +1 to all defenses until next turn.  (NOTE: THIS MEANS BETTER, NOT WORSE)
+
+
+Warlock.  HP 5.  Defense 6+Physical, 5+Elemental.  Attack 2 Elemental Range 4.
+
+Drain Life.  Cost XA.  Attack for 2+X Elemental at Range 4.  You regain 1HP for each HP the target loses.
+Life Tap.  Cost 2 Health.  Regain 2 Energy.
+Summon Voidwalker.  You begin with a Voidwalker (4HP, 3+/5+ defense, Move 3, Attack 1 Melee).  5 Energy: resummon your Voidwalker in an adjacent square if it is dead.
+
+Arcanist.  HP 5.  Defense -/4+.  Attack 2 Elemental Range 4.
+
+Evocation.  Cost M.  Regain 1 Energy.
+Arcane Link.  Cost X.  An ally within 5 spaces regains X energy.
+Arcane Blast.  Cost 1*.  Attack 5 Elemental Range 4.  Gain a stack of Uncontrolled Power.  For each stack, this ability costs 1 more energy but deals 2 more damage.  When you perform a basic attack you lose all stacks.
+
+
+
+NOT YET DONE
+
+
+Druid.  HP 6.  Defense 5+/5+.  Move 3.  Attack 2 Physical Range 1.
+
+The Druid has 3 forms.  Each Form can be shapeshited into for 1 Energy.  While in a form, they replace the shift-into-this-form ability with an ability that can only be used in that form.
+
+Warden Form.  While in Warden Form, your attacks are Attack 2 Elemental Range 4 and you heal 1 HP at the end of each turn.
+    1: Warden's Hands.  Apply Regen 3 to another hero within Range 3.
+Predator Form.  While in Predator Form, your attacks are Attack 3 and you have +1 Move.
+    1: Pounce.  Move 2, then deal 1 damage to all adjacent enemies. 
+Challenger Form.  While in Challenger Form, you have +2 Physical Defense.
+    1: Wrathful Roa
+
+
+
+Huntress.  HP 5.  Defense 5+/6+.  Attack 3 Physical Range 2.
+
+Huntress' Mark: Cost 1.  Target enemy takes -1 to its defenses this turn.
+Misdirection: Cost 1.  Target hero Taunts this turn.
+

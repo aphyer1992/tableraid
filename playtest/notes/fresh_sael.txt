@@ -1,3 +1,22 @@
+SA'EL SUMMARY FOR A FUTURE TESTER (read this first; details per run below)
+Result so far: 6 runs, 6 losses (boss HP left 26-61).  Every loss followed the same pattern: fine turn-to-turn play, then the party is at 1-3 HP and 1-2 energy by rounds 7-9, and Eye of the Storm (round 10) finishes it.
+Mechanics not in the rules digest (confirmed by Andrew):
+- Blizzard: moves 1 square clockwise along the ring x/y = 2..8 at the end of every hero turn and boss turn, then deals 1 damage to every hero within 2 (first diagonal 1, second 2).  It starts at (5,8).  At the start of round r it is on ring index 2(r-1): (5,8),(6,8),(7,8),(8,8),(8,7)...(8,2),(7,2)...(2,2),(2,3)...(2,8),(3,8),(4,8).  So: north/east in rounds 1-5, south rounds 5-8, west rounds 8-11, north again 11-13.  One lap = 12 rounds.
+- Biting Cold: each Eye of the Storm adds a counter.  If a hero's elemental defense roll is <= the counters, they are Slowed and take 1 extra Elemental damage (with its own defense roll, which can't proc again).
+- Eye of the Storm was the 10th card in every seed (2001-2006).  It reshuffles and goes to the bottom, so expect it every ~10 rounds.
+Card handling that worked:
+- Whirlwind: only the tank within 2 of the boss; everyone else 3+ away.
+- Frost Breath: tank on the far side of the boss from the party (and not next to an elemental).
+- Avalanche Crush: tank Taunt + Bastion (P2) + Shield Bash 2, open lane behind the tank, nobody else nearer than the tank after a knockback.  Took 0 damage once.
+- Frost Tomb: break it the same turn if a Rogue can reach it (attack + Dual Wield ~2.5) plus a Ranger shot; a freed hero can still activate.  Heal the entombed hero (1E per turn end).
+- Storm Shield: break all 10 the round after it goes up (Rogue attack+DW+Eviscerate, Mage Fireball+Fire Nova, Paladin Smite, Warrior).  Partial breaks keep the pulse.
+Card handling that failed:
+- Storm Shield followed by Icicle Shards: the pulse lands before the shards and inflates every Bleed.  Break the shield or top everyone up.
+- Ice Collapse: move marked heroes AND everyone adjacent; two marks can overlap on one neighbour.  Expensive; leave gaps beforehand.
+- Elementals (5HP, spawn in the top corners, arrive ~4 rounds later): kill them as they arrive; left alone they chip the Priest/Rogue every round.
+Strategy to try next (untested): fight on the side of the boss the blizzard has just passed, decided from the schedule above, moving the group 1-2 rounds before it arrives; Priest first nearly every round with Healing Circle 2; Renew the tank early; ~3 activations a round; rounds 8-9 bank HP and energy for Eye.
+
+=== Detailed per-run notes ===
 Fresh Sa'el calibration notes (my own lessons, written between runs)
 
 === Run 1 (seed 2001): crashed in round 12 boss turn (engine error), boss 33/100, 4 heroes alive (Warrior, Mage dead). Trajectory: loss. ===
@@ -50,7 +69,7 @@ OVERALL (5 runs, 0 wins): the party loses the attrition war in rounds 5-10. The 
 
 === Rules confirmed by Andrew after run 5 ===
 - Blizzard: circles the board on a fixed path (shown in the UI). Moves 1 space at the end of each hero turn and each boss turn, then deals 1 damage to every hero within 2 spaces (D&D distance: 1st diagonal 1, 2nd diagonal 2). Up to 2 damage per round if you stay near its path.
-- Biting Cold: if a hero's elemental defense roll is <= the boss's Biting Cold counters, they lose 1 extra HP and are Slowed for a turn.
+- Biting Cold: if a hero's elemental defense roll is <= the boss's Biting Cold counters, they are Slowed for a turn and take 1 extra Elemental damage (with its own defense roll, which can't proc again).
 - Andrew's advice: this is an MMO-style fight. When wiping to damage, separate avoidable from unavoidable.
   Avoidable: blizzard (plan migrations to the side it has passed, ~every 6 rounds, while energy is high), Storm Shield pulses (break the shield), Icicle bleed (top everyone up first), elementals (kill early), Ice Collapse adjacency (gaps between heroes), Biting Cold (be at full HP for round 10).
   Unavoidable: ~1 per hero from Storm Shield, Icicle Shards and Chilling Winds, plus Eye of the Storm.

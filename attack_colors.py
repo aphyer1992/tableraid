@@ -1,41 +1,44 @@
 """
-Colours of attack animations in the web frontend (attack streaks and AOE rings).
+Animation colours for attacks, AOE rings and heals in the web frontend.
 
-Look-up order for an attacker: its hero archetype name (so 'Mage 2' uses 'Mage'),
-then its figure name, then DEFAULT. Each entry maps a damage type to a CSS colour;
-an attack with any elemental damage uses the 'elemental' colour, a purely
-physical one the 'physical' colour. A missing key falls back to DEFAULT.
-Edit freely: it's display only.
+The colours themselves live with the things that use them:
+  * a Figure's `attack_color` (set where the figure is created, or in a hero
+    archetype's 'attack_color'): a CSS colour, or {'physical': ..., 'elemental': ...}
+    to colour by damage type. Used for its basic attacks and anything it does
+    without a more specific colour.
+  * an Ability's `color` (e.g. Healing Word is green, Storm's Eye is blue): wins
+    over the hero's own colour for everything that ability does, including the
+    hits/heals resolved after the player picks a target.
+  * a boss card's 'color' key, for everything that card does.
+Effects run inside `combat_trace.color(...)` to apply an ability's/card's colour.
+
+This module is just the shared palette and the fallback rules.
 """
 
-METALLIC = '#c3cad3'   # steel grey
+METALLIC = '#c3cad3'   # steel grey: default for physical
 FIRE = '#ff3b2f'       # red
 HOLY = '#ffc83d'       # gold
 ICE = '#4da6ff'        # blue
-ARCANE = '#c77dff'     # purple, the fallback for elemental
+HEAL = '#4dff88'       # green: default for heals
+ARCANE = '#c77dff'     # purple: default for elemental
+LIGHTNING = '#7fdbff'  # pale electric blue: Shaman
+SHADOW = '#7b2cbf'     # deep violet: Warlock
+BLIGHT = '#5b6b1f'     # murky olive green: Aveliss's elemental (deliberately not HEAL's bright green)
 
 DEFAULT = {'physical': METALLIC, 'elemental': ARCANE}
 
-ATTACK_COLORS = {
-    # Heroes (physical attacks use DEFAULT's metallic grey)
-    'Mage': {'physical': FIRE, 'elemental': FIRE},
-    'Priest': {'elemental': HOLY},
-    'Paladin': {'elemental': HOLY},
 
-    # Sa'el and her adds / hazards
-    "Sa'el, Frozen Queen": {'physical': METALLIC, 'elemental': ICE},
-    'Frost Elemental': {'physical': ICE, 'elemental': ICE},
-    'Frost Tomb': {'physical': ICE, 'elemental': ICE},
-    'Blizzard': {'physical': ICE, 'elemental': ICE},
-    'Incoming Ice': {'physical': ICE, 'elemental': ICE},
-}
-
-
-def attack_color(source, physical=0, elemental=0):
-    key = None
-    hero = getattr(source, 'hero', None)
-    if hero is not None and getattr(hero, 'archetype', None):
-        key = hero.archetype.get('name')
-    entry = ATTACK_COLORS.get(key) or ATTACK_COLORS.get(getattr(source, 'name', None)) or {}
+def attack_color(source, physical=0, elemental=0, override=None):
+    """Colour for an attack/AOE by `source`. `override` is the colour of the ability or
+    card in effect (combat_trace.current_color()), which wins when set."""
     kind = 'elemental' if elemental else 'physical'
-    return entry.get(kind) or DEFAULT[kind]
+    for spec in (override, getattr(source, 'attack_color', None)):
+        if isinstance(spec, str):
+            return spec
+        if isinstance(spec, dict) and spec.get(kind):
+            return spec[kind]
+    return DEFAULT[kind]
+
+
+def heal_color(override=None):
+    return override if isinstance(override, str) else HEAL

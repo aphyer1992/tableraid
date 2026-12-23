@@ -1,0 +1,60 @@
+Blazing Ramparts.
+
+
+A gauntlet like Across the Wall where players need to be constantly advancing.  
+Every round the bottommost row of the map catches fire (will deal constant heavy elemental damage to all heroes in it).
+This forces players to advance at a steady rate.
+
+Enemies are:
+
+1. Vari'el (the fire-themed dragon sister).  
+    a. She is not targetable.  She will fly around strafing you.
+    b. She should have a 2x2 figure - we don't yet need to have logic to handle 2x2 figures moving on the map, but we do need to have logic to display them.
+    c. Her gameplay pattern is Deep Breath:
+        i. Each round, she lines herself up at the top/bottom of the screen.
+        ii. Next round, she flies across the map breathing fire.  Anyone in one of the two columns under her takes 6 elemental damage, adjacent take 3, within 2 takes 1.
+        iii. Then she lines herself up in another column on the bottom/top of the screen to do this again next turn.
+    d. She'll need to display herself sort of hanging off the edge of the map - just outside the accessible area - and then moving across it.
+
+2. Ssevatis, Dragon Cult Gatekeeper.
+    a. The main 'boss' of this in the sense that he's what you'll need to tank and pump damage into.  Most likely has 150 HP normal mode.
+    b. The map has three 'gates' that block passage across it.  When he reaches 100HP, one gate opens and he teleports back to the second.  At 50HP, the second opens.  At 0HP, the final gate opens and you win.
+    c. This imposes a fairly hard enrage timer of how fast the map catches fire.  One gate per 8-10 squares vertically means you have 24-30 rounds to end.
+    d. Also, this imposes mid-fight damage gates - you need to get 50 damage onto him fast enough to get through the first gate, meaning that you can't just prioritize clearing out adds.
+
+3. Various Dragon Cult adds.
+    a. Various relatively-low-threat attacks.
+    b. At least one that is elemental-vulnerable-physical-resistant and one that is vice versa.
+    c. Ranger that shoots 1 Physical Damage at the nearest hero?  Mage that aims a next-round-fireball at a random hero?
+
+
+
+
+
+Aveliss the Seducer.
+
+Loosely based on WOW's Grand Widow Faerlina.
+
+1. She starts with 2 'Doomed Consort' adds. 
+    a. These have relatively high HP, perhaps 25.
+    b. They are not very threatening, dealing 1-2 physical damage with attacks.
+    c. Many of her abilities will damage them as well as the heroes.  If a Doomed Consort takes damage from Aveliss, it treats it as true damage (does not get defense rolls)
+
+2. Every round, she makes a basic attack and also aims a Death Bolt at a random hero.  
+    a. Next round, she'll shoot a bolt at them for 3 Elemental Damage to **the first figure it hits on the way**.
+    b. This will require line-of-sight-ish mechanics to be sorted out to figure out what counts as 'in the way'.
+    c. Heroes may hide behind Consorts for this, that's part of the point.
+
+3. At the bottom of her deck is an Enrage card.  When she uses it, she Enrages:
+    a. Every round, she will make 2 extra basic actions.
+    b. Whenever she damages a hero while Enraged, she reduces their threat level by 1 for the turn (e.g. if she hits a Taunting tank with her first attack, they are now at normal threat level - if she hits them again with the second, they're at low threat as if they were a Vanished rogue.)
+    c. The Enrage ends when a Consort is killed.
+    d. This again imposes a fairly firm timer on the fight, as you can only end 2 enrages.
+
+4. Most notable other card in her deck (perhaps 2 copies) is Chain of Demise:
+    a. Choose a random hero to target, they take 1 Elemental damage.
+    b. If another target (hero OR consort) is within 2 spaces, chain to them and deal 2 Elemental damage.
+    c. If another target that hasn't been hit already (no jumping from A to B to A again) is within 2 spaces of the second target, chain to them and deal 3 Elemental damage.
+    d. ...and so on.
+
+5. Her elemental damage should use some ugly-looking green color - not the one we use for healing, darker/murkier green.

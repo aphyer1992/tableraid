@@ -22,6 +22,13 @@ class Hero:
         self.attack_available = False
         self.energy_spent_abilities = 0   # ability-cast energy this turn (Frozen Crown)
         self.ability_cost_modifier = 0    # flat reduction to all ability costs (Mana Storm)
+        self.low_hp_activation_discount = 0  # activation costs this much less below half HP (Choker of Torment)
+        self.last_activation_cost = 0
+        # Pets (e.g. the Warlock's Voidwalker) are Heroes of their own so they can be
+        # healed, targeted, moved and attack like any hero, but they have no energy,
+        # can't be activated by hand, and act whenever their owner activates.
+        self.owner = None   # the Hero this pet belongs to (None for a normal hero)
+        self.pets = []      # this hero's pets
 
     @property
     def map(self):
@@ -90,16 +97,60 @@ class Hero:
         for ability in self.abilities:
             ability.used = False
 
+    @property
+    def is_pet(self):
+        return self.owner is not None
+
+    def make_pet_of(self, owner):
+        self.owner = owner
+        owner.pets.append(self)
+        self.max_energy = 0
+        self.current_energy = 0
+        self.can_activate = False  # activates with its owner, never on its own
+
+    def activation_cost(self):
+        """Energy this hero would pay to activate now: one per hero already activated this round."""
+        if self.is_pet:
+            return 0
+        # Before a hero is placed (e.g. a campaign fight's placement phase) its
+        # figure isn't on a map yet: nobody has activated, so the base cost is 0.
+        cost = self.map.heroes_activated if self.map is not None else 0
+        if self.low_hp_activation_discount and self.figure.current_health * 2 < self.figure.max_health:
+            cost -= self.low_hp_activation_discount
+        return max(0, cost)
+
     def activate(self):
+        if self.is_pet:
+            print(f'{self.name} acts when {self.owner.name} activates')
+            return False
         if not self.can_activate:
             print(f'{self.name} cannot activate (disabled)')
             return False
         print('ACTIVATING HERO:', self.name)
-        self.current_energy -= self.map.heroes_activated
+        cost = self.activation_cost()
+        self.current_energy -= cost
+        self.last_activation_cost = cost
         self.activated = True
         self.map.heroes_activated += 1
         self.move_available = True
         self.attack_available = True
+        meter = getattr(self.map, 'combat_meter', None)
+        if meter is not None:
+            meter.record_activation(self.figure, cost)
         self.map.events.trigger(GameEvent.HERO_ACTIVATED, figure=self.figure)
+        for pet in self.pets:
+            pet._activate_with_owner()
         return True
+
+    def _activate_with_owner(self):
+        """A pet gets its move and attack when its owner activates: free, and it doesn't
+        count towards the activation cost of the other heroes."""
+        if self.figure.map is None or self.figure not in self.map.figures:
+            return  # dead (not on the board)
+        if self.figure.get_condition('Stunned') is not None:
+            return
+        self.activated = True
+        self.move_available = True
+        self.attack_available = True
+        self.map.events.trigger(GameEvent.HERO_ACTIVATED, figure=self.figure)
             

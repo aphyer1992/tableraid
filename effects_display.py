@@ -51,4 +51,11 @@ EFFECTS_DISPLAY = {
         "is_condition": False,
         "color" : "#ffd700",  # Optional color for display
     },
+    "uncontrolled_power": {   # Arcanist's Arcane Blast stacks
+        "icon": "🔮",
+        "position": "left",
+        "show_quantity": True,
+        "is_condition": False,
+        "color" : "#c77dff",
+    },
 }

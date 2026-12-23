@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from api.game_session import GameSession
 from coords import Coords
 from figure import Figure, FigureType
+from game_conditions import Condition
 import encounters.card_effects_sael as sael_cards
 import encounters.card_effects_como as como_cards
 from encounters.encounter_como import como_special_cards
@@ -49,6 +50,19 @@ def forced_rolls(value):
         yield
     finally:
         random.randint = original
+
+
+@contextmanager
+def roll_sequence(*values):
+    """Die rolls come up as `values`, in order; exactly that many must be rolled."""
+    original = random.randint
+    remaining = list(values)
+    random.randint = lambda a, b: remaining.pop(0)
+    try:
+        yield
+    finally:
+        random.randint = original
+    assert not remaining, f"dice never rolled: {remaining}"
 
 
 @contextmanager
@@ -103,35 +117,70 @@ def test_frozen_servants_on_occupied_spawns():
 
 
 def test_biting_cold_can_kill():
-    """A Biting Cold proc is real damage: a 1 HP hero who blocks the hit still dies."""
+    """A Biting Cold proc is real damage: a failed roll against it can kill."""
     s = started_session('sael', ['Warrior', 'Mage'], [Coords(1, 1), Coords(9, 1)])
     m = s.map
     m.encounter.biting_cold_counters = 6  # every Elemental defense roll procs
     sael = m.get_figures_by_type(FigureType.BOSS)[0]
     mage = hero_fig(s, 'Mage')
     mage.current_health = 1
-    with forced_rolls(6):  # the defense roll itself succeeds
+    with roll_sequence(6, 1):  # blocks the hit itself, then fails against the proc
         dealt = m.deal_damage(sael, mage, physical_damage=0, elemental_damage=1)
-    assert dealt == 1
+    assert dealt == 0, "the proc is a separate hit"
     assert mage not in m.figures, "Mage brought to 0 by Biting Cold should be dead"
     assert mage.get_effect('biting_cold_pending') is None
     print("✓ test_biting_cold_can_kill")
 
 
 def test_biting_cold_on_knockback_only_hits():
-    """With reduce_health=False (Eye of the Storm) the proc costs 1 HP as usual and
-    doesn't add to the knockback amount."""
+    """With reduce_health=False (Eye of the Storm) the procs still cost
+    health if not defended, and don't add to the knockback amount."""
     s = started_session('sael', ['Warrior', 'Mage'], [Coords(1, 1), Coords(9, 1)])
     m = s.map
     m.encounter.biting_cold_counters = 6
     sael = m.get_figures_by_type(FigureType.BOSS)[0]
     warrior = hero_fig(s, 'Warrior')
     hp = warrior.current_health
-    with forced_rolls(6):
+    with roll_sequence(6, 6, 1, 1):
         dealt = m.deal_damage(sael, warrior, physical_damage=0, elemental_damage=2, reduce_health=False)
     assert dealt == 0, "all rolls blocked: no knockback, Biting Cold mustn't add any"
     assert warrior.current_health == hp - 2
     print("✓ test_biting_cold_on_knockback_only_hits")
+
+
+def test_biting_cold_proc_is_defended_and_never_chains():
+    """Each proc is 1 Elemental damage with its own defense roll: 6 blocks it, Shielded
+    absorbs it, and rolling a 1 against it doesn't Slow or proc again."""
+    for proc_roll, shield, expected_loss in ((6, 0, 0), (1, 0, 1), (1, 1, 0)):
+        s = started_session('sael', ['Warrior', 'Mage'], [Coords(1, 1), Coords(9, 1)])
+        m = s.map
+        m.encounter.biting_cold_counters = 6
+        sael = m.get_figures_by_type(FigureType.BOSS)[0]
+        warrior = hero_fig(s, 'Warrior')
+        if shield:
+            warrior.add_condition(Condition.SHIELDED, shield)
+        hp = warrior.current_health
+        # roll_sequence also asserts exactly two dice: the hit and one proc, no chain
+        with roll_sequence(6, proc_roll):
+            m.deal_damage(sael, warrior, physical_damage=0, elemental_damage=1)
+        assert warrior.current_health == hp - expected_loss
+        assert warrior.get_condition(Condition.SLOWED) == 1
+        assert warrior.get_effect('biting_cold_pending') is None
+    print("✓ test_biting_cold_proc_is_defended_and_never_chains")
+
+
+def test_eye_of_the_storm_knocks_back_4_without_health_loss():
+    s = started_session('sael', ['Warrior', 'Mage'], [Coords(5, 4), Coords(9, 1)])
+    m = s.map
+    sael = m.get_figures_by_type(FigureType.BOSS)[0]
+    warrior = hero_fig(s, 'Warrior')
+    hp = warrior.current_health
+    # rolls of 2 fail every defense without proccing the 1 counter Eye adds
+    with patched(sael_cards, 'basic_action', lambda *a: None), forced_rolls(2):
+        sael_cards.sael_eye_of_the_storm(m, sael)
+    assert warrior.position == Coords(5, 0), warrior.position
+    assert warrior.current_health == hp
+    print("✓ test_eye_of_the_storm_knocks_back_4_without_health_loss")
 
 
 def test_biting_cold_no_proc_without_counters():
@@ -202,12 +251,34 @@ def test_visage_pauses_enemy_turn_then_starts_round():
     print(f"✓ test_visage_pauses_enemy_turn_then_starts_round ({prompts} flee choices)")
 
 
+def test_champion_pierce_stops_at_range_3():
+    """Form of the Champion hits the line behind its target out to Range 3 of
+    Comorragh, not 4."""
+    s = started_session('como', ['Warrior', 'Paladin', 'Rogue', 'Ranger'],
+                        [Coords(5, 5), Coords(6, 5), Coords(7, 5), Coords(8, 5)])
+    m = s.map
+    como = m.get_figures_by_type(FigureType.BOSS)[0]
+    # Line east from (4,5): Warrior at 1, Paladin 2, Rogue 3, Ranger 4. No lava on it.
+    m.move_figure(como, Coords(4, 5))
+    figs = {n: hero_fig(s, n) for n in ['Warrior', 'Paladin', 'Rogue', 'Ranger']}
+    hp = {n: f.current_health for n, f in figs.items()}
+    with forced_rolls(1):
+        como_cards.como_form_champion_attack(m, como)
+    for n in ['Warrior', 'Paladin', 'Rogue']:
+        assert figs[n].current_health < hp[n], f"{n} (within Range 3) should be hit"
+    assert figs['Ranger'].current_health == hp['Ranger'], "Ranger at Range 4 should not be hit"
+    print("✓ test_champion_pierce_stops_at_range_3")
+
+
 if __name__ == "__main__":
     test_ice_collapse_hero_dies_on_marker()
     test_frozen_servants_on_occupied_spawns()
     test_biting_cold_can_kill()
     test_biting_cold_on_knockback_only_hits()
+    test_biting_cold_proc_is_defended_and_never_chains()
+    test_eye_of_the_storm_knocks_back_4_without_health_loss()
     test_biting_cold_no_proc_without_counters()
     test_visage_prompts_flee_and_cornered_hero_loses_health()
     test_visage_pauses_enemy_turn_then_starts_round()
+    test_champion_pierce_stops_at_range_3()
     print("\n🎉 All boss card tests passed!")

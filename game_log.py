@@ -150,7 +150,7 @@ def _hero_loadout(hero):
         'abilities': [{
             'name': a.name,
             'hotkey': a.hotkey,
-            'cost': a.energy_cost,
+            'cost': a.base_cost(),
             'variable_cost': a.variable_cost,
             'move_cost': a.move_cost,
             'attack_cost': a.attack_cost,
@@ -352,9 +352,19 @@ class GameLog:
                     figure_id=getattr(figure, 'id', None), pos=_xy(coords))
         # GameSession's own FIGURE_REMOVED listener (registered first) decides win/loss
         if self._session.phase == 'game_over' and not self._ended:
-            self._ended = True
-            victory = not self._session.map.get_figures_by_type(FigureType.BOSS)
-            self.record('fight_end', result='victory' if victory else 'defeat', state=self.state)
+            victory = (getattr(self._session, 'victory', False)
+                       or not self._session.map.get_figures_by_type(FigureType.BOSS))
+            extra = {}
+            if getattr(self._session, 'overtime', False):
+                extra = {'damage': self._session.boss_damage(), 'milestone': self._session.damage_milestone()}
+            self.end_fight('victory' if victory else 'defeat', **extra)
+
+    def end_fight(self, result, **extra):
+        """Record the fight's end once (GameSession.action_end_fight calls this directly)."""
+        if self._ended:
+            return
+        self._ended = True
+        self.record('fight_end', result=result, state=self.state, **extra)
 
     def on_death(self, figure, **_):
         self.record('death', figure=figure.name, type=figure.figure_type.value,
@@ -429,6 +439,7 @@ def attach_game_log(session, encounter_id, hero_specs, log_dir=None):
         'fight_start',
         encounter=encounter_id,
         encounter_name=getattr(session.map.encounter, 'name', encounter_id),
+        mode=getattr(session.map.encounter, 'mode', 'normal'),
         party=[{'archetype': arch, 'name': disp} for arch, disp in hero_specs],
         started_at=datetime.datetime.now().isoformat(timespec='seconds'),
         seed=getattr(session, 'rng_seed', None),  # lets api/replay.py re-run the fight exactly

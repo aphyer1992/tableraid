@@ -222,8 +222,9 @@ boss_ability_cards = [
 ]
 
 class EncounterAcross(EncounterBase):
-    def __init__(self):
-        super().__init__()
+    # Normal only for now (WIP encounter, not in the campaign).
+    def __init__(self, mode='normal'):
+        super().__init__(mode)
         self.name = "Across the Wall"
         self.card_list = across_cards
         self.boss_ability_list = boss_ability_cards
@@ -343,14 +344,16 @@ class EncounterAcross(EncounterBase):
         if self.next_card.get('function'):
             print(f"Charr use their ability: {self.next_card['name']}")
             combat_trace.record('banner', text=f"Charr: {self.next_card['name']}")
-            self.next_card['function'](self.map)
+            with combat_trace.color(self.next_card.get('color')):  # a card may set its own animation colour
+                self.next_card['function'](self.map)
         
         if self.phase == 'BOSS_FIGHT':
             # Boss phase: Execute boss ability and basic action
             boss = self.map.get_figures_by_type(FigureType.BOSS)[0]
             print(f"Boss uses: {self.next_boss_card['name']}")
             combat_trace.record('banner', text=f"{boss.name}: {self.next_boss_card['name']}")
-            self.next_boss_card['function'](self.map, boss)
+            with combat_trace.color(self.next_boss_card.get('color')):
+                self.next_boss_card['function'](self.map, boss)
             self.boss_action()
         
         # Activate all minion types (happens in both phases)

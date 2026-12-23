@@ -4,6 +4,7 @@ from game_conditions import Condition
 from items.item_base import Item, ItemSlot
 from heroes.ability import Ability
 from combat_helpers import aoe_attack
+from attack_colors import ICE
 
 
 # ---------------------------------------------------------------------------
@@ -51,6 +52,7 @@ class StormsEye(Item):
             effect_fn=effect_fn,
             energy_cost=0,
             move_cost=True,
+            color=ICE,  # blue whoever carries it
             hotkey=None,
         )
         storms_eye_ability.hero = hero
@@ -86,7 +88,7 @@ class IcicleShards(Item):
                 return
             target = kwargs.get('figure')
             if one_count[0] >= 2 and target is not None:
-                target.add_condition(Condition.BLEED, 5)
+                target.add_condition(Condition.BLEED, 5, source=hero.figure)
                 print(f"{hero.name}: Icicle Shards — applied Bleed 5 to {target.name}.")
             one_count[0] = 0
 
@@ -120,6 +122,8 @@ class GlacialBulwark(Item):
                 charges = hero.figure.get_effect('gb_charges') or 0
                 if charges > 0:
                     hero.figure.add_effect('gb_charges', charges - 1, overwrite=True)
+                    roll_data['rerolled_from'] = roll_data['value']  # shown as a re-roll in the dice animation
+                    roll_data['reroll_source'] = self.name
                     roll_data['value'] = random.randint(1, 6)
                     print(f"{hero.name}: Glacial Bulwark — re-rolled defense ({roll_data['value']}).")
 
@@ -148,8 +152,10 @@ class RobesOfTrueIce(Item):
     def apply(self, hero, fight_map):
         hero.max_energy += 1
         hero.current_energy = min(hero.current_energy + 1, hero.max_energy)
-        hero.figure.elemental_def += 1
-        hero.figure.physical_def -= 1
+        # Lower defence is better (a roll >= defence blocks), so +1 Elemental
+        # Defense lowers elemental_def and -1 Physical Defense raises physical_def.
+        hero.figure.elemental_def -= 1
+        hero.figure.physical_def += 1
 
 
 # ---------------------------------------------------------------------------

@@ -1,0 +1,198 @@
+import { useState, useEffect, useRef } from 'react'
+
+// Recount-style meter: a small floating panel over the board with per-hero bars for the
+// current fight. Data comes from the server's `meter` field (combat_meter.py).
+
+const MODES = [
+  { key: 'damage_done', label: 'Damage Done', byLabel: 'Damage to' },
+  { key: 'healing_done', label: 'Healing Done', byLabel: 'Healing on' },
+  { key: 'damage_taken', label: 'Damage Taken', byLabel: 'Damage from' },
+  { key: 'overhealing', label: 'Overhealing', byLabel: 'Overhealing on' },
+  { key: 'activations', label: 'Activations', byLabel: 'Activations by cost' },
+  { key: 'activation_energy', label: 'Energy: Activating', byLabel: 'Activation energy by cost' },
+  { key: 'ability_energy', label: 'Energy: Abilities', byLabel: 'Energy per ability' },
+]
+
+// WoW-ish class colours, by hero archetype name; anything else gets a fallback by position.
+const CLASS_COLORS = {
+  Warrior: '#c69b6d',
+  Paladin: '#f48cba',
+  Rogue: '#fff468',
+  Ranger: '#aad372',
+  Mage: '#3fc7eb',
+  Priest: '#e8e8e8',
+}
+const FALLBACK_COLORS = ['#ff7c0a', '#a330c9', '#8788ee', '#00ff98', '#c41e3a', '#33937f']
+const BREAKDOWN_COLOR = '#7a8aa6'
+
+const STORAGE_KEY = 'tableraid.damageMeter'
+
+function loadPrefs() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}
+  } catch {
+    return {}
+  }
+}
+
+function heroColor(hero, index) {
+  return CLASS_COLORS[hero.class] || FALLBACK_COLORS[index % FALLBACK_COLORS.length]
+}
+
+function Bar({ label, value, max, total, color, rounds, onClick }) {
+  const pct = total > 0 ? Math.round((100 * value) / total) : 0
+  const perRound = rounds > 0 ? (value / rounds).toFixed(1) : '0.0'
+  return (
+    <div
+      onClick={onClick}
+      title={onClick ? 'Click for breakdown' : undefined}
+      style={{
+        position: 'relative', height: 18, marginBottom: 2, background: '#1b1b28',
+        cursor: onClick ? 'pointer' : 'default', borderRadius: 2, overflow: 'hidden',
+      }}
+    >
+      <div style={{
+        position: 'absolute', inset: 0, width: `${max > 0 ? (100 * value) / max : 0}%`,
+        background: color, opacity: 0.85, transition: 'width 0.3s',
+      }} />
+      <div style={{
+        position: 'relative', display: 'flex', alignItems: 'center', height: '100%',
+        padding: '0 5px', fontSize: 11, color: '#fff', textShadow: '0 0 2px #000, 0 0 2px #000',
+        gap: 4, whiteSpace: 'nowrap',
+      }}>
+        <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
+        <span>{value} ({perRound}/rd, {pct}%)</span>
+      </div>
+    </div>
+  )
+}
+
+export default function DamageMeter({ meter, round }) {
+  const prefs = useRef(loadPrefs()).current
+  const [minimized, setMinimized] = useState(prefs.minimized ?? false)
+  const [modeIdx, setModeIdx] = useState(prefs.modeIdx ?? 0)
+  const [pos, setPos] = useState(prefs.pos ?? null)  // {left, top} once dragged; null = default corner
+  const [detail, setDetail] = useState(null)  // hero name whose breakdown is shown
+  const drag = useRef(null)
+  const panelRef = useRef(null)
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ minimized, modeIdx, pos }))
+  }, [minimized, modeIdx, pos])
+
+  useEffect(() => {
+    function onMove(e) {
+      if (!drag.current) return
+      const { dx, dy, w, h } = drag.current
+      setPos({
+        left: Math.min(Math.max(0, e.clientX - dx), window.innerWidth - w),
+        top: Math.min(Math.max(0, e.clientY - dy), window.innerHeight - h),
+      })
+    }
+    function onUp() { drag.current = null }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+    return () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+    }
+  }, [])
+
+  if (!meter || !meter.heroes?.length) return null
+
+  const mode = MODES[modeIdx % MODES.length]
+  const rounds = Math.max(1, round || 1)
+  const placement = pos
+    ? { left: pos.left, top: pos.top }
+    : { right: 232, bottom: 92 }  // bottom-right of the board, clear of the boss panel and log
+
+  function startDrag(e) {
+    if (e.button !== 0 || e.target.closest('button')) return
+    const rect = panelRef.current.getBoundingClientRect()
+    drag.current = { dx: e.clientX - rect.left, dy: e.clientY - rect.top, w: rect.width, h: rect.height }
+    e.preventDefault()
+  }
+
+  if (minimized) {
+    return (
+      <button
+        onClick={() => setMinimized(false)}
+        title="Show combat meter"
+        style={{
+          position: 'fixed', right: 232, bottom: 92, zIndex: 50,
+          background: '#2a2238', color: '#ddd', border: '1px solid #5a4a78',
+          fontSize: 12, padding: '4px 10px', boxShadow: '0 2px 6px #0008',
+        }}
+      >📊 Meter</button>
+    )
+  }
+
+  const heroes = meter.heroes.map((h, i) => ({ ...h, color: heroColor(h, i) }))
+  const detailHero = detail ? heroes.find(h => h.name === detail) : null
+
+  let rows
+  if (detailHero) {
+    const by = detailHero[mode.key + '_by'] || {}
+    rows = Object.entries(by).map(([name, value]) => ({ label: name, value, color: detailHero.color }))
+  } else {
+    rows = heroes
+      .map(h => ({ label: h.name, value: h[mode.key], color: h.color, hero: h.name }))
+      .sort((a, b) => b.value - a.value)
+  }
+  const total = rows.reduce((s, r) => s + r.value, 0)
+  const max = rows.reduce((m, r) => Math.max(m, r.value), 0)
+
+  const cycle = (d) => { setModeIdx((modeIdx + d + MODES.length) % MODES.length) }
+  const headerBtn = { background: 'transparent', color: '#ccc', fontSize: 12, padding: '0 4px', lineHeight: '16px' }
+
+  return (
+    <div
+      ref={panelRef}
+      style={{
+        position: 'fixed', ...placement, zIndex: 50, width: 270,
+        background: '#10101aee', border: '1px solid #5a4a78', borderRadius: 4,
+        boxShadow: '0 2px 10px #000a', userSelect: 'none',
+      }}
+    >
+      <div
+        onMouseDown={startDrag}
+        onDoubleClick={() => setPos(null)}
+        title="Drag to move · double-click to snap back to the corner"
+        style={{
+          display: 'flex', alignItems: 'center', gap: 2, padding: '3px 4px',
+          background: '#2a2238', borderBottom: '1px solid #5a4a78', cursor: 'move', fontSize: 12,
+        }}
+      >
+        {detailHero
+          ? <button onClick={() => setDetail(null)} style={headerBtn} title="Back to all heroes">↩</button>
+          : <button onClick={() => cycle(-1)} style={headerBtn} title="Previous view">◀</button>}
+        <span style={{ flex: 1, textAlign: 'center', fontWeight: 600, color: '#eee' }}>
+          {detailHero ? `${detailHero.name}: ${mode.byLabel}` : mode.label}
+        </span>
+        {!detailHero && <button onClick={() => cycle(1)} style={headerBtn} title="Next view">▶</button>}
+        <button onClick={() => setMinimized(true)} style={headerBtn} title="Minimize">—</button>
+      </div>
+
+      <div style={{ padding: 4 }}>
+        {rows.length === 0 || total === 0
+          ? <div style={{ fontSize: 11, color: '#777', fontStyle: 'italic', padding: '4px 2px' }}>Nothing yet.</div>
+          : rows.map(r => (
+            <Bar
+              key={r.label}
+              label={r.label}
+              value={r.value}
+              max={max}
+              total={total}
+              color={detailHero ? BREAKDOWN_COLOR : r.color}
+              rounds={rounds}
+              onClick={!detailHero && r.value > 0 ? () => setDetail(r.hero) : undefined}
+            />
+          ))}
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: '#888', padding: '2px 2px 0' }}>
+          <span>Total {total}</span>
+          <span>{rounds} round{rounds === 1 ? '' : 's'}</span>
+        </div>
+      </div>
+    </div>
+  )
+}

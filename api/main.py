@@ -43,7 +43,7 @@ campaign_sessions: dict[str, CampaignSession] = {}
 
 def get_session(session_id: str) -> GameSession:
     if session_id not in sessions:
-        sessions[session_id] = GameSession()
+        sessions[session_id] = GameSession(allow_overtime=True)
     return sessions[session_id]
 
 
@@ -60,6 +60,8 @@ def get_campaign(session_id: str) -> CampaignSession:
 class StartRequest(BaseModel):
     encounter: str
     heroes: list[str]
+    mode: str = 'normal'
+    items: Optional[list[list[str]]] = None  # item ids per hero, same order as heroes
 
 
 class ActionRequest(BaseModel):
@@ -77,6 +79,10 @@ class CampaignCreateRequest(BaseModel):
 
 class CampaignPartyRequest(BaseModel):
     hero_ids: list[str]
+
+
+class CampaignFightStartRequest(BaseModel):
+    mode: str = 'normal'
 
 
 class CampaignImportRequest(BaseModel):
@@ -97,11 +103,13 @@ class CampaignLootAssignRequest(BaseModel):
 
 @app.get("/api/meta")
 def get_meta():
-    """Return available encounters and hero names (not session-specific)."""
+    """Return available encounters, hero names and items (not session-specific)."""
+    from items import ITEM_REGISTRY
     tmp = GameSession()
     return {
         'encounters': tmp.get_encounters(),
         'heroes': tmp.get_hero_archetypes(),
+        'items': [item.to_dict() for item in ITEM_REGISTRY.values()],
     }
 
 
@@ -114,10 +122,10 @@ def get_state(session_id: str = Query(...)):
 @app.post("/api/start")
 def start_game(req: StartRequest, session_id: str = Query(...)):
     """Start (or restart) a game with a given encounter and hero roster."""
-    sessions[session_id] = GameSession()
+    sessions[session_id] = GameSession(allow_overtime=True)
     session = sessions[session_id]
     try:
-        session.start_simple(req.encounter, req.heroes)
+        session.start_simple(req.encounter, req.heroes, mode=req.mode, items=req.items)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return serialize_session(session)
@@ -181,6 +189,10 @@ def _run_game_action(session: GameSession, req: ActionRequest):
             session.action_undo()
         case "cancel":
             session.action_cancel()
+        case "continue_fight":
+            session.action_continue_fight()
+        case "end_fight":
+            session.action_end_fight()
         case _:
             raise ValueError(f"Unknown action type: {req.type}")
 
@@ -217,12 +229,12 @@ def campaign_party(req: CampaignPartyRequest, session_id: str = Query(...)):
 
 
 @app.post("/api/campaign/fight/start")
-def campaign_fight_start(session_id: str = Query(...)):
+def campaign_fight_start(req: CampaignFightStartRequest = None, session_id: str = Query(...)):
     cs = campaign_sessions.get(session_id)
     if cs is None:
         raise HTTPException(404, "No campaign session found")
     try:
-        cs.start_fight()
+        cs.start_fight(req.mode if req else 'normal')
     except ValueError as e:
         raise HTTPException(400, str(e))
     return serialize_campaign_response(cs)
@@ -269,6 +281,30 @@ def campaign_fight_resign(session_id: str = Query(...)):
         raise HTTPException(404, "No campaign session found")
     try:
         cs.resign_fight()
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return serialize_campaign_response(cs)
+
+
+@app.post("/api/campaign/fight/farm")
+def campaign_fight_farm(req: CampaignFightStartRequest = None, session_id: str = Query(...)):
+    cs = campaign_sessions.get(session_id)
+    if cs is None:
+        raise HTTPException(404, "No campaign session found")
+    try:
+        cs.farm_fight(req.mode if req else 'normal')
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return serialize_campaign_response(cs)
+
+
+@app.post("/api/campaign/week/end")
+def campaign_week_end(session_id: str = Query(...)):
+    cs = campaign_sessions.get(session_id)
+    if cs is None:
+        raise HTTPException(404, "No campaign session found")
+    try:
+        cs.end_week()
     except ValueError as e:
         raise HTTPException(400, str(e))
     return serialize_campaign_response(cs)

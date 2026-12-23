@@ -37,8 +37,18 @@ rather than becoming a formal base class.)
   `Hero`s for a single fight. Exposes `action_*` methods (`action_place_hero`,
   `action_activate_hero`, `action_basic_move`, `action_basic_attack`,
   `action_cast_ability`, `action_select`, `action_end_turn`,
-  `action_restart_round`, `action_cancel`). `phase` is one of `idle`,
-  `placement`, `hero_turn`, `game_over`.
+  `action_restart_round`, `action_cancel`, `action_continue_fight`,
+  `action_end_fight`). `phase` is one of `idle`, `placement`, `hero_turn`,
+  `enemy_turn`, `victory`, `game_over`.
+  **Overtime**: web sessions are built with `allow_overtime=True`, which sets
+  `map.boss_overtime_enabled`. A boss reaching 0 HP then isn't removed:
+  `Figure.lose_health` gives it the `overtime` effect, lets its health go
+  negative and fires `BOSS_DEFEATED`; the session pauses in phase `victory`
+  until the player ends the fight or keeps fighting. Each boss tracks its
+  `peak_damage` effect (so undo reverts it); milestones are the boss's max HP,
+  then every `OVERTIME_MILESTONE_STEP` (50) beyond it. `fight_result` in the
+  serialized state carries damage/milestone. Headless callers (playtest sim)
+  default to `allow_overtime=False`: the kill still ends the fight there.
 - **`game_controller.py` — `GameController`**: implements the engine's
   duck-typed controller interface for the web. Instead of drawing anything, it stores a `pending_interaction`
   dict (`type`, `valid_choices`, `callback`, extras) describing what the
@@ -53,15 +63,28 @@ rather than becoming a formal base class.)
   before it's resolved.
 - **`campaign_session.py` — `CampaignSession`**: the persistent layer above a
   single fight. Holds `roster` (list of hero dicts with `hero_id`,
-  `archetype`, `display_name`, `loot`), `week`, `boss_index` into
-  `CAMPAIGN_BOSS_ORDER`, and `phase` (`hub` / `fight` / `loot` / `finished`).
-  `start_fight()` builds a fresh `GameSession` for the selected party and
-  archetype, then calls `item.apply(hero, map)` for every item in each
-  hero's `loot` list. Losing or resigning a fight advances the week without
-  awarding loot; winning moves to `loot` phase with `pending_loot` (2 random
-  items from that boss's table) awaiting `assign_loot`.
+  `archetype`, `display_name`, `loot`), `week`, and `phase` (`hub` / `fight` /
+  `loot` / `finished`). The dungeon is `CAMPAIGN_FIGHTS`; each week has a
+  normal run and a heroic run through it (`progress[mode]` = next fight,
+  `runs_ended[mode]` = wiped this week). `start_fight(mode)` builds a fresh
+  `GameSession` in that mode for the selected party and equips each hero's
+  `loot` (`GameSession.equip_items`). Losing or resigning ends that mode's run
+  for the week; the week advances when both runs are wiped or cleared, or on
+  `end_week()`. Winning moves to `loot` phase with `pending_loot` (2 rolls on
+  that boss's table, +1 per overtime milestone; same table on both modes)
+  awaiting `assign_loot`. `best_kills[mode][fight_id]` keeps the most rolls
+  earned per fight; `farm_fight(mode)` skips a beaten fight with that many
+  rolls. Each week's end also crafts one random item (`items/crafted_items.py`,
+  `loot_source = 'crafted'`) for any roster hero. The heroic-only final fight (Heart of Corruption) drops no
+  loot and sets `phase = 'finished'`. A fight not yet in `ENCOUNTER_REGISTRY`
+  stops its run (status `unbuilt`). See ENCOUNTER_DESIGNS.md.
+- **Modes**: `GameSession.start(..., mode=)` passes 'normal'/'heroic' to the
+  encounter (`EncounterBase.MODES` / `TUNING`). The mode goes into the game
+  log's `fight_start` so replays rebuild the same version. Single-encounter
+  mode (`/api/start`) takes `mode` and an optional item list per hero.
 - **Save/load**: `CampaignSession.export_save()` / `from_save()` round-trip
-  the roster/week/boss_index/log through base64-encoded JSON — no server-side
+  the roster/week/progress/runs_ended/log through base64-encoded JSON (older
+  saves with a single `boss_index` load as normal-run progress) — no server-side
   persistence, the save string is the save file. Never saves mid-fight state
   (`phase` is forced to `'hub'` on export).
 - **`serializers.py`**: converts engine objects to JSON. Notably strips
@@ -170,8 +193,11 @@ Playtester runs (`playtest_runs/*.json`) are rebuilt through
 `/api/replay/logs|load|step|seek`. Home screen → Watch Replay. Logs written
 before the seed was recorded can't be replayed.
 
-Attack colours live in `attack_colors.py` (per hero archetype / figure name,
-physical vs elemental). Area attacks record an `aoe` step (origin + radius,
+Animation colours live with their sources: a Figure's `attack_color` (hero
+archetypes' 'attack_color'), an Ability's `color`, a boss card's 'color' key;
+abilities/cards apply theirs via `combat_trace.color(...)` (the controller carries
+it into target-selection callbacks). `attack_colors.py` holds the palette and
+fallbacks (grey physical, purple elemental, green heals). Area attacks record an `aoe` step (origin + radius,
 None = whole board) inside their simultaneous block. The frontend draws an
 expanding ring for these and drops that attacker's per-target streaks. This is
 done in `combat_helpers.aoe_attack*` and for Sa'el's blizzards, Ice Collapse

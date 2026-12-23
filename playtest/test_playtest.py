@@ -10,7 +10,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from playtest.sim import PlaytestGame, play, replay, install_fast_distance  # noqa: E402
+from playtest.sim import PlaytestGame, play, replay  # noqa: E402
 from playtest.agents import AGENTS  # noqa: E402
 from map import Map  # noqa: E402
 
@@ -18,17 +18,15 @@ PARTY = ['Warrior', 'Paladin', 'Rogue', 'Ranger', 'Mage', 'Priest']
 
 
 def test_fast_distance_matches_bfs():
-    """The closed-form distance must equal the engine's BFS (no impassables) on
-    every pair of squares, on every encounter's board."""
-    install_fast_distance()
-    from playtest import sim
-    original = sim._ORIGINAL_DISTANCE
+    """Map.distance_between's closed-form fast path (no impassables) must equal
+    the engine's BFS on every pair of squares, on every encounter's board."""
     for enc in ('sael', 'como', 'across'):
         game = PlaytestGame(enc, ['Warrior'], seed=0)
         m = game.map
         for a in m.squares:
+            visited = m.bfs(a)
             for b in m.squares:
-                assert Map.distance_between(m, a, b) == original(m, a, b), (enc, a, b)
+                assert m.distance_between(a, b) == visited.get(b, float('inf')), (enc, a, b)
     print("ok  fast distance == BFS distance on all square pairs")
 
 

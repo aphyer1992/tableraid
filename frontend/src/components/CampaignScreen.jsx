@@ -3,7 +3,7 @@ import { api } from '../api.js'
 
 export default function CampaignScreen({ campaignState, onAction, onFightStart, availableHeroes, error, loading }) {
   const { campaign } = campaignState
-  const { week, boss_order, boss_index, phase, roster, week_party, log } = campaign
+  const { week, runs, phase, roster, week_party, log } = campaign
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', gap: 16, padding: 24, background: '#0f0f1a', color: '#eee' }}>
@@ -13,23 +13,15 @@ export default function CampaignScreen({ campaignState, onAction, onFightStart, 
       <div style={{ fontSize: 14, color: '#aaa' }}>
         Week <strong style={{ color: '#f1c40f', fontSize: 18 }}>{week}</strong>
       </div>
-      <div style={{ display: 'flex', gap: 8 }}>
-        {boss_order.map((b, i) => (
-          <div key={b.id} style={{
-            padding: '5px 14px', borderRadius: 4, fontSize: 13,
-            background: i < boss_index ? '#1e8449' : i === boss_index ? '#922b21' : '#2c3e50',
-            color: i < boss_index ? '#adffa9' : '#fff',
-            border: i === boss_index ? '1px solid #e74c3c' : '1px solid transparent',
-          }}>
-            {b.name}{i < boss_index ? ' ✓' : ''}
-          </div>
-        ))}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {(runs || []).map(run => <RunTrack key={run.mode} run={run} />)}
       </div>
 
       {phase === 'hub' && (
         <HubPanel
           roster={roster}
           weekParty={week_party}
+          runs={runs || []}
           onAction={onAction}
           onFightStart={onFightStart}
           availableHeroes={availableHeroes || []}
@@ -39,9 +31,11 @@ export default function CampaignScreen({ campaignState, onAction, onFightStart, 
 
       {phase === 'loot' && (
         <LootPanel
+          key={`${campaign.loot_source}-${week}-${(campaign.pending_loot || []).map(it => it.id).join(',')}`}
           roster={roster}
           weekParty={week_party}
           pendingLoot={campaign.pending_loot || []}
+          crafted={campaign.loot_source === 'crafted'}
           onAssign={(assignments) => onAction('loot_assign', { assignments })}
           loading={loading}
         />
@@ -49,7 +43,7 @@ export default function CampaignScreen({ campaignState, onAction, onFightStart, 
 
       {phase === 'finished' && (
         <div style={{ textAlign: 'center', marginTop: 16 }}>
-          <div style={{ fontSize: 24, color: '#27ae60', marginBottom: 8 }}>Campaign Complete!</div>
+          <div style={{ fontSize: 24, color: '#27ae60', marginBottom: 8 }}>Campaign Won! The Heart of Corruption is destroyed.</div>
           <div style={{ fontSize: 16, color: '#f1c40f' }}>Final Score: Week {week}</div>
           <div style={{ fontSize: 13, color: '#aaa', marginTop: 8 }}>Lower is better. Well played!</div>
         </div>
@@ -69,7 +63,51 @@ export default function CampaignScreen({ campaignState, onAction, onFightStart, 
   )
 }
 
-function HubPanel({ roster, weekParty, onAction, onFightStart, availableHeroes, loading }) {
+const RUN_STATUS_TEXT = {
+  open: '',
+  wiped: 'Run over this week',
+  cleared: 'Cleared this week',
+  unbuilt: 'Next fight not built yet',
+}
+
+function RunTrack({ run }) {
+  const heroic = run.mode === 'heroic'
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <span style={{ width: 60, fontSize: 12, fontWeight: 700, color: heroic ? '#e67e22' : '#5dade2', textAlign: 'right' }}>
+        {heroic ? 'Heroic' : 'Normal'}
+      </span>
+      {run.fights.map(f => {
+        const done = f.state === 'done'
+        const next = f.state === 'next' && run.status !== 'wiped'
+        return (
+          <div
+            key={f.id}
+            title={[
+              !f.built && 'Not implemented yet',
+              f.final && 'Heroic only. No loot: beating it wins the campaign.',
+            ].filter(Boolean).join(' ')}
+            style={{
+              padding: '5px 10px', borderRadius: 4, fontSize: 12,
+              background: done ? '#1e8449' : next ? '#922b21' : '#2c3e50',
+              color: done ? '#adffa9' : f.built ? '#fff' : '#777',
+              border: next ? '1px solid #e74c3c' : f.final ? '1px solid #8e44ad' : '1px solid transparent',
+              fontStyle: f.built ? 'normal' : 'italic',
+            }}
+          >
+            {f.name}{done ? ' ✓' : ''}
+            {f.best_rolls != null && <span style={{ fontSize: 10, color: '#c8a96b', marginLeft: 4 }} title="Best kill: loot rolls (farming repeats this)">⚒{f.best_rolls}</span>}
+          </div>
+        )
+      })}
+      <span style={{ fontSize: 11, color: run.status === 'wiped' ? '#e74c3c' : '#888', marginLeft: 4 }}>
+        {RUN_STATUS_TEXT[run.status]}
+      </span>
+    </div>
+  )
+}
+
+function HubPanel({ roster, weekParty, runs, onAction, onFightStart, availableHeroes, loading }) {
   const [selectedIds, setSelectedIds] = useState(new Set(weekParty))
   const [recruitArchetype, setRecruitArchetype] = useState(availableHeroes[0] || '')
 
@@ -142,19 +180,64 @@ function HubPanel({ roster, weekParty, onAction, onFightStart, availableHeroes, 
         >
           Confirm Party ({selectedIds.size})
         </button>
-        <button
-          onClick={onFightStart}
-          disabled={loading || !partyConfirmed}
-          style={{
-            flex: 1, background: partyConfirmed ? '#922b21' : '#333',
-            color: '#fff', border: partyConfirmed ? '1px solid #e74c3c' : '1px solid transparent',
-            borderRadius: 4, padding: '9px 0', fontSize: 13, cursor: 'pointer',
-            opacity: (loading || !partyConfirmed) ? 0.5 : 1,
-          }}
-        >
-          Fight!
-        </button>
       </div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+        {runs.map(run => {
+          const nextFight = run.fights[run.next_index]
+          const canFight = partyConfirmed && run.status === 'open'
+          const heroic = run.mode === 'heroic'
+          return (
+            <button
+              key={run.mode}
+              onClick={() => onFightStart(run.mode)}
+              disabled={loading || !canFight}
+              title={RUN_STATUS_TEXT[run.status]}
+              style={{
+                flex: 1, background: canFight ? (heroic ? '#a04000' : '#922b21') : '#333',
+                color: '#fff', border: canFight ? '1px solid #e74c3c' : '1px solid transparent',
+                borderRadius: 4, padding: '9px 4px', fontSize: 12, cursor: 'pointer',
+                opacity: (loading || !canFight) ? 0.5 : 1,
+              }}
+            >
+              {heroic ? 'Heroic' : 'Normal'}: {run.status === 'open' || run.status === 'unbuilt'
+                ? nextFight?.name : RUN_STATUS_TEXT[run.status]}
+            </button>
+          )
+        })}
+      </div>
+      {runs.some(run => run.farm_rolls != null && run.status === 'open') && (
+        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+          {runs.map(run => {
+            const canFarm = partyConfirmed && run.status === 'open' && run.farm_rolls != null
+            const nextFight = run.fights[run.next_index]
+            return (
+              <button
+                key={run.mode}
+                onClick={() => onAction('farm', { mode: run.mode })}
+                disabled={loading || !canFarm}
+                title="Skip the fight: it counts as beaten again this week, with your best kill's loot rolls"
+                style={{
+                  flex: 1, background: canFarm ? '#4a3b0a' : '#222', color: canFarm ? '#f1c40f' : '#555',
+                  border: canFarm ? '1px solid #c8a96b' : '1px solid transparent',
+                  borderRadius: 4, padding: '6px 4px', fontSize: 12, cursor: 'pointer',
+                  opacity: (loading || !canFarm) ? 0.5 : 1, visibility: run.farm_rolls != null ? 'visible' : 'hidden',
+                }}
+              >
+                Farm {nextFight?.name} ({run.farm_rolls} rolls)
+              </button>
+            )
+          })}
+        </div>
+      )}
+      <button
+        onClick={() => {
+          if (window.confirm('End this week now? Both runs reset to the first fight next week.')) onAction('end_week')
+        }}
+        disabled={loading}
+        style={{ width: '100%', marginTop: 8, background: '#2c3e50', color: '#ccc', border: '1px solid #444', borderRadius: 4, padding: '7px 0', fontSize: 12, cursor: 'pointer', opacity: loading ? 0.5 : 1 }}
+      >
+        End Week {'→'}
+      </button>
       {!partyConfirmed && (
         <div style={{ fontSize: 11, color: '#666', marginTop: 8, textAlign: 'center' }}>
           Select heroes and click Confirm Party before fighting
@@ -164,14 +247,19 @@ function HubPanel({ roster, weekParty, onAction, onFightStart, availableHeroes, 
   )
 }
 
-function LootPanel({ roster, weekParty, pendingLoot, onAssign, loading }) {
-  const partyRoster = roster.filter(r => weekParty.includes(r.hero_id))
+function LootPanel({ roster, weekParty, pendingLoot, crafted, onAssign, loading }) {
+  // Boss loot goes to the party that won it; the weekly crafted item to anyone on the roster
+  const partyRoster = crafted ? roster : roster.filter(r => weekParty.includes(r.hero_id))
   // assignment: item.id → hero_id
   const [assignments, setAssignments] = useState(() => {
     const init = {}
     pendingLoot.forEach(item => { init[item.id] = partyRoster[0]?.hero_id || '' })
     return init
   })
+
+  const pendingIds = new Set(pendingLoot.map(item => item.id))
+  const countOwned = (rosterEntry, itemId) =>
+    rosterEntry ? rosterEntry.loot.filter(it => it.id === itemId).length : 0
 
   const handleConfirm = () => {
     const payload = pendingLoot.map(item => ({ item_id: item.id, hero_id: assignments[item.id] }))
@@ -186,10 +274,30 @@ function LootPanel({ roster, weekParty, pendingLoot, onAssign, loading }) {
 
   return (
     <div style={{ background: '#16213e', padding: 24, borderRadius: 8, width: 520 }}>
-      <h3 style={{ margin: '0 0 4px', fontSize: 15, color: '#f1c40f' }}>Victory! — Assign Loot</h3>
+      <h3 style={{ margin: '0 0 4px', fontSize: 15, color: '#f1c40f' }}>
+        {crafted ? 'New Week — Crafted Item' : 'Victory! — Assign Loot'}
+      </h3>
       <p style={{ fontSize: 13, color: '#aaa', margin: '0 0 16px' }}>
-        Choose which hero receives each item.
+        {crafted
+          ? 'Your crafters made something from the spoils of the week. Choose which hero receives it.'
+          : 'Choose which hero receives each item.'}
       </p>
+      <div style={{ background: '#0a0a14', borderRadius: 4, border: '1px solid #222', padding: '8px 12px', marginBottom: 16 }}>
+        <div style={{ fontSize: 12, color: '#aaa', marginBottom: 6 }}>{crafted ? "Roster's current items" : "Party's current items"}</div>
+        {partyRoster.map(r => (
+          <div key={r.hero_id} style={{ display: 'flex', gap: 8, fontSize: 12, lineHeight: 1.7 }}>
+            <span style={{ fontWeight: 700, minWidth: 90, color: '#eee' }}>{r.display_name}</span>
+            <span style={{ color: r.loot.length ? '#ccc' : '#555' }}>
+              {r.loot.length === 0 ? 'No items' : r.loot.map((it, i) => (
+                <span key={i} title={it.description}>
+                  {i > 0 && ', '}
+                  <span style={{ color: pendingIds.has(it.id) ? '#f1c40f' : '#ccc' }}>{it.name}</span>
+                </span>
+              ))}
+            </span>
+          </div>
+        ))}
+      </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 20 }}>
         {pendingLoot.map(item => (
           <div key={item.id} style={{ background: '#0f1a2e', borderRadius: 4, border: '1px solid #2c3e50', padding: '10px 14px' }}>
@@ -206,11 +314,24 @@ function LootPanel({ roster, weekParty, pendingLoot, onAssign, loading }) {
                 disabled={loading}
                 style={{ flex: 1, padding: '4px 8px', background: '#0f3460', color: '#eee', border: '1px solid #333', borderRadius: 4, fontSize: 13 }}
               >
-                {partyRoster.map(r => (
-                  <option key={r.hero_id} value={r.hero_id}>{r.display_name}</option>
-                ))}
+                {partyRoster.map(r => {
+                  const owned = countOwned(r, item.id)
+                  return (
+                    <option key={r.hero_id} value={r.hero_id}>
+                      {r.display_name}{owned > 0 ? ` (already has ${owned > 1 ? owned + ' ' : 'one'})` : ''}
+                    </option>
+                  )
+                })}
               </select>
             </div>
+            {(() => {
+              const owned = countOwned(partyRoster.find(r => r.hero_id === assignments[item.id]), item.id)
+              return owned > 0 ? (
+                <div style={{ fontSize: 11, color: '#e67e22', marginTop: 6 }}>
+                  This hero already has {owned > 1 ? `${owned} copies of` : 'a'} {item.name}.
+                </div>
+              ) : null
+            })()}
           </div>
         ))}
       </div>

@@ -109,6 +109,7 @@ class Replay:
                              "so its dice can't be reproduced. Fights played from now on can be replayed.")
         self.encounter = start['encounter']
         self.seed = start['seed']
+        self.mode = start.get('mode', 'normal')  # logs from before heroic mode existed are normal
         self.hero_specs = [(p['archetype'], p['name']) for p in start['party']]
         by_name = {item.name: item_id for item_id, item in ITEM_REGISTRY.items()}
         self.items = [(e['hero'], e.get('item_ids') or [by_name[n] for n in e.get('items', []) if n in by_name])
@@ -121,13 +122,11 @@ class Replay:
     # ------------------------------------------------------------------
 
     def reset(self):
-        s = GameSession()
+        s = GameSession(allow_overtime=True)
         s.log_dir = 'off'  # don't write a new log for the replay itself
-        s.start(self.encounter, self.hero_specs, seed=self.seed)
+        s.start(self.encounter, self.hero_specs, seed=self.seed, mode=self.mode)
         for hero_name, item_ids in self.items:
-            hero = s._get_hero(hero_name)
-            for item_id in item_ids:
-                ITEM_REGISTRY[item_id].apply(hero, s.map)
+            s.equip_items(hero_name, item_ids)
         self.session = s
         self.position = 0  # index of the next action to run
         self.diverged_at = None
@@ -162,6 +161,7 @@ class Replay:
         return {
             'file': self.file,
             'encounter': self.encounter,
+            'mode': self.mode,
             'party': [name for _, name in self.hero_specs],
             'actions': [{'index': i, 'round': a.get('round'), 'label': _action_label(a)}
                         for i, a in enumerate(self.actions)],

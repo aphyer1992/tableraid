@@ -9,11 +9,16 @@ and actual encounter code as the source of truth if this disagrees.
 | Encounter | File | Status |
 |---|---|---|
 | Sa'el, Frozen Queen | `encounter_sael.py` | **Balanced, complete.** Reference implementation for what a finished fight looks like. |
-| Comorragh, Hellfire Prince | `encounter_como.py` | **Balanced, complete.** |
+| Comorragh, Hellfire Sentinel | `encounter_como.py` | **Balanced, complete.** |
+| Blazing Ramparts | `encounter_ramparts.py` | **Placeholder.** Gates, rising fire, Vari'el's Deep Breath and four cultist types run end to end; numbers and Ssevatis's deck are stand-ins. Not in campaign runs yet (`PLACEHOLDER = True`). |
+| Aveliss the Seducer | `encounter_aveliss.py` | **Placeholder.** Consorts, Death Bolt (line of sight), Enrage and Chain of Demise run; 3 deck cards are TBD fillers. Not in campaign runs yet. |
 | Across the Wall | `encounter_across.py` | **In design, not balanced/complete.** A two-phase gauntlet-then-boss fight (12-card gauntlet of Charr minions, then Bonfazz Burntfur spawns). More content/tuning expected here. |
 
-More encounters beyond these three are planned — "Across the Wall" is not
-the final piece of content, just the current WIP one.
+Sa'el and Comorragh also have a heroic mode (first-pass tuning, not balanced).
+The campaign order and the designs for the four unbuilt fights (Blazing
+Ramparts, Aveliss the Seducer, Twin Dragons, Heart of Corruption) are in
+[ENCOUNTER_DESIGNS.md](ENCOUNTER_DESIGNS.md). Across the Wall is playable from
+single-encounter mode but isn't part of the campaign.
 
 ## UI
 

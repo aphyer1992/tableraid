@@ -31,7 +31,7 @@ def condition_turn_end_listener(figure):
 def condition_turn_start_listener(figure):
     for condition, duration in figure.conditions.items():
         if condition == Condition.REGEN.value:
-            figure.heal(1)
+            figure.heal(1, source="Regen condition")  # combat_meter credits whoever applied it
         
         tick_down = tick_down_at_start_hero if figure.figure_type == FigureType.HERO else tick_down_at_start
         if any(condition == tick_condition.value for tick_condition in tick_down):
@@ -56,6 +56,9 @@ def shield_listener(figure, damage_taken, **kwargs):
         damage_taken["elemental_damage_taken"] -= elemental_blocked
         print(f"{figure.name}'s Shielded condition blocks {physical_blocked} physical and {elemental_blocked} elemental damage.")
         figure.conditions[Condition.SHIELDED.value] -= (physical_blocked + elemental_blocked)
+        meter = getattr(figure.map, 'combat_meter', None)
+        if meter is not None:
+            meter.record_absorbed(figure, physical_blocked + elemental_blocked, kwargs.get('damage_source'))
         if figure.conditions[Condition.SHIELDED.value] <= 0:
             del figure.conditions[Condition.SHIELDED.value]
 

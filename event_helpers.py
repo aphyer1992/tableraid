@@ -66,28 +66,28 @@ def modify_stat_temporarily(figure, stat_modifications, revert_event=GameEvent.H
         from game_targeting import TargetingContext
         modify_stat_temporarily(figure, {('targeting_parameters', TargetingContext.TARGETING_PRIORITY): 1})
     """
-    # Capture original values and apply the modifications
-    original_values = {}
+    # Apply the modifications
     for key, delta in stat_modifications.items():
         # Handle nested attributes like ('targeting_parameters', TargetingContext.TARGETING_PRIORITY)
         if isinstance(key, tuple):
             obj = getattr(figure, key[0])
-            original_values[key] = obj[key[1]]
             obj[key[1]] = obj[key[1]] + delta
         else:
-            original_values[key] = getattr(figure, key)
             setattr(figure, key, getattr(figure, key) + delta)
 
-    # Create revert function that restores original values (idempotent even if snapshot already restored them)
+    # Revert by undoing the delta (not by restoring the old value), so two overlapping
+    # modifiers on the same stat (e.g. Stoneskin on a Warrior who then casts Bastion)
+    # both come off cleanly whichever reverts first. Undo/restart restore a deep copy of
+    # the figure together with this listener, so the two always stay in step.
     def revert_listener(**kwargs):
-        for key, original in original_values.items():
+        for key, delta in stat_modifications.items():
             if isinstance(key, tuple):
                 obj = getattr(figure, key[0])
-                obj[key[1]] = original
+                obj[key[1]] = obj[key[1]] - delta
             else:
-                setattr(figure, key, original)
+                setattr(figure, key, getattr(figure, key) - delta)
 
         figure.map.events.deregister(revert_event, listener_id)
-    
+
     # Register the revert listener
     listener_id = figure.map.events.register(revert_event, revert_listener)

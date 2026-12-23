@@ -2,17 +2,50 @@ import { useState } from 'react'
 
 const PARTY_SIZE = 6
 
+const SLOT_LABEL = {
+  head: 'Head', armor: 'Armor', gloves: 'Gloves', boots: 'Boots',
+  main_hand: 'Main Hand', off_hand: 'Off Hand', both_hands: 'Both Hands',
+  amulet: 'Amulet', ring: 'Ring', cloak: 'Cloak', potion: 'Potion',
+}
+
+const selectStyle = {
+  padding: '4px 8px', background: '#0f3460', color: '#eee',
+  border: '1px solid #333', borderRadius: 4, fontSize: 13,
+}
+
 export default function SetupScreen({ meta, onStart, onBack, error, loading }) {
   const [encounter, setEncounter] = useState(meta.encounters[0]?.id || '')
+  const [encounterMode, setEncounterMode] = useState('normal')
   // Party is an ordered list of 6 class names (may repeat)
   const [party, setParty] = useState(
     Array.from({ length: PARTY_SIZE }, (_, i) => meta.heroes[i % meta.heroes.length] || meta.heroes[0])
   )
+  // Items equipped on each party slot: a list of item ids per slot
+  const [loadout, setLoadout] = useState(() => Array.from({ length: PARTY_SIZE }, () => []))
+
+  const allItems = meta.items || []
+  const itemById = Object.fromEntries(allItems.map(it => [it.id, it]))
+  const modes = meta.encounters.find(e => e.id === encounter)?.modes || ['normal']
+
+  const chooseEncounter = (id) => {
+    setEncounter(id)
+    const nextModes = meta.encounters.find(e => e.id === id)?.modes || ['normal']
+    if (!nextModes.includes(encounterMode)) setEncounterMode(nextModes[0])
+  }
 
   const setSlot = (idx, name) => {
     const next = [...party]
     next[idx] = name
     setParty(next)
+  }
+
+  const addItem = (idx, itemId) => {
+    if (!itemId) return
+    setLoadout(prev => prev.map((ids, i) => (i === idx ? [...ids, itemId] : ids)))
+  }
+
+  const removeItem = (idx, pos) => {
+    setLoadout(prev => prev.map((ids, i) => (i === idx ? ids.filter((_, p) => p !== pos) : ids)))
   }
 
   return (
@@ -38,7 +71,7 @@ export default function SetupScreen({ meta, onStart, onBack, error, loading }) {
           <span style={{ fontSize: 13, color: '#aaa', display: 'block', marginBottom: 4 }}>Encounter</span>
           <select
             value={encounter}
-            onChange={e => setEncounter(e.target.value)}
+            onChange={e => chooseEncounter(e.target.value)}
             style={{ width: '100%', padding: '6px 8px', background: '#0f3460', color: '#eee', border: '1px solid #333', borderRadius: 4 }}
           >
             {meta.encounters.map(enc => (
@@ -47,28 +80,86 @@ export default function SetupScreen({ meta, onStart, onBack, error, loading }) {
           </select>
         </label>
 
+        {/* Difficulty */}
+        <div style={{ marginBottom: 16 }}>
+          <span style={{ fontSize: 13, color: '#aaa', display: 'block', marginBottom: 4 }}>Difficulty</span>
+          <div style={{ display: 'flex', gap: 6 }}>
+            {['normal', 'heroic'].map(m => {
+              const available = modes.includes(m)
+              const active = encounterMode === m
+              return (
+                <button
+                  key={m}
+                  onClick={() => available && setEncounterMode(m)}
+                  disabled={!available}
+                  title={available ? '' : 'This encounter has no ' + m + ' mode'}
+                  style={{
+                    flex: 1, padding: '6px 0', fontSize: 13, borderRadius: 4, cursor: available ? 'pointer' : 'default',
+                    background: active ? (m === 'heroic' ? '#a04000' : '#1a5276') : '#0f1a2e',
+                    color: available ? '#eee' : '#555',
+                    border: active ? '1px solid #f1c40f' : '1px solid #2c3e50',
+                  }}
+                >
+                  {m === 'heroic' ? 'Heroic' : 'Normal'}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
         {/* Party builder — 6 slots, each a class dropdown */}
         <div style={{ marginBottom: 16 }}>
           <span style={{ fontSize: 13, color: '#aaa', display: 'block', marginBottom: 8 }}>
-            Party ({PARTY_SIZE} heroes)
+            Party ({PARTY_SIZE} heroes) and items
           </span>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {party.map((heroName, idx) => (
-              <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: 12, color: '#666', width: 16, textAlign: 'right' }}>{idx + 1}</span>
-                <select
-                  value={heroName}
-                  onChange={e => setSlot(idx, e.target.value)}
-                  style={{
-                    flex: 1, padding: '4px 8px',
-                    background: '#0f3460', color: '#eee',
-                    border: '1px solid #333', borderRadius: 4, fontSize: 13,
-                  }}
-                >
-                  {meta.heroes.map(name => (
-                    <option key={name} value={name}>{name}</option>
-                  ))}
-                </select>
+              <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontSize: 12, color: '#666', width: 16, textAlign: 'right' }}>{idx + 1}</span>
+                  <select
+                    value={heroName}
+                    onChange={e => setSlot(idx, e.target.value)}
+                    style={{ ...selectStyle, flex: 1 }}
+                  >
+                    {meta.heroes.map(name => (
+                      <option key={name} value={name}>{name}</option>
+                    ))}
+                  </select>
+                  {allItems.length > 0 && (
+                    <select
+                      value=""
+                      onChange={e => addItem(idx, e.target.value)}
+                      style={{ ...selectStyle, width: 150, fontSize: 12 }}
+                    >
+                      <option value="">+ Equip item…</option>
+                      {allItems.map(it => (
+                        <option key={it.id} value={it.id} title={it.description}>
+                          {it.name} ({SLOT_LABEL[it.slot] || it.slot})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+                {loadout[idx].length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginLeft: 24 }}>
+                    {loadout[idx].map((itemId, pos) => (
+                      <span
+                        key={pos}
+                        title={itemById[itemId]?.description}
+                        style={{ fontSize: 11, background: '#2c1a0e', color: '#f1c40f', border: '1px solid #6e4b1f', borderRadius: 3, padding: '1px 6px' }}
+                      >
+                        {itemById[itemId]?.name || itemId}
+                        <button
+                          onClick={() => removeItem(idx, pos)}
+                          style={{ background: 'none', border: 'none', color: '#aaa', cursor: 'pointer', fontSize: 11, padding: '0 0 0 4px' }}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -79,7 +170,7 @@ export default function SetupScreen({ meta, onStart, onBack, error, loading }) {
         )}
 
         <button
-          onClick={() => onStart(encounter, party)}
+          onClick={() => onStart(encounter, party, encounterMode, loadout)}
           disabled={loading || !encounter}
           style={{ background: '#27ae60', color: '#fff', width: '100%', padding: '10px 0', fontSize: 15 }}
         >

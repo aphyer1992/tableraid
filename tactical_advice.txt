@@ -13,7 +13,7 @@ IMPORTANT: you can choose what order your heroes pay energy to activate to choos
 1. Activate the Mage
 2. Activate the Ranger
 3. Move the Mage
-4. Have the Ranger use Spirit Link to move the Mage another square
+4. Have the Ranger use Spirit Link to move the Mage up to 2 more squares
 5. Have the Mage use Fire Nova
 6. Have the Ranger use Power Shot.
 
@@ -34,7 +34,7 @@ Priest.  Dedicated healer.  Regen is reliably useful on the tank (where it'll us
 
 Rogue.  Dedicated DPS.  Extraordinarily high damage, but demands tons of effort as well (many consecutive activations to stack combo points, can't spend too much energy on the activations either or they won't be able to Eviscerate).  Good at saving up damage to e.g. break a Storm Shield.  Note that you do not need to move from Vanish - your ideal turn is 'start in melee, basic attack for 3, dual wield for 2, Vanish to not take aggro but don't move to still be in melee range next turn'
 
-Mage.  Another DPS, but plays very differently from the rogue.  Higher energy demand for abilities, but doesn't need to activate as often.  You should usually start Burn on the boss on the first turn.  Try to refresh it with at least 1 turn left to benefit from Combustion on the fireball that refreshes it.  Fire Nova can be nice with adds, but don't focus too hard on that.  Your basic attack is only 2 damage rather than 3 but with Combustion it's actually effectively '2.66 damage plus regain 0.33 health and energy', so don't be afraid to basic-attack if you find yourself activating with several turns of burn left on the boss.
+Mage.  Another DPS, but plays very differently from the rogue.  Higher energy demand for abilities, but doesn't need to activate as often.  You should usually start Burn on the boss on the first turn.  Try to refresh it with at least 1 turn left to benefit from Combustion on the fireball that refreshes it.  Fire Nova can be nice with adds, but don't focus too hard on that.  Your basic attack is only 2 damage rather than 3 but with Combustion it's actually effectively '2.66 damage plus regain 0.33 energy', so don't be afraid to basic-attack if you find yourself activating with several turns of burn left on the boss.
 
 Ranger.  Use Quick Step pretty much every turn.  You can safely e.g. move next to the boss on a turn the Warrior is taunting without needing to worry about what will happen next turn, because you'll be able to quick-step away.  You can also move other people off-turn with Spirit Link, keep this in mind while solving 'how do I get everyone to safety' turns.
 

@@ -3,6 +3,7 @@ import { api } from './api.js'
 import GameBoard from './components/GameBoard.jsx'
 import HeroPanel from './components/HeroPanel.jsx'
 import BossPanel from './components/BossPanel.jsx'
+import DamageMeter from './components/DamageMeter.jsx'
 import SetupScreen from './components/SetupScreen.jsx'
 import HomeScreen from './components/HomeScreen.jsx'
 import CampaignSetupScreen from './components/CampaignSetupScreen.jsx'
@@ -83,11 +84,11 @@ export default function App() {
     }
   }, [])
 
-  const handleStart = useCallback(async (encounter, heroes) => {
+  const handleStart = useCallback(async (encounter, heroes, encounterMode = 'normal', items = null) => {
     setError(null)
     setLoading(true)
     try {
-      const newState = await api.start(encounter, heroes)
+      const newState = await api.start(encounter, heroes, encounterMode, items)
       setGameState(newState)
       setMode('single_game')
     } catch (e) {
@@ -123,6 +124,10 @@ export default function App() {
         cs = await api.campaignLootAssign(payload.assignments)
       } else if (actionName === 'add_hero') {
         cs = await api.campaignRosterAdd(payload.archetype)
+      } else if (actionName === 'farm') {
+        cs = await api.campaignFightFarm(payload.mode)
+      } else if (actionName === 'end_week') {
+        cs = await api.campaignEndWeek()
       } else {
         throw new Error(`Unknown campaign action: ${actionName}`)
       }
@@ -136,11 +141,11 @@ export default function App() {
     }
   }, [])
 
-  const handleCampaignFightStart = useCallback(async () => {
+  const handleCampaignFightStart = useCallback(async (fightMode = 'normal') => {
     setError(null)
     setLoading(true)
     try {
-      const cs = await api.campaignFightStart()
+      const cs = await api.campaignFightStart(fightMode)
       setCampaignState(cs)
       setMode('campaign_fight')
     } catch (e) {
@@ -151,7 +156,7 @@ export default function App() {
   }, [])
 
   const handleCampaignResign = useCallback(async () => {
-    if (!window.confirm('Resign this fight? You will lose this week and reset to the first boss.')) return
+    if (!window.confirm('Resign this fight? This run (normal or heroic) will be over until next week.')) return
     setError(null)
     setLoading(true)
     try {
@@ -381,12 +386,13 @@ export default function App() {
               heroName: heroAtCursor.name,
               abilityIdx,
               abilityName: ability.name,
-              energy: ability.energy_cost,
-              minEnergy: ability.energy_cost,
-              maxEnergy: heroAtCursor.current_energy,
+              energy: ability.min_x ?? ability.energy_cost,
+              minEnergy: ability.min_x ?? ability.energy_cost,
+              maxEnergy: ability.max_x ?? heroAtCursor.current_energy,
+              costDelta: ability.effective_cost - ability.energy_cost,
             })
           } else {
-            activeDispatch('cast_ability', { hero: heroAtCursor.name, ability_index: abilityIdx, energy: ability.energy_cost })
+            activeDispatch('cast_ability', { hero: heroAtCursor.name, ability_index: abilityIdx, energy: ability.effective_cost })
           }
         }
       }
@@ -464,6 +470,7 @@ export default function App() {
   }
 
   const pending = activeFight?.pending_interaction
+  const fightResult = activeFight?.fight_result
   const validCoords = new Set(
     (activeFight?.phase === 'placement'
       ? activeFight.placement_zone
@@ -498,13 +505,21 @@ export default function App() {
   const campaignFightHeader = mode === 'campaign_fight' && campaignState ? (
     <div style={{ background: '#0a0a14', borderBottom: '1px solid #333', padding: '4px 16px', display: 'flex', gap: 24, alignItems: 'center', fontSize: 13 }}>
       <span style={{ color: '#f1c40f' }}>Week <strong>{campaignState.campaign.week}</strong></span>
-      <span style={{ color: '#aaa' }}>vs <strong style={{ color: '#e74c3c' }}>{campaignState.campaign.current_boss?.name || 'Boss'}</strong></span>
+      <span style={{ color: '#aaa' }}>vs <strong style={{ color: '#e74c3c' }}>{campaignState.campaign.current_boss?.name || 'Boss'}</strong>
+        {campaignState.campaign.current_boss?.mode === 'heroic' && <span style={{ color: '#e67e22', marginLeft: 6 }}>(Heroic)</span>}
+      </span>
+      {campaignState.campaign.fight_loot && (
+        <span style={{ color: '#c8a96b' }}>
+          Loot: <strong>{campaignState.campaign.fight_loot.rolls}</strong> roll{campaignState.campaign.fight_loot.rolls === 1 ? '' : 's'}
+          {' · '}{campaignState.campaign.fight_loot.next_rolls} at {campaignState.campaign.fight_loot.next_milestone} damage
+        </span>
+      )}
       <button
         onClick={handleCampaignResign}
         disabled={loading}
         style={{ marginLeft: 'auto', background: '#5d1a1a', color: '#f66', border: '1px solid #7f1d1d', borderRadius: 3, padding: '2px 10px', fontSize: 11, cursor: 'pointer', opacity: loading ? 0.5 : 1 }}
       >
-        Resign Week
+        Resign Fight
       </button>
     </div>
   ) : null
@@ -537,6 +552,31 @@ export default function App() {
             Placing: <strong>{activeFight.placement_next_hero}</strong> — click a blue cell
           </div>
         )}
+        {fightResult?.victory && (
+          <div style={{ background: '#4a3b0a', padding: '6px 12px', fontSize: 13, display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid #c8a96b' }}>
+            <span style={{ flex: 1 }}>
+              {activeFight.phase === 'victory'
+                ? <><strong style={{ color: '#f1c40f' }}>Victory!</strong> The boss is beaten. End the fight, or keep going for {fightResult.next_milestone} damage.</>
+                : activeFight.phase === 'game_over'
+                  ? <><strong style={{ color: '#f1c40f' }}>Fight over:</strong> {fightResult.boss_damage} damage dealt (milestone <strong>{fightResult.milestone}</strong>).</>
+                  : <><strong style={{ color: '#f1c40f' }}>Overtime:</strong> {fightResult.boss_damage} damage (milestone <strong>{fightResult.milestone}</strong>) · next {fightResult.next_milestone}</>}
+            </span>
+            {activeFight.phase === 'victory' && (
+              <button
+                onClick={() => activeDispatch('continue_fight')}
+                disabled={loading}
+                style={{ background: '#6c3483', color: '#fff', fontSize: 11, padding: '2px 8px', borderRadius: 3 }}
+              >Keep fighting</button>
+            )}
+            {activeFight.phase !== 'game_over' && (
+              <button
+                onClick={() => activeDispatch('end_fight')}
+                disabled={loading}
+                style={{ background: '#1e6b3a', color: '#fff', fontSize: 11, padding: '2px 8px', borderRadius: 3 }}
+              >End fight</button>
+            )}
+          </div>
+        )}
         {pending && (
           <div style={{ background: '#1e3a5f', padding: '6px 12px', fontSize: 13, display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ flex: 1 }}>{interactionLabel(pending)} — click a highlighted cell</span>
@@ -551,7 +591,7 @@ export default function App() {
         )}
         {xCostPrimed && (
           <div style={{ background: '#2d1e5f', padding: '6px 12px', fontSize: 13, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span>Cast <strong>{xCostPrimed.abilityName}</strong> with</span>
+            <span>Cast <strong>{xCostPrimed.abilityName}</strong> with X =</span>
             <button
               onClick={() => setXCostPrimed(p => ({ ...p, energy: Math.max(p.minEnergy, p.energy - 1) }))}
               style={{ background: '#444', color: '#fff', fontSize: 12, padding: '1px 6px', borderRadius: 3 }}
@@ -561,7 +601,7 @@ export default function App() {
               onClick={() => setXCostPrimed(p => ({ ...p, energy: Math.min(p.maxEnergy, p.energy + 1) }))}
               style={{ background: '#444', color: '#fff', fontSize: 12, padding: '1px 6px', borderRadius: 3 }}
             >+</button>
-            <span style={{ color: '#f1c40f' }}>⚡</span>
+            <span style={{ color: '#f1c40f' }}>(costs {Math.max(0, xCostPrimed.energy + (xCostPrimed.costDelta || 0))}⚡)</span>
             <span style={{ flex: 1, color: '#aaa', fontSize: 11 }}>— Enter to confirm, Esc to cancel</span>
             <button
               onClick={() => { activeDispatch('cast_ability', { hero: xCostPrimed.heroName, ability_index: xCostPrimed.abilityIdx, energy: xCostPrimed.energy }); setXCostPrimed(null) }}
@@ -590,7 +630,7 @@ export default function App() {
               onCellAttack={handleCellAttack}
               heroMoveMap={heroMoveMap}
               onCellMove={handleCellMove}
-              movePaths={pending?.type === 'hero_move' ? pending.move_paths : null}
+              movePaths={pending?.move_paths}
             />
           )}
         </div>
@@ -602,6 +642,10 @@ export default function App() {
           ))}
         </div>
       </div>
+
+      {activeFight?.phase !== 'placement' && (
+        <DamageMeter meter={activeFight?.meter} round={activeFight?.map?.current_round} />
+      )}
 
       {/* Right: boss panel */}
       <div style={{ width: 220, overflowY: 'auto', background: '#16213e', borderLeft: '1px solid #333' }}>

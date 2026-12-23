@@ -13,7 +13,7 @@ class FigureType(Enum):
 
 
 class Figure:
-    def __init__(self, name, figure_type, health=None, physical_def=0, elemental_def=0, move=0, physical_dmg=0, elemental_dmg=0, attack_range=1, fixed_representation=None, cell_color=None, icon=None, hazard_damage=0):
+    def __init__(self, name, figure_type, health=None, physical_def=0, elemental_def=0, move=0, physical_dmg=0, elemental_dmg=0, attack_range=1, fixed_representation=None, cell_color=None, icon=None, hazard_damage=0, attack_color=None):
         self.name = name
         self.figure_type = figure_type
         self.max_health = health if health is not None else 1
@@ -36,6 +36,7 @@ class Figure:
         self.active_effects = {} # e.g. { 'gained_combo_points': True, 'combo_points': 0 }
         self.fixed_representation = fixed_representation
         self.cell_color = cell_color
+        self.attack_color = attack_color  # animation colour, see attack_colors.py
         self.icon = icon  # Web frontend image key (e.g. 'sael' -> /images/sael.png); None falls back to text
         self.map = None  # Will be set when added to a map
 
@@ -50,7 +51,8 @@ class Figure:
             physical_dmg=hero_archetype['physical_dmg'],
             elemental_dmg=hero_archetype['elemental_dmg'],
             attack_range=hero_archetype['attack_range'],
-            move=hero_archetype['move']
+            move=hero_archetype['move'],
+            attack_color=hero_archetype.get('attack_color'),
         )
         return hero_figure
 
@@ -79,7 +81,11 @@ class Figure:
         print('Defense roll for {} against {} damage: {}'.format(self.name, damage_type, roll))
         blocked = roll >= effective_def  # successful defense
         if getattr(self, '_trace_rolls', None) is not None:
-            self._trace_rolls.append({'type': damage_type, 'roll': roll, 'target': effective_def, 'blocked': blocked})
+            trace = {'type': damage_type, 'roll': roll, 'target': effective_def, 'blocked': blocked}
+            if 'rerolled_from' in roll_data:  # an item (e.g. Glacial Bulwark) re-rolled this die
+                trace['rerolled_from'] = roll_data['rerolled_from']
+                trace['reroll_source'] = roll_data.get('reroll_source')
+            self._trace_rolls.append(trace)
         return blocked
     
     def take_damage(self, physical_damage, elemental_damage, damage_source=None, reduce_health=True):
@@ -93,20 +99,43 @@ class Figure:
         } # defined this way so listeners can edit.
         if trace_rolls:
             combat_trace.record('defense', figure=self, rolls=trace_rolls)
-        self.map.events.trigger(GameEvent.DAMAGE_TAKEN, figure=self, damage_taken=damage_taken, damage_source=damage_source, reduce_health=reduce_health)
+        # damage_dealt: the incoming damage before defense rolls (e.g. Hellfire counts this)
+        damage_dealt = {'physical': physical_damage, 'elemental': elemental_damage}
+        self.map.events.trigger(GameEvent.DAMAGE_TAKEN, figure=self, damage_taken=damage_taken, damage_dealt=damage_dealt,
+                                damage_source=damage_source, reduce_health=reduce_health)
         if reduce_health:
             self.lose_health(damage_taken['physical_damage_taken'] + damage_taken['elemental_damage_taken'], source=damage_source)
+        self.map.events.trigger(GameEvent.DAMAGE_RESOLVED, figure=self, damage_source=damage_source)
 
         return(damage_taken['physical_damage_taken'] + damage_taken['elemental_damage_taken'])
 
     def lose_health(self, amount, source=None):
         if amount < 0:
             raise ValueError("Health loss amount must be positive")
-        was_alive = self.current_health > 0
-        self.current_health = max(0, self.current_health - amount)
+        in_overtime = bool(self.get_effect('overtime'))
+        was_alive = self.current_health > 0 or in_overtime
+        health_before = self.current_health
+        overtime_allowed = (self.figure_type == FigureType.BOSS
+                            and getattr(self.map, 'boss_overtime_enabled', False))
+        if in_overtime or overtime_allowed:
+            # Overtime bosses don't die: health goes negative and keeps counting damage
+            self.current_health -= amount
+        else:
+            self.current_health = max(0, self.current_health - amount)
+        meter = getattr(self.map, 'combat_meter', None)
+        if meter is not None:
+            meter.record_hp_loss(self, health_before - self.current_health, source)
         if amount > 0:
             combat_trace.record('hp', figure=self, amount=amount, source=source)
-        if was_alive and self.current_health == 0:
+            if self.figure_type == FigureType.BOSS:
+                dealt = self.max_health - self.current_health
+                if dealt > self.get_effect('peak_damage', 0):
+                    self.add_effect('peak_damage', dealt, overwrite=True)
+        if was_alive and self.current_health <= 0 and not in_overtime:
+            if overtime_allowed:
+                self.add_effect('overtime', True, overwrite=True)
+                self.map.events.trigger(GameEvent.BOSS_DEFEATED, figure=self)
+                return
             self.map.events.trigger(GameEvent.FIGURE_DEATH, figure=self)
             self.map.remove_figure(self)
 
@@ -115,8 +144,11 @@ class Figure:
             raise ValueError("Healing amount must be positive")
         healed = min(self.max_health, self.current_health + amount) - self.current_health
         self.current_health = min(self.max_health, self.current_health + amount)
+        meter = getattr(self.map, 'combat_meter', None)
+        if meter is not None:
+            meter.record_heal(self, healed, amount - healed, source)
         if healed > 0:
-            combat_trace.record('heal', figure=self, amount=healed)
+            combat_trace.record('heal', figure=self, amount=healed, source=source)
         self.map.events.trigger(GameEvent.HEALED, figure=self, amount=amount, source=source)
 
     def add_effect(self, effect_key, effect_value, overwrite=False):
@@ -137,8 +169,13 @@ class Figure:
             return condition_name.value
         return condition_name
 
-    def add_condition(self, condition, duration, incremental=True):
+    def add_condition(self, condition, duration, incremental=True, source=None):
+        """source: the Figure applying the condition, if any (items like Ritualist's Cape care)."""
         condition_name = self._normalize_condition_name(condition)
+        duration_data = {'value': duration}
+        self.map.events.trigger(GameEvent.CONDITION_APPLYING, figure=self, condition=condition_name,
+                                duration_data=duration_data, source=source)
+        duration = duration_data['value']
         if condition_name in self.conditions:
             if incremental:
                 self.conditions[condition_name] += duration
@@ -146,7 +183,10 @@ class Figure:
                 self.conditions[condition_name] = max(duration, self.conditions[condition_name])
         else:
             self.conditions[condition_name] = duration
-        self.map.events.trigger(GameEvent.CONDITION_ADDED, figure=self, condition=condition_name, duration=duration)
+        meter = getattr(self.map, 'combat_meter', None)
+        if meter is not None:
+            meter.note_condition(self, condition_name, source)
+        self.map.events.trigger(GameEvent.CONDITION_ADDED, figure=self, condition=condition_name, duration=duration, source=source)
 
     def remove_condition(self, condition):
         condition_name = self._normalize_condition_name(condition)

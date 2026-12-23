@@ -31,8 +31,15 @@ class GameEvent(Enum):
     # Combat events
     DAMAGE_TAKEN = "damage_taken"
     """Triggered when a figure takes damage (after defense rolls).
-    Args: figure - the Figure taking damage, damage_taken - dict with physical/elemental damage, damage_source - source of damage"""
+    Args: figure - the Figure taking damage, damage_taken - dict with physical/elemental damage that got
+    through the defense rolls (listeners may edit it, e.g. Shielded), damage_dealt - {'physical': n,
+    'elemental': n}, the incoming damage before any defense roll, damage_source - source of damage"""
     
+    DAMAGE_RESOLVED = "damage_resolved"
+    """Triggered at the very end of a hit, after any health loss (the figure may be dead by now).
+    For effects that deal follow-up damage of their own, e.g. Biting Cold.
+    Args: figure - the Figure that was hit, damage_source - source of damage"""
+
     DEFENSE_ROLL = "defense_roll"
     """Triggered when a figure makes a defense roll.
     Args: figure - the Figure making the roll, roll_data - dict with 'value' key that can be modified, damage_type - 'Physical' or 'Elemental', damage_source - source of damage"""
@@ -50,6 +57,10 @@ class GameEvent(Enum):
     """Triggered after a figure is physically repositioned on the map.
     Args: figure - the Figure that moved, old_coords - previous Coords, new_coords - new Coords"""
 
+    HERO_BASIC_ATTACK = "hero_basic_attack"
+    """Triggered when a hero's basic attack resolves (after its damage).
+    Args: figure - the attacking hero's Figure, target - the Figure attacked"""
+
     HERO_ACTIVATED = "hero_activated"
     """Triggered when a hero activates (spends energy to take their turn).
     Args: figure - the hero's Figure object"""
@@ -66,11 +77,23 @@ class GameEvent(Enum):
     FIGURE_DEATH = "figure_death"
     """Triggered when a figure dies (health reaches 0).
     Args: figure - the Figure that died"""
+
+    BOSS_DEFEATED = "boss_defeated"
+    """Triggered instead of FIGURE_DEATH/removal when a boss reaches 0 health while the map
+    allows overtime (map.boss_overtime_enabled): the boss stays on the board in overtime,
+    its health going negative, so the party can push for damage milestones past the kill.
+    Args: figure - the boss Figure"""
     
     # Condition events
+    CONDITION_APPLYING = "condition_applying"
+    """Triggered just before a condition is applied, so listeners can change how long it lasts.
+    Args: figure - the Figure, condition - condition name, duration_data - dict with 'value' key
+    that can be modified, source - the Figure applying it (None for encounter/card effects)"""
+
     CONDITION_ADDED = "condition_added"
     """Triggered when a condition is applied to a figure.
-    Args: figure - the Figure, condition - condition name, duration - condition duration"""
+    Args: figure - the Figure, condition - condition name, duration - condition duration,
+    source - the Figure applying it (None for encounter/card effects)"""
     
     CONDITION_REMOVED = "condition_removed"
     """Triggered when a condition is removed from a figure.

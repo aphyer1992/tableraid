@@ -48,6 +48,35 @@ export default function HeroPanel({ heroes, phase, pending, dispatch, loading, u
   )
 }
 
+// Items that hold a charge, keyed by the active_effects entry that tracks it.
+// The badge glows while charged and goes dim once the charge is spent.
+const ITEM_CHARGES = {
+  gb_charges: {
+    name: 'Glacial Bulwark',
+    icon: '🛡️',
+    charged: 'Charged: your next failed Physical defense roll is re-rolled.',
+    spent: 'Spent: recharges when this hero next activates.',
+  },
+}
+
+function ItemChargeBadges({ effects }) {
+  const badges = Object.entries(ITEM_CHARGES).filter(([k]) => k in effects)
+  if (!badges.length) return null
+  return badges.map(([k, item]) => {
+    const charged = effects[k] > 0
+    return (
+      <span key={k} title={`${item.name} — ${charged ? item.charged : item.spent}`} style={{
+        fontSize: 10, padding: '0 4px', borderRadius: 3, whiteSpace: 'nowrap', lineHeight: '14px',
+        border: charged ? '1px solid #6fd3ff' : '1px solid #444',
+        background: charged ? 'rgba(111,211,255,0.18)' : 'transparent',
+        boxShadow: charged ? '0 0 5px #39a7ff' : 'none',
+        color: charged ? '#bfe9ff' : '#666',
+        filter: charged ? 'none' : 'grayscale(1)',
+      }}>{item.icon}{charged ? '❄' : ''}</span>
+    )
+  })
+}
+
 function HeroCard({ hero, isHeroTurn, pending, dispatch, loading }) {
   const isDead = hero.is_dead ?? hero.current_health <= 0
   const canAct = isHeroTurn && !pending && !loading && !isDead
@@ -60,9 +89,10 @@ function HeroCard({ hero, isHeroTurn, pending, dispatch, loading }) {
     .join(' ')
 
   // Extra effects to show in card header (e.g. combo_points)
+  const EXTRA_EFFECT_ICONS = { combo_points: '⚡', uncontrolled_power: '🔮' }
   const extraEffects = Object.entries(hero.active_effects)
-    .filter(([k]) => k === 'combo_points' && hero.active_effects[k] > 0)
-    .map(([, v]) => `⚡${v}`)
+    .filter(([k, v]) => EXTRA_EFFECT_ICONS[k] && v > 0)
+    .map(([k, v]) => `${EXTRA_EFFECT_ICONS[k]}${v}`)
     .join(' ')
 
   return (
@@ -87,6 +117,7 @@ function HeroCard({ hero, isHeroTurn, pending, dispatch, loading }) {
         </div>
         <EnergyPips current={hero.current_energy} max={hero.max_energy} />
         {extraEffects && <span style={{ fontSize: 11, color: '#ffd700' }}>{extraEffects}</span>}
+        <ItemChargeBadges effects={hero.active_effects} />
         {conditionText && <span style={{ fontSize: 10, color: '#aaa' }}>{conditionText}</span>}
       </div>
 
@@ -157,7 +188,10 @@ function EnergyPips({ current, max }) {
 }
 
 function AbilityPill({ ability, idx, hero, canAct, dispatch }) {
-  const [energy, setEnergy] = useState(ability.energy_cost)
+  const minX = ability.min_x ?? ability.energy_cost
+  const maxX = ability.max_x ?? hero.current_energy
+  const costDelta = ability.effective_cost - ability.energy_cost  // e.g. -1 under Mana Storm
+  const [energy, setEnergy] = useState(minX)  // for X-cost abilities this is X, not energy paid
   const castable = ability.is_castable && canAct
 
   if (ability.passive) {
@@ -174,7 +208,7 @@ function AbilityPill({ ability, idx, hero, canAct, dispatch }) {
   const flags = [ability.move_cost && 'M', ability.attack_cost && 'A'].filter(Boolean).join('')
   const costLabel = ability.variable_cost
     ? 'X⚡'
-    : ability.energy_cost > 0 ? `${ability.energy_cost}⚡` : ''
+    : ability.effective_cost > 0 ? `${ability.effective_cost}⚡` : ''
   const hotkeyLabel = ability.hotkey ? `[${ability.hotkey}] ` : ''
   const label = `${hotkeyLabel}${ability.name}${costLabel ? ' ' + costLabel : ''}${flags ? ' ' + flags : ''}`
 
@@ -182,7 +216,7 @@ function AbilityPill({ ability, idx, hero, canAct, dispatch }) {
     dispatch('cast_ability', {
       hero: hero.name,
       ability_index: idx,
-      energy: ability.variable_cost ? energy : ability.energy_cost,
+      energy: ability.variable_cost ? Math.min(Math.max(energy, minX), maxX) : ability.effective_cost,
     })
   }
 
@@ -194,14 +228,17 @@ function AbilityPill({ ability, idx, hero, canAct, dispatch }) {
           onChange={e => setEnergy(Number(e.target.value))}
           onClick={e => e.stopPropagation()}
           style={{
-            fontSize: 10, width: 32, padding: '1px 2px',
+            fontSize: 10, minWidth: 32, padding: '1px 2px',
             background: '#0f3460', color: '#eee', border: '1px solid #333', borderRadius: 3,
           }}
         >
           {Array.from(
-            { length: Math.max(0, hero.current_energy - ability.energy_cost + 1) },
-            (_, i) => ability.energy_cost + i
-          ).map(v => <option key={v} value={v}>{v}</option>)}
+            { length: Math.max(0, maxX - minX + 1) },
+            (_, i) => minX + i
+          ).map(v => {
+            const cost = Math.max(0, v + costDelta)
+            return <option key={v} value={v}>{cost === v ? v : `${v} (${cost}⚡)`}</option>
+          })}
         </select>
       )}
       <button

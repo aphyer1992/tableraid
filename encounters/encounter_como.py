@@ -1,5 +1,5 @@
 import combat_trace
-from encounters.encounter_base import EncounterBase
+from encounters.encounter_base import EncounterBase, NORMAL, HEROIC
 from figure import Figure, FigureType
 from coords import Coords
 from encounters.enemy_ai import basic_action
@@ -69,22 +69,63 @@ como_forms = [
 ]
 
 class EncounterComo(EncounterBase):
-    def __init__(self):
-        super().__init__()
+    MODES = (NORMAL, HEROIC)
+    # Heroic: 50% more HP (Comorragh, Doomguards, Rite of Flame shield), harder
+    # form attacks, Hellfire explosions at 6 Burning, and one extra meteor a round.
+    #   lava_heal: HP that Comorragh and his minions regain each turn they end in lava.
+    #   hellfire_explosion_burning: a Hellfire proc that leaves a hero on this much
+    #     Burning or more makes them explode (None = never), for hellfire_explosion_damage Elemental to them
+    #     and every adjacent hero.
+    TUNING = {
+        NORMAL: {'boss_health': 120, 'doomguard_health': 6, 'rite_shield': 10, 'lava_heal': 1,
+                 'champion_physical': 5, 'inferno_physical': 2, 'inferno_elemental': 2,
+                 'meteors_per_round': 1,
+                 'hellfire_explosion_burning': None, 'hellfire_explosion_damage': 0},
+        HEROIC: {'boss_health': 180, 'doomguard_health': 9, 'rite_shield': 15, 'lava_heal': 1,
+                 'champion_physical': 7, 'inferno_physical': 3, 'inferno_elemental': 3,
+                 'meteors_per_round': 2,
+                 'hellfire_explosion_burning': 6, 'hellfire_explosion_damage': 6},
+    }
+
+    def __init__(self, mode=NORMAL):
+        super().__init__(mode)
         self.name = "Comorragh"
         self.current_form = None  # Can be 'champion' or 'inferno'
         self.spawn_doomguard_on_meteor = False  # Set by Call of the Legion
         self.cards_since_form_swap = 0  # Track cards to swap form every 3
         self.visage_flee_queue = None  # heroes still to flee from Visage of Terror
         self.visage_meteor_deferred = False  # meteor aim waits for Visage fleeing to finish
+        self.hellfire_suppressed = False  # set while Hellfire explosions resolve
+        self.basic_cards, self.special_cards, self.forms = self._cards_for_mode()
         self.initial_lava_coords = [Coords(1,5), Coords(9,5), Coords(5,1), Coords(5,9), Coords(2,2), Coords(8,2), Coords(2,8), Coords(8,8)]
         self.build_deck()
         self.get_next_card()
     
+    def _cards_for_mode(self):
+        """Card and form lists with this mode's numbers in their text."""
+        t = self.tuning
+        replacements = {
+            ('card', 1): [('A Doomguard has 6HP', f"A Doomguard has {t['doomguard_health']}HP")],
+            ('card', 103): [('gains 10 Shield Counters', f"gains {t['rite_shield']} Shield Counters")],
+            ('form', 1): [('deal 5 Physical damage', f"deal {t['champion_physical']} Physical damage")],
+            ('form', 2): [('deal 2 Physical and 2 Elemental damage',
+                           f"deal {t['inferno_physical']} Physical and {t['inferno_elemental']} Elemental damage")],
+        }
+
+        def adjust(kind, entries):
+            out = []
+            for entry in entries:
+                entry = dict(entry)
+                for old, new in replacements.get((kind, entry['id']), []):
+                    entry['text'] = entry['text'].replace(old, new)
+                out.append(entry)
+            return out
+        return adjust('card', como_basic_cards), adjust('card', como_special_cards), adjust('form', como_forms)
+
     def build_deck(self):
         self.deck = []
-        for s in como_special_cards:
-            for c in como_basic_cards:
+        for s in self.special_cards:
+            for c in self.basic_cards:
                 self.deck.append(c)
             self.deck.append(s)
 
@@ -104,8 +145,8 @@ class EncounterComo(EncounterBase):
 
     def setup_map(self, map):
         como = Figure(
-            "Comorragh, Hellfire Prince", FigureType.BOSS,
-            health=100, physical_def=4, elemental_def=4, move=3, physical_dmg=4, elemental_dmg=0, attack_range=1,
+            "Comorragh, Hellfire Sentinel", FigureType.BOSS,
+            health=self.tuning['boss_health'], physical_def=4, elemental_def=4, move=3, physical_dmg=4, elemental_dmg=0, attack_range=1,
             icon='como'
         )
         # como starts in the middle
@@ -135,7 +176,8 @@ class EncounterComo(EncounterBase):
     def activate_boss(self):
         print("Comorragh is activating his next card: {}".format(self.next_card['name']))
         combat_trace.record('banner', text=f"{self.name}: {self.next_card['name']}")
-        self.next_card['function'](self.map)
+        with combat_trace.color(self.next_card.get('color')):  # a card may set its own animation colour
+            self.next_card['function'](self.map)
         self.get_next_card()
         
         # Swap forms every 3 cards (after each special card)
@@ -147,17 +189,56 @@ class EncounterComo(EncounterBase):
     def get_boss_display_info(self):
         items = super().get_boss_display_info()
         if self.current_form == 'champion':
-            form_info = como_forms[0]
+            form_info = self.forms[0]
         elif self.current_form == 'inferno':
-            form_info = como_forms[1]
+            form_info = self.forms[1]
         else:
             form_info = None
         if form_info:
             items = items + [{'name': f"Current Form: {form_info['name']}", 'text': form_info['text']}]
+        from encounters.card_effects_como import METEOR_TEXT
+        items = items + [{'name': 'Meteors', 'text': METEOR_TEXT}]
+        if self.tuning['hellfire_explosion_burning']:
+            items = items + [{'name': 'Hellfire (Heroic)', 'text': (
+                f"Heroes hit by 3+ Elemental damage at once gain Burning 3 (before defense rolls). Any Hellfire proc that leaves a hero on "
+                f"{self.tuning['hellfire_explosion_burning']}+ Burning makes them explode for "
+                f"{self.tuning['hellfire_explosion_damage']} Elemental damage to themself and every adjacent "
+                f"hero (this doesn't proc Hellfire). {self.tuning['meteors_per_round']} meteors fall each round.")}]
         return items
 
+    def resolve_hellfire_explosions(self):
+        """Heroic: set off every hero that Hellfire pushed to the explosion threshold
+        (marked by como_hellfire_listener during the hit), now that the hit is over."""
+        damage = self.tuning['hellfire_explosion_damage']
+        bosses = self.map.get_figures_by_type(FigureType.BOSS)
+        source = bosses[0] if bosses else None
+        while True:
+            exploding = [h for h in self.map.get_figures_by_type(FigureType.HERO)
+                         if h.get_effect('hellfire_explosion_pending') and h.position is not None]
+            for hero in self.map.get_figures_by_type(FigureType.HERO):
+                hero.add_effect('hellfire_explosion_pending', None, overwrite=True)
+            if not exploding:
+                return
+            self.hellfire_suppressed = True
+            try:
+                for hero in exploding:
+                    if hero.position is None:
+                        continue  # killed by an earlier explosion
+                    origin = hero.position
+                    combat_trace.record('banner', text=f"{hero.name} explodes!")
+                    with combat_trace.simultaneous():
+                        combat_trace.record('aoe', source=source, origin=origin, radius=1,
+                                            physical=0, elemental=damage)
+                        victims = [h for h in self.map.get_figures_by_type(FigureType.HERO)
+                                   if h.position is not None and self.map.distance_between(origin, h.position) <= 1]
+                        for victim in victims:
+                            if victim.position is not None:
+                                self.map.deal_damage(source, victim, physical_damage=0, elemental_damage=damage)
+            finally:
+                self.hellfire_suppressed = False
+
     def lava_heal(self):
-        """Heal all Boss and Minion figures standing in lava by 1 HP"""
+        """Heal all Boss and Minion figures standing in lava (1 HP, 2 on heroic)"""
         # Find all lava tiles by getting LAVA figures
         lava_tiles = self.map.get_figures_by_name("LAVA")
         lava_coords = [lava.position for lava in lava_tiles]
@@ -167,23 +248,29 @@ class EncounterComo(EncounterBase):
         
         for figure in bosses_and_minions:
             if figure.position in lava_coords and figure.current_health < figure.max_health:
-                figure.heal(1, source=figure)
-                print(f"{figure.name} heals 1 HP from standing in lava! (now at {figure.current_health}/{figure.max_health})")
+                figure.heal(self.tuning['lava_heal'], source=figure)
+                print(f"{figure.name} heals {self.tuning['lava_heal']} HP from standing in lava! (now at {figure.current_health}/{figure.max_health})")
 
     def process_meteor_impacts(self):
         """Process any meteors that impact this turn (called after boss activates)"""
         from encounters.card_effects_como import como_meteor_falls_listener
         como_meteor_falls_listener(self.map, self)
 
+    def aim_meteors(self):
+        for _ in range(self.tuning['meteors_per_round']):
+            como_aim_meteor(self.map, self)
+
     def perform_boss_turn(self):
         self.activate_doomguards()
         self.process_meteor_impacts()  # Meteors land after boss acts, so new Doomguards don't activate this turn
+        self.resolve_hellfire_explosions()
         self.activate_boss()
+        self.resolve_hellfire_explosions()
         if self.visage_flee_queue:
             # Visage of Terror is waiting on heroes to pick where they flee: aim the
             # meteor once they're done (como_visage_process_next_flee), not at the
             # squares they're about to leave.
             self.visage_meteor_deferred = True
         else:
-            como_aim_meteor(self.map, self)  # Aim new meteor for next turn
+            self.aim_meteors()  # Aim new meteor(s) for next turn
         self.lava_heal()

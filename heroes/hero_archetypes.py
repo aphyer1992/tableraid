@@ -4,8 +4,26 @@ from heroes.ability import (
     dual_wield_ability, eviscerate_ability, vanish_ability,
     power_shot_ability, spirit_link_ability, quick_step_ability,
     fireball_ability, fire_nova_ability, combustion_ability,
-    word_of_healing_ability, circle_of_healing_ability, renew_ability
+    word_of_healing_ability, circle_of_healing_ability, renew_ability,
+    arc_of_lightning_ability, arc_of_healing_ability, stoneskin_ability,
+    drain_life_ability, life_tap_ability, summon_voidwalker_ability,
+    evocation_ability, arcane_link_ability, arcane_blast_ability,
 )
+from attack_colors import FIRE, HOLY, LIGHTNING, SHADOW
+# Not selectable: the Warlock's pet, created alongside each Warlock (see GameSession.start).
+VOIDWALKER_ARCHETYPE = {
+    'name' : 'Voidwalker',
+    'attack_color' : SHADOW,
+    'max_health' : 4,
+    'physical_def' : 3,
+    'elemental_def' : 5,
+    'physical_dmg' : 1,
+    'elemental_dmg' : 0,
+    'attack_range' : 1,
+    'move' : 3,
+    'abilities' : [],
+}
+
 hero_archetypes = [
     {
         'name' : 'Warrior',
@@ -20,6 +38,7 @@ hero_archetypes = [
     },
     {
         'name' : 'Paladin',
+        'attack_color' : {'elemental': HOLY},  # basic-attack animation colour
         'max_health' : 6,
         'physical_def' : 4,
         'elemental_def' : 4,
@@ -54,6 +73,7 @@ hero_archetypes = [
     },
     {
         'name' : 'Mage',
+        'attack_color' : FIRE,  # basic-attack animation colour
         'max_health' : 5,
         'physical_def' : 7,
         'elemental_def' : 4,
@@ -65,6 +85,7 @@ hero_archetypes = [
     },
     {
         'name' : 'Priest',
+        'attack_color' : {'elemental': HOLY},  # basic-attack animation colour
         'max_health' : 5,
         'physical_def' : 6,
         'elemental_def' : 6,
@@ -73,5 +94,42 @@ hero_archetypes = [
         'attack_range' : 3,
         'move' : 3,
         'abilities' : [word_of_healing_ability, circle_of_healing_ability, renew_ability],
+    },
+    # --- Playtest classes (new_characters.txt): balance not final -----------
+    {
+        'name' : 'Shaman',
+        'attack_color' : {'elemental': LIGHTNING},
+        'max_health' : 6,
+        'physical_def' : 5,
+        'elemental_def' : 5,
+        'physical_dmg' : 3,
+        'elemental_dmg' : 0,
+        'attack_range' : 1,
+        'move' : 3,
+        'abilities' : [arc_of_lightning_ability, arc_of_healing_ability, stoneskin_ability],
+    },
+    {
+        'name' : 'Warlock',
+        'attack_color' : SHADOW,
+        'max_health' : 5,
+        'physical_def' : 6,
+        'elemental_def' : 5,
+        'physical_dmg' : 0,
+        'elemental_dmg' : 2,
+        'attack_range' : 4,
+        'move' : 3,
+        'abilities' : [drain_life_ability, life_tap_ability, summon_voidwalker_ability],
+        'pet' : VOIDWALKER_ARCHETYPE,
+    },
+    {
+        'name' : 'Arcanist',
+        'max_health' : 5,
+        'physical_def' : 7,   # "-": can never block physical damage
+        'elemental_def' : 4,
+        'physical_dmg' : 0,
+        'elemental_dmg' : 2,
+        'attack_range' : 4,
+        'move' : 3,
+        'abilities' : [evocation_ability, arcane_link_ability, arcane_blast_ability],
     },
 ]

@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from game_targeting import TargetingContext
 from effects_display import EFFECTS_DISPLAY
-from attack_colors import attack_color
+from attack_colors import attack_color, heal_color
 
 
 def _sanitize_boss_display(items):
@@ -67,9 +67,11 @@ def serialize_ability(ability):
     return {
         'name': ability.name,
         'description': ability.description,
-        'energy_cost': ability.energy_cost,
+        'energy_cost': ability.base_cost(),
         'effective_cost': ability.effective_cost(),
         'variable_cost': ability.variable_cost,
+        'min_x': ability.min_x() if ability.variable_cost else None,
+        'max_x': ability.max_x() if ability.variable_cost else None,
         'move_cost': ability.move_cost,
         'attack_cost': ability.attack_cost,
         'passive': ability.passive,
@@ -93,7 +95,7 @@ def serialize_hero(hero, game_map):
         'can_activate': hero.can_activate,
         'move_available': hero.move_available,
         'attack_available': hero.attack_available,
-        'activation_cost': game_map.heroes_activated,  # cost to activate next
+        'activation_cost': hero.activation_cost(),  # cost to activate next (after item discounts)
         'current_health': fig.current_health,
         'max_health': fig.max_health,
         'physical_def': fig.physical_def,
@@ -135,6 +137,7 @@ def serialize_map(game_map, heroes):
         'current_round': game_map.current_round,
         'heroes_activated': game_map.heroes_activated,
         'cell_highlights': cell_highlights,
+        'view_window': game_map.encounter.get_view_window(),
     }
 
 
@@ -167,6 +170,8 @@ def serialize_session(session):
         'placement_zone': [{'x': c.x, 'y': c.y} for c in session.placement_zone],
         'placement_next_hero': placement_next,
         'undo_available': len(session.undo_stack) > 1,
+        'fight_result': session.fight_result(),
+        'meter': session.map.combat_meter.serialize() if getattr(session.map, 'combat_meter', None) else None,
         'log': session.log_messages[-20:],
     }
 
@@ -201,7 +206,7 @@ def serialize_trace_step(kind, data, session):
         step['target'] = _figure_ref(data['target'], game_map)
         step['physical'] = data.get('physical', 0)
         step['elemental'] = data.get('elemental', 0)
-        step['color'] = attack_color(data['source'], step['physical'], step['elemental'])
+        step['color'] = attack_color(data['source'], step['physical'], step['elemental'], data.get('color'))
     elif kind == 'aoe':
         step['source'] = _figure_ref(data['source'], game_map)
         step['origin'] = _xy(data['origin'])
@@ -209,11 +214,21 @@ def serialize_trace_step(kind, data, session):
         if data.get('toward') is not None:  # a cone: drawn as an arc of the ring
             step['toward'] = _xy(data['toward'])
             step['half_angle'] = data.get('half_angle', 45)
-        step['color'] = attack_color(data['source'], data.get('physical', 0), data.get('elemental', 0))
+        step['color'] = (heal_color(data.get('color')) if data.get('heal') else
+                         attack_color(data['source'], data.get('physical', 0), data.get('elemental', 0), data.get('color')))
+    elif kind == 'line':
+        step['source'] = _figure_ref(data['source'], game_map)
+        step['to'] = _xy(data['to'])
+        step['color'] = attack_color(data['source'], data.get('physical', 0), data.get('elemental', 0), data.get('color'))
     elif kind == 'defense':
         step['rolls'] = list(data['rolls'])
     elif kind in ('hp', 'heal'):
         step['amount'] = data['amount']
+        if kind == 'heal':
+            step['color'] = heal_color(data.get('color'))
+            src = data.get('source')
+            if src is not None and src is not data.get('figure') and hasattr(src, 'figure_type'):
+                step['source'] = _figure_ref(src, game_map)  # drawn as a line from healer to target
     elif kind == 'move':
         step['path'] = [_xy(c) for c in data['path']]
     elif kind == 'banner':

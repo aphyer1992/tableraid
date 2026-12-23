@@ -1,5 +1,6 @@
+from attack_colors import METALLIC, ICE
 import combat_trace
-from encounters.encounter_base import EncounterBase
+from encounters.encounter_base import EncounterBase, NORMAL, HEROIC
 from encounters.card_effects_sael import (
     sael_avalanche_crush,
     sael_storm_shield,
@@ -79,24 +80,69 @@ sael_cards = [
     {   
         "id" : 10,
         "name": "Eye of the Storm",
-        "text" : "Sa'el gains 1 Biting Cold counter.  After her basic action, she deals 3 Elemental Damage to all heroes.  However, if a hero would lose health this way, they are instead Knocked Back that many spaces.  Reshuffle Sa'el's deck, and put this card back on the bottom.",
+        "text" : "Sa'el gains 1 Biting Cold counter.  After her basic action, she deals 4 Elemental Damage to all heroes.  However, if a hero would lose health this way, they are instead Knocked Back that many spaces.  Reshuffle Sa'el's deck, and put this card back on the bottom.",
         "function" : sael_eye_of_the_storm,
     },
 ]
 
 class EncounterSael(EncounterBase):
-    # Number of blizzards sharing the track below, evenly spaced around it.
-    # A harder variant can bump this (e.g. 2 for a pair 180 degrees apart).
-    NUM_BLIZZARDS = 1
+    MODES = (NORMAL, HEROIC)
+    # Heroic: everything has 50% more HP, Sa'el starts with 1 Biting Cold counter,
+    # each counter gives her attacks +1 Physical damage, and 2 blizzards.
+    #   blizzard_start: where the first blizzard starts on the track; any others are
+    #     spaced evenly after it (heroic: 3 and 9 o'clock).
+    #   cold_physical_bonus: +Physical damage on Sa'el's attacks per Biting Cold counter.
+    TUNING = {
+        NORMAL: {'boss_health': 100, 'storm_shield': 10, 'elemental_health': 5, 'frost_tomb_health': 5,
+                 'num_blizzards': 1, 'blizzard_start': (5, 8),
+                 'starting_biting_cold': 0, 'cold_physical_bonus': 0},
+        HEROIC: {'boss_health': 150, 'storm_shield': 15, 'elemental_health': 7, 'frost_tomb_health': 8,
+                 'num_blizzards': 2, 'blizzard_start': (8, 5),
+                 'starting_biting_cold': 1, 'cold_physical_bonus': 1},
+    }
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, mode=NORMAL):
+        super().__init__(mode)
         self.name = "Sael"
-        self.card_list = sael_cards
+        self.card_list = self._cards_for_mode()
         self.biting_cold_counters = 0
         self.shuffle_deck()
         self.get_next_card()
         self.setup_blizzard_path()
+
+    def _cards_for_mode(self):
+        """The card list with this mode's numbers in the card text."""
+        t = self.tuning
+        replacements = {
+            2: [('gains 10 Shield', f"gains {t['storm_shield']} Shield")],
+            5: [('Each elemental has 5HP', f"Each elemental has {t['elemental_health']}HP")],
+            6: [('The Frost Tomb has 5HP', f"The Frost Tomb has {t['frost_tomb_health']}HP")],
+        }
+        cards = []
+        for card in sael_cards:
+            card = dict(card)
+            for old, new in replacements.get(card['id'], []):
+                card['text'] = card['text'].replace(old, new)
+            cards.append(card)
+        return cards
+
+    def add_biting_cold(self, n=1):
+        """Gain Biting Cold counters. On heroic each one also gives Sa'el's attacks
+        +1 Physical damage."""
+        self.biting_cold_counters += n
+        bonus = n * self.tuning['cold_physical_bonus']
+        if bonus and self.map is not None:
+            for sael in self.map.get_figures_by_type(FigureType.BOSS):
+                sael.physical_dmg += bonus
+
+    def get_boss_display_info(self):
+        items = super().get_boss_display_info()
+        if self.biting_cold_counters:
+            text = f"Elemental defense rolls of {self.biting_cold_counters} or less proc Biting Cold: the hero is Slowed for 1 turn and takes 1 Elemental Damage (which can't proc Biting Cold again)."
+            if self.tuning['cold_physical_bonus']:
+                text += f" Sa'el's attacks deal +{self.biting_cold_counters * self.tuning['cold_physical_bonus']} Physical damage."
+            items = items + [{'name': f"Biting Cold: {self.biting_cold_counters}", 'text': text}]
+        return items
 
     def setup_blizzard_path(self):
         blizzard_tiles = []
@@ -140,25 +186,28 @@ class EncounterSael(EncounterBase):
     def setup_map(self, map):
         sael = Figure(
             "Sa'el, Frozen Queen", FigureType.BOSS,
-            health=100, physical_def=4, elemental_def=4, move=3, physical_dmg=4, elemental_dmg=0, attack_range=1,
-            icon='sael'
+            health=self.tuning['boss_health'], physical_def=4, elemental_def=4, move=3, physical_dmg=4, elemental_dmg=0, attack_range=1,
+            icon='sael', attack_color={'physical': METALLIC, 'elemental': ICE},
         )
         # sael starts in the middle
         map.add_figure(sael, Coords(5,5))
         # register the listener to track Biting Cold
         map.events.register(
             "defense_roll", 
-            lambda figure, roll_data, damage_type, **kwargs: sael_biting_cold_listener(figure, roll_data, damage_type, map)
+            lambda figure, roll_data, damage_type, damage_source=None, **kwargs: sael_biting_cold_listener(figure, roll_data, damage_type, map, damage_source)
         )
-        map.events.register(GameEvent.DAMAGE_TAKEN, sael_biting_cold_damage_listener)
+        map.events.register(GameEvent.DAMAGE_RESOLVED, sael_biting_cold_damage_listener)
+        if self.tuning['starting_biting_cold']:
+            self.add_biting_cold(self.tuning['starting_biting_cold'])
 
-        # Blizzards start evenly spaced around the track, beginning at (5, 8).
-        start_index = self.blizzard_track.index(Coords(5, 8))
+        # Blizzards start evenly spaced around the track, beginning at blizzard_start.
+        start_index = self.blizzard_track.index(Coords(*self.tuning['blizzard_start']))
         track_length = len(self.blizzard_track)
-        spacing = track_length // self.NUM_BLIZZARDS
-        for i in range(self.NUM_BLIZZARDS):
+        num_blizzards = self.tuning['num_blizzards']
+        spacing = track_length // num_blizzards
+        for i in range(num_blizzards):
             position = self.blizzard_track[(start_index + i * spacing) % track_length]
-            map.add_figure(Figure("Blizzard", FigureType.MARKER, icon='blizzard'), position, on_occupied='displace')
+            map.add_figure(Figure("Blizzard", FigureType.MARKER, icon='blizzard', attack_color=ICE), position, on_occupied='displace')
 
     def _next_blizzard_position(self, position):
         index = self.blizzard_track.index(position)
@@ -207,7 +256,8 @@ class EncounterSael(EncounterBase):
     def activate_boss(self):
         print("Sa'el is activating her next card: {}".format(self.next_card['name']))
         combat_trace.record('banner', text=f"{self.name}: {self.next_card['name']}")
-        self.next_card['function'](self.map, self.map.get_figures_by_type(FigureType.BOSS)[0])
+        with combat_trace.color(self.next_card.get('color')):  # a card may set its own animation colour
+            self.next_card['function'](self.map, self.map.get_figures_by_type(FigureType.BOSS)[0])
         self.get_next_card()
 
     def perform_boss_turn(self):

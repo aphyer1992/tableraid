@@ -39,32 +39,6 @@ DEFAULT_MAX_ROUNDS = 60
 ENEMY_TYPES = (FigureType.BOSS, FigureType.MINION)
 
 
-def _closed_form_distance(self, pos1, pos2, impassible_types=None):
-    """Map.distance_between runs a full BFS per call. With no impassable types
-    that BFS is pure grid geometry (alternating 1/2 diagonals), which is this
-    closed form; playtest/test_playtest.py checks they agree on every pair of
-    squares. Calls that pass impassable types still use the original BFS."""
-    if impassible_types:
-        return _ORIGINAL_DISTANCE(self, pos1, pos2, impassible_types)
-    if not (0 <= pos2.x < self.width and 0 <= pos2.y < self.height):
-        return float('inf')
-    dx, dy = abs(pos1.x - pos2.x), abs(pos1.y - pos2.y)
-    return max(dx, dy) + min(dx, dy) // 2
-
-
-_ORIGINAL_DISTANCE = None
-
-
-def install_fast_distance():
-    """Speed-up for simulations only (a few x faster games); behaviour is unchanged.
-    Patches the Map class in this process, never the files on disk."""
-    global _ORIGINAL_DISTANCE
-    from map import Map
-    if _ORIGINAL_DISTANCE is None:
-        _ORIGINAL_DISTANCE = Map.distance_between
-        Map.distance_between = _closed_form_distance
-
-
 class FastSession(GameSession):
     """GameSession without undo snapshots: playtests never undo (replays do
     that more cheaply), and a whole-fight pickle per click adds up over
@@ -103,7 +77,7 @@ class RoundRecord:
 
 class PlaytestGame:
     def __init__(self, encounter, party, seed=None, items=None, max_rounds=DEFAULT_MAX_ROUNDS,
-                 verbose=False, fast_distance=True, log_dir=None, bonus_energy=0):
+                 verbose=False, fast_distance=None, log_dir=None, bonus_energy=0):
         """
         log_dir: if set (and the session supports game_log.py logging), also write the
                  full JSON-lines game log there, for review_log.py
@@ -135,8 +109,6 @@ class PlaytestGame:
         self.undos = 0
         self._round_start_index = 0
 
-        if fast_distance:
-            install_fast_distance()
         random.seed(self.seed)
         self.session = FastSession()
         if hasattr(self.session, 'log_dir'):
@@ -252,12 +224,15 @@ class PlaytestGame:
                 if not ability.is_castable():
                     continue
                 base = ability.effective_cost()
-                spends = range(max(base, 1), hero.current_energy + 1) if ability.variable_cost else [base]
+                # For X-cost abilities the action's `energy` is X; the energy paid
+                # is ability.cost_for_x(X) (less than X under Mana Storm Potion).
+                spends = range(ability.min_x(), ability.max_x() + 1) if ability.variable_cost else [base]
                 for energy in spends:
                     x_text = f" with X={energy}" if ability.variable_cost else ""
+                    paid = ability.cost_for_x(energy) if ability.variable_cost else energy
                     actions.append(Action(
                         f"cast:{name}:{idx}:{energy}",
-                        f"{name}: cast {ability.name}{x_text} ({energy} energy) - {ability.description}",
+                        f"{name}: cast {ability.name}{x_text} ({paid} energy) - {ability.description}",
                         'cast', hero=name, ability_index=idx, energy=energy))
         if self._undoable_count():
             actions.append(Action("undo", "Undo your last action this round (like the game's Undo: "

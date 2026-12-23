@@ -241,7 +241,7 @@ class HeuristicAgent:
         def cast(ability_name, energy=None, intent=None):
             for idx, ab in enumerate(hero.abilities):
                 if ab.name == ability_name:
-                    spend = energy if energy is not None else ab.effective_cost()
+                    spend = energy if energy is not None else (ab.min_x() if ab.variable_cost else ab.effective_cost())
                     k = f"cast:{name}:{idx}:{spend}"
                     if k in by_key:
                         self.intent = intent

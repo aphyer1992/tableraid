@@ -2,6 +2,7 @@ from coords import Coords
 from figure import Figure, FigureType
 import combat_trace
 from events import EventManager
+from combat_meter import CombatMeter
 from game_events import GameEvent
 from conditions import setup_condition_listeners
 import math
@@ -18,6 +19,7 @@ class Map:
         self.next_figure_id = 0
         self.squares = [Coords(x, y) for y in range(self.height) for x in range(self.width)]
         self.events = EventManager()
+        self.combat_meter = CombatMeter()  # Recount-style per-hero stats (combat_meter.py)
 
         self.encounter.setup_map(self)
         self.heroes_activated = 0
@@ -478,6 +480,16 @@ class Map:
         return cone_squares
 
     def distance_between(self, pos1, pos2, impassible_types=None):
+        if not impassible_types:
+            # With nothing blocking, the BFS below is pure grid geometry (diagonals
+            # alternating 1 and 2), i.e. this closed form. Same answer, no BFS:
+            # this is called per square when drawing e.g. the blizzard zone, which
+            # made every animation-step snapshot slow. playtest/test_playtest.py
+            # checks the two agree for every pair of squares.
+            if not self.coords_in_bounds(pos2):
+                return float('inf')
+            dx, dy = abs(pos1.x - pos2.x), abs(pos1.y - pos2.y)
+            return max(dx, dy) + min(dx, dy) // 2
         visited = self.bfs(pos1, impassible_types, target=pos2)
         return visited.get(pos2, float('inf'))
     

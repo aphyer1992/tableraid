@@ -28,8 +28,9 @@ async function request(path, options = {}) {
 export const api = {
   getMeta: () => request('/meta'),
   getState: () => request('/state'),
-  start: (encounter, heroes) =>
-    request('/start', { method: 'POST', body: JSON.stringify({ encounter, heroes }) }),
+  // mode: 'normal' | 'heroic'; items: one list of item ids per hero (same order as heroes)
+  start: (encounter, heroes, mode = 'normal', items = null) =>
+    request('/start', { method: 'POST', body: JSON.stringify({ encounter, heroes, mode, items }) }),
   action: (type, extra = {}) =>
     request('/action', { method: 'POST', body: JSON.stringify({ type, ...extra }) }),
 
@@ -39,8 +40,12 @@ export const api = {
   campaignState: () => request('/campaign/state'),
   campaignParty: (hero_ids) =>
     request('/campaign/party', { method: 'POST', body: JSON.stringify({ hero_ids }) }),
-  campaignFightStart: () =>
-    request('/campaign/fight/start', { method: 'POST', body: JSON.stringify({}) }),
+  campaignFightStart: (mode = 'normal') =>
+    request('/campaign/fight/start', { method: 'POST', body: JSON.stringify({ mode }) }),
+  campaignFightFarm: (mode = 'normal') =>
+    request('/campaign/fight/farm', { method: 'POST', body: JSON.stringify({ mode }) }),
+  campaignEndWeek: () =>
+    request('/campaign/week/end', { method: 'POST', body: JSON.stringify({}) }),
   campaignFightAction: (type, extra = {}) =>
     request('/campaign/fight/action', { method: 'POST', body: JSON.stringify({ type, ...extra }) }),
   campaignLootAssign: (assignments) =>

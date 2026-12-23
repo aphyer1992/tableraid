@@ -17,10 +17,25 @@ from heroes.ability_effects import (
     mage_combustion_setup,
     priest_word_of_healing,
     priest_circle_of_healing,
-    priest_renew
+    priest_renew,
+    shaman_arc_of_lightning,
+    shaman_arc_of_healing,
+    shaman_stoneskin,
+    warlock_drain_life,
+    warlock_life_tap,
+    warlock_life_tap_castable,
+    warlock_summon_voidwalker,
+    warlock_summon_castable,
+    arcanist_evocation,
+    arcanist_arcane_link,
+    arcanist_arcane_blast,
+    arcanist_arcane_blast_cost,
+    arcanist_arcane_blast_setup,
 )
+from attack_colors import FIRE, HOLY, HEAL, LIGHTNING, SHADOW, ARCANE
+
 class Ability:
-    def __init__(self, name, description, effect_fn, energy_cost=0, variable_cost=False, move_cost=False, attack_cost=False, passive=False, usable_off_turn=False, setup_routine=None, hotkey=None):
+    def __init__(self, name, description, effect_fn, energy_cost=0, variable_cost=False, move_cost=False, attack_cost=False, passive=False, usable_off_turn=False, setup_routine=None, hotkey=None, color=None, can_cast_fn=None, cost_fn=None):
         self.name = name
         self.description = description
         self.energy_cost = energy_cost
@@ -34,13 +49,39 @@ class Ability:
         self.usable_off_turn = usable_off_turn
         self.setup_routine = setup_routine
         self.hotkey = hotkey
+        self.color = color  # animation colour for everything this ability does (attack_colors.py)
+        self.can_cast_fn = can_cast_fn  # optional extra castability check: fn(hero) -> bool
+        self.cost_fn = cost_fn  # optional: fn(hero) -> base energy cost, for costs that change (Arcane Blast)
         self.used = False
         self.per_fight_used = False  # Set True for once-per-fight abilities; NOT reset by reset_turn()
         self.hero = None  # This will be set when the ability is assigned to a hero
 
+    def base_cost(self):
+        """Energy cost before modifiers."""
+        if self.cost_fn is not None and self.hero is not None:
+            return self.cost_fn(self.hero)
+        return self.energy_cost
+
     def effective_cost(self):
         """Energy cost after modifiers (e.g. Mana Storm Potion reduces all costs by 1)."""
-        return max(0, self.energy_cost + (self.hero.ability_cost_modifier if self.hero else 0))
+        return max(0, self.base_cost() + (self.hero.ability_cost_modifier if self.hero else 0))
+
+    # X-cost abilities: the player picks X (the effect size); the energy paid is
+    # X adjusted by cost modifiers, so Mana Storm makes X=2 cost 1 energy.
+    def min_x(self):
+        return self.energy_cost
+
+    def cost_for_x(self, x):
+        return max(0, x + (self.hero.ability_cost_modifier if self.hero else 0))
+
+    def max_x(self):
+        """Largest X the hero can currently afford."""
+        if not self.hero:
+            return self.energy_cost
+        x = self.min_x()
+        while self.cost_for_x(x + 1) <= self.hero.current_energy:
+            x += 1
+        return x
 
     def is_castable(self):
         if self.passive:
@@ -54,6 +95,8 @@ class Ability:
         if self.move_cost and not self.hero.move_available:
             return False
         if self.attack_cost and not self.hero.attack_available:
+            return False
+        if self.can_cast_fn is not None and not self.can_cast_fn(self.hero):
             return False
         return True
 
@@ -91,6 +134,7 @@ shield_bash_ability = Ability(
 )
 
 smite_ability = Ability(
+    color=HOLY,
     name="Smite",
     description="Deal 5 elemental damage to an adjacent enemy.",
     energy_cost=1,
@@ -102,6 +146,7 @@ smite_ability = Ability(
 )
 
 holy_shield_ability = Ability(
+    color=HOLY,
     name="Holy Shield",
     description="Deal 1 Elemental damage to all adjacent enemies.  Raise your defenses by 1 and taunt until next turn.",
     energy_cost=1,
@@ -113,6 +158,7 @@ holy_shield_ability = Ability(
 )
 
 healing_light_ability = Ability(
+    color=HEAL,
     name="Healing Light",
     description="Heal an ally within Range 5 for 2 health per energy spent.",
     energy_cost=1,
@@ -170,7 +216,7 @@ power_shot_ability = Ability(
 
 spirit_link_ability = Ability(
     name="Spirit Link",
-    description="Heal an ally within Range 5 for 1 health and allow them to move 1 space.",
+    description="Heal an ally within Range 5 for 1 health and allow them to move up to 2 spaces.",
     energy_cost=1,
     variable_cost=False,
     move_cost=False,
@@ -192,6 +238,7 @@ quick_step_ability = Ability(
 )
 
 fireball_ability = Ability(
+    color=FIRE,
     name="Fireball",
     description="Deal 4 elemental damage to an enemy within Range 4 and apply Burning 5.",
     energy_cost=2,
@@ -203,6 +250,7 @@ fireball_ability = Ability(
 )
 
 fire_nova_ability = Ability(
+    color=FIRE,
     name="Fire Nova",
     description="Deal X elemental damage to all enemies within Range 2.",
     energy_cost=1,
@@ -215,7 +263,7 @@ fire_nova_ability = Ability(
 
 combustion_ability = Ability(
     name="Combustion",
-    description="When dealing elemental damage to burning enemies, they have -1 defense, and for every 1 they roll you regain 1 HP and 1 MP.",
+    description="When dealing elemental damage to burning enemies, they have -1 defense, and for every 1 they roll you regain 1 energy.",
     energy_cost=0,
     variable_cost=False,
     move_cost=False,
@@ -226,6 +274,7 @@ combustion_ability = Ability(
 )
 
 word_of_healing_ability = Ability(
+    color=HEAL,
     name="Healing Word",
     description="Heal an ally within Range 5 for 3 health.",
     energy_cost=1,
@@ -237,6 +286,7 @@ word_of_healing_ability = Ability(
 )
 
 circle_of_healing_ability = Ability(
+    color=HEAL,
     name="Healing Circle",
     description="Heal all allies within Range 2 for X health.",
     energy_cost=1,
@@ -248,6 +298,7 @@ circle_of_healing_ability = Ability(
 )
 
 renew_ability = Ability(
+    color=HEAL,
     name="Renew",
     description="Apply Regen 5 to an ally within Range 5.",
     energy_cost=1,
@@ -256,4 +307,98 @@ renew_ability = Ability(
     attack_cost=True,
     effect_fn=priest_renew,
     hotkey='r'
+)
+
+# ---------------------------------------------------------------------------
+# Playtest classes: Shaman, Warlock, Arcanist (new_characters.txt)
+# ---------------------------------------------------------------------------
+
+arc_of_lightning_ability = Ability(
+    color=LIGHTNING,
+    name="Arc of Lightning",
+    description="Deal 4 elemental damage to an enemy within Range 4. If another enemy is adjacent to the target, deal 2 elemental damage to one of them (random if several).",
+    energy_cost=1,
+    attack_cost=True,
+    effect_fn=shaman_arc_of_lightning,
+    hotkey='l'
+)
+
+arc_of_healing_ability = Ability(
+    color=HEAL,
+    name="Arc of Healing",
+    description="Heal an ally within Range 4 for 4. If another wounded hero is adjacent to them, heal one of those for 2 (random if several).",
+    energy_cost=2,
+    move_cost=True,
+    effect_fn=shaman_arc_of_healing,
+    hotkey='h'
+)
+
+stoneskin_ability = Ability(
+    name="Stoneskin",
+    description="A hero within Range 4 (you included) improves all their defenses by 1 until next turn.",
+    energy_cost=0,
+    effect_fn=shaman_stoneskin,
+    hotkey='s'
+)
+
+drain_life_ability = Ability(
+    color=SHADOW,
+    name="Drain Life",
+    description="Deal 2+X elemental damage to an enemy within Range 4. You heal 1 HP for each HP the target loses.",
+    energy_cost=1,
+    variable_cost=True,
+    attack_cost=True,
+    effect_fn=warlock_drain_life,
+    hotkey='d'
+)
+
+life_tap_ability = Ability(
+    color=SHADOW,
+    name="Life Tap",
+    description="Lose 2 HP and gain 2 energy. (Can't be used at 2 HP or less.)",
+    energy_cost=0,
+    effect_fn=warlock_life_tap,
+    can_cast_fn=warlock_life_tap_castable,
+    hotkey='t'
+)
+
+summon_voidwalker_ability = Ability(
+    color=SHADOW,
+    name="Summon Voidwalker",
+    description="If your Voidwalker is dead, resummon it at full health in a square adjacent to you. (You start each fight with it. It acts whenever you activate, for free.)",
+    energy_cost=5,
+    effect_fn=warlock_summon_voidwalker,
+    can_cast_fn=warlock_summon_castable,
+    hotkey='v'
+)
+
+evocation_ability = Ability(
+    color=ARCANE,
+    name="Evocation",
+    description="Gain 1 energy. Uses your Move.",
+    energy_cost=0,
+    move_cost=True,
+    effect_fn=arcanist_evocation,
+    hotkey='e'
+)
+
+arcane_link_ability = Ability(
+    color=ARCANE,
+    name="Arcane Link",
+    description="Another hero within Range 5 gains X energy.",
+    energy_cost=1,
+    variable_cost=True,
+    effect_fn=arcanist_arcane_link,
+    hotkey='k'
+)
+
+arcane_blast_ability = Ability(
+    color=ARCANE,
+    name="Arcane Blast",
+    description="Deal 5 elemental damage to an enemy within Range 4, then gain a stack of Uncontrolled Power. Each stack makes this cost 1 more energy and deal 2 more damage. A basic attack clears all stacks.",
+    energy_cost=1,
+    effect_fn=arcanist_arcane_blast,
+    cost_fn=arcanist_arcane_blast_cost,
+    setup_routine=arcanist_arcane_blast_setup,
+    hotkey='b'
 )

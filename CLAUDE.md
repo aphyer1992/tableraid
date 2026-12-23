@@ -11,6 +11,7 @@ An earlier tkinter UI (`ui.py`) has been removed; the `GameController` interface
 **For deeper detail, read these before working in the relevant area** (kept separate from this file so they don't go stale together):
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — the API/session/campaign layer and web frontend, in depth.
 - [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md) — rules and design intent (hero activation economy, movement, combat resolution, conditions, targeting).
+- [docs/ENCOUNTER_DESIGNS.md](docs/ENCOUNTER_DESIGNS.md) — campaign order, normal/heroic tuning, and design notes for the unbuilt fights.
 - [docs/CONTENT_STATUS.md](docs/CONTENT_STATUS.md) — which encounters/systems are finished vs. in-progress; treat as a snapshot, not gospel — check git history/code if it looks stale.
 
 ## Commands
@@ -27,7 +28,11 @@ npm run build       # production build
 python test_movement.py     # pathfinding/movement (diagonal cost, hazards, flee, vanish)
 python test_api.py          # API/GameSession action flow
 python test_events.py       # event system
+python test_combat_meter.py # Recount-style damage/healing meter (combat_meter.py)
 python test_restart.py      # undo / restart round restores the whole fight (dead minions, listeners)
+python test_como_items.py   # Comorragh loot items (Pain and Suffering set, Hellchargers, ...)
+python test_campaign_modes.py # normal/heroic encounters, single-fight items, campaign runs + final fight
+python test_placeholder_fights.py # line of sight + placeholder Blazing Ramparts / Aveliss
 python test_hazard_enemy.py # diagnostic script for a specific hazard-pathfinding edge case
 
 # Game logs — every web-app fight is logged to logs/<time>_<encounter>.jsonl (format: game_log.py docstring)
@@ -50,9 +55,10 @@ There's no single "run all tests" entrypoint — run the test files individually
 - **`events.py`** (`EventManager`, observer pattern) + **`game_events.py`** (`GameEvent` enum) — `map.events.register(GameEvent.X, callback)` / `.trigger(GameEvent.X, **kwargs)`. This is the backbone most cross-cutting behavior (conditions, items, ability effects) hooks into.
 - **`game_conditions.py`** (the `Condition` enum) + **`conditions.py`** (listeners that tick/apply them) — status effects like Burn, Bleed, Regen, Slowed, Stunned, Shielded.
 - **`event_helpers.py`** — reusable primitives for effect code: `modify_stat_temporarily` (delta a stat, auto-revert on an event) and `register_temporary_listener`/`schedule_callback` (auto-deregistering listeners). Prefer these over hand-rolled revert logic.
+- **`line_of_sight.py`** — `squares_on_line`, `first_figure_on_line`, `has_line_of_sight`: which squares a centre-to-centre line crosses and what's first in the way (Aveliss's Death Bolt, Ramparts archers).
 - **`combat_helpers.py`** — `aoe_attack`/`aoe_attack_adjacent`/`aoe_attack_all_heroes`, which duck-type on being passed a UI (has `execute_attack`) or a raw `map`, so the same function serves hero abilities and enemy/card effects.
 - **`encounters/`** — one file per boss (`encounter_sael.py`, `encounter_como.py`, `encounter_across.py`) subclassing `EncounterBase` (`setup_map()`, `perform_boss_turn()`, `get_boss_display_info()`), plus a `card_effects_*.py` per boss and shared `enemy_ai.py` for targeting.
-- **`items/`** — boss-specific gear (`sael_items.py`); `Item.apply(hero, map)` runs once at fight start, usually registering an event listener.
+- **`items/`** — boss-specific gear (`sael_items.py`, `como_items.py`), registered in `items/__init__.py` and dropped via `BOSS_LOOT_TABLES` in `api/campaign_session.py`; `Item.apply(hero, map)` runs once at fight start, usually registering an event listener.
 - **`game_state_snapshot.py`** — copies the whole fight graph (map, encounter, figures, heroes, controller, event-listener closures, RNG state) for Undo and "Restart Round"; restore swaps a fresh copy in rather than patching state. Objects outside the fight that a listener closes over (e.g. `GameSession`) must be passed as `pinned`. See ARCHITECTURE.md.
 
 ### API / web layer (`api/`)
@@ -66,6 +72,7 @@ React + Vite, no game logic of its own — every action posts to `/api/action` o
 ## Adding new content
 
 - **New hero**: add an archetype dict to `heroes/hero_archetypes.py`; add abilities in `ability.py` with effects in `ability_effects.py`.
-- **New encounter**: subclass `EncounterBase`, implement `setup_map()` and `perform_boss_turn()`, add a `card_effects_*.py` file, and target the `GameController` interface.
+- **New encounter**: subclass `EncounterBase`, implement `setup_map()` and `perform_boss_turn()`, add a `card_effects_*.py` file, and target the `GameController` interface. Accept `mode` in `__init__`, list `MODES`, and put normal/heroic numbers in `TUNING`. For a campaign fight, register it under its id in `CAMPAIGN_FIGHTS` (see docs/ENCOUNTER_DESIGNS.md).
+- **New item**: add it to its boss's `items/<boss>_items.py` `ALL_ITEMS`, rate it per hero in `items/item_ratings.py`, then run `python item_coverage.py` to regenerate [docs/ITEM_COVERAGE.md](docs/ITEM_COVERAGE.md) (`--check` fails on unrated items).
 - **New condition**: add to the `Condition` enum in `game_conditions.py`, add a listener in `conditions.py`, add display config in `effects_display.py`.
 - Effect/card code should call the controller's duck-typed methods (`hero_attack`, `execute_attack`, etc.) rather than assuming a concrete controller — this is what keeps the engine UI-agnostic.

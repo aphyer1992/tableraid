@@ -1,7 +1,6 @@
 """Serializer for CampaignSession → dict for frontend."""
 
-from api.campaign_session import CAMPAIGN_BOSS_ORDER
-from api.game_session import get_encounter_display_name
+from api.campaign_session import CAMPAIGN_MODES, fights_for_mode, fight_is_built, loot_rolls_for_milestone
 from api.serializers import serialize_session
 from items import get_item
 
@@ -15,17 +14,56 @@ def _serialize_roster_entry(r):
     }
 
 
+def _serialize_run(cs, mode):
+    """One mode's run this week: its fights in order, each 'done' / 'next' / 'upcoming'."""
+    index = cs.progress[mode]
+    return {
+        'mode': mode,
+        'status': cs.run_status(mode),  # open | wiped | cleared | unbuilt
+        'next_index': index,
+        'farm_rolls': cs.farm_rolls(mode),  # None = next fight can't be farmed
+        'fights': [
+            {
+                'id': f['id'],
+                'name': f['name'],
+                'built': fight_is_built(f),
+                'loot': f.get('loot', False),
+                'final': f.get('final', False),
+                'state': 'done' if i < index else 'next' if i == index else 'upcoming',
+                'best_rolls': cs.best_kills[mode].get(f['id']),  # best kill so far, None if never beaten
+            }
+            for i, f in enumerate(fights_for_mode(mode))
+        ],
+    }
+
+
+def _serialize_fight_loot(cs):
+    """Loot the fight in progress has earned so far, and what the next damage milestone adds."""
+    f = cs.current_fight
+    boss = cs.current_boss()
+    if f is None or boss is None or not boss.get('loot'):
+        return None
+    next_milestone = f.next_damage_milestone()
+    return {
+        'rolls': cs.fight_loot_rolls(),
+        'next_milestone': next_milestone,
+        'next_rolls': loot_rolls_for_milestone(next_milestone, f.boss_max_health()),
+    }
+
+
 def serialize_campaign(cs):
-    current_boss_id = CAMPAIGN_BOSS_ORDER[cs.boss_index] if cs.boss_index < len(CAMPAIGN_BOSS_ORDER) else None
+    boss = cs.current_boss()
     return {
         'week': cs.week,
-        'boss_index': cs.boss_index,
-        'boss_order': [{'id': bid, 'name': get_encounter_display_name(bid)} for bid in CAMPAIGN_BOSS_ORDER],
-        'current_boss': {'id': current_boss_id, 'name': get_encounter_display_name(current_boss_id)} if current_boss_id else None,
+        'runs': [_serialize_run(cs, m) for m in CAMPAIGN_MODES],
+        'fight_mode': cs.fight_mode,
+        'fight_loot': _serialize_fight_loot(cs),
+        'current_boss': {'id': boss['id'], 'name': boss['name'], 'mode': cs.fight_mode} if boss else None,
         'phase': cs.phase,
         'roster': [_serialize_roster_entry(r) for r in cs.roster],
         'week_party': cs.week_party,
         'pending_loot': [get_item(iid).to_dict() for iid in cs.pending_loot],
+        'loot_source': cs.loot_source,
         'log': cs.log[-20:],
     }
 

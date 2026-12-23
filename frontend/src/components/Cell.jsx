@@ -123,8 +123,8 @@ export default function Cell({ x, y, figures, isValid, pendingType, specialColor
         }} />
       )}
 
-      {/* Move cost / hazard preview (hero_move destinations) */}
-      {isValid && pendingType === 'hero_move' && moveCostInfo && (
+      {/* Move cost / hazard preview (any choice that moves a hero: moves, Vanish, fleeing) */}
+      {isValid && moveCostInfo && (
         <div style={{
           position: 'absolute', top: 1, left: 1,
           fontSize: 9, lineHeight: 1.1, fontWeight: 700,
@@ -266,7 +266,7 @@ export default function Cell({ x, y, figures, isValid, pendingType, specialColor
 
 function HealthBar({ current, max }) {
   const [hovered, setHovered] = useState(false)
-  const pct = max > 0 ? (current / max) * 100 : 0
+  const pct = max > 0 ? Math.max(0, (current / max) * 100) : 0  // bosses in overtime go negative
   const color = pct > 60 ? '#4caf50' : pct > 30 ? '#ff9800' : '#f44336'
   return (
     <div

@@ -1,7 +1,27 @@
+NORMAL = 'normal'
+HEROIC = 'heroic'
+
+
 class EncounterBase:
-    def __init__(self):
+    # Difficulty modes this encounter supports, in display order. Subclasses that
+    # have a heroic version list both; a heroic-only fight lists just HEROIC.
+    MODES = (NORMAL,)
+    # Per-mode tuning numbers: {mode: {key: value}}. Read them through
+    # self.tuning[key] so normal and heroic differ only here wherever possible
+    # (anything that can't be a number can branch on self.heroic instead).
+    TUNING = {}
+
+    def __init__(self, mode=NORMAL):
         self.name = "Base Encounter"
         self.map = None  # Will be set as we join to a map object
+        if mode not in self.MODES:
+            raise ValueError(f"{type(self).__name__} has no {mode!r} mode (has: {', '.join(self.MODES)})")
+        self.mode = mode
+        self.tuning = dict(self.TUNING.get(mode, {}))
+
+    @property
+    def heroic(self):
+        return getattr(self, 'mode', NORMAL) == HEROIC
 
     def get_boss_display_info(self):
         """
@@ -21,6 +41,13 @@ class EncounterBase:
 
     def get_map_dimensions(self):
         return(11, 11)  # Default dimensions, can be overridden
+
+    def get_view_window(self):
+        """For boards taller than the screen: {'rows': n, 'bottom_row': y} asks the
+        frontend to show n rows starting at row y by default (the player can still
+        scroll). The frontend re-centres only when bottom_row changes. None (default)
+        shows the whole board."""
+        return None
 
     def get_cell_highlights(self):
         """
