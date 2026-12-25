@@ -24,6 +24,9 @@ python -m uvicorn api.main:app --reload
 npm run dev        # dev server
 npm run build       # production build
 
+# Hosted build — page and API in one container, on $PORT (needs Docker)
+docker build -t tableraid . && docker run -p 8000:8000 tableraid
+
 # Tests — plain scripts, not pytest/unittest; each just asserts and prints, run the whole file
 python test_movement.py     # pathfinding/movement (diagonal cost, hazards, flee, vanish)
 python test_api.py          # API/GameSession action flow

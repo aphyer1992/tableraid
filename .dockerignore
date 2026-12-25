@@ -1,0 +1,13 @@
+.git
+.vscode
+.env
+.env.*
+**/__pycache__
+**/node_modules
+**/*.zip
+frontend/dist
+images
+logs
+playtest_runs
+venv
+.venv
