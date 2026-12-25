@@ -21,6 +21,9 @@ const CLASS_COLORS = {
   Ranger: '#aad372',
   Mage: '#3fc7eb',
   Priest: '#e8e8e8',
+  Shaman: '#2f8bff',
+  Warlock: '#8788ee',
+  Arcanist: '#c08cff',
 }
 const FALLBACK_COLORS = ['#ff7c0a', '#a330c9', '#8788ee', '#00ff98', '#c41e3a', '#33937f']
 const BREAKDOWN_COLOR = '#7a8aa6'

@@ -9,6 +9,7 @@ import HomeScreen from './components/HomeScreen.jsx'
 import CampaignSetupScreen from './components/CampaignSetupScreen.jsx'
 import CampaignScreen from './components/CampaignScreen.jsx'
 import { usePlayback } from './playback.jsx'
+import { canActivateHero } from './heroRules.js'
 import ReplayScreen from './components/ReplayScreen.jsx'
 
 export default function App() {
@@ -208,6 +209,13 @@ export default function App() {
       dragDestRef.current = null
       dragStartRef.current = null
       pendingRef.current = null
+      // Resync, as in dispatch: a server update can restart or drop the fight
+      try {
+        const cs = await api.campaignState()
+        setCampaignState(cs)
+        const phase = cs.campaign.phase
+        if (phase !== 'fight') setMode(`campaign_${phase}`)
+      } catch { /* leave existing state */ }
     } finally {
       setLoading(false)
     }
@@ -359,7 +367,7 @@ export default function App() {
             }
             activeDispatch('select', { x: cursorPos.x, y: cursorPos.y })
           }
-        } else if (activeFight?.phase === 'hero_turn' && heroAtCursor && !heroAtCursor.activated) {
+        } else if (activeFight?.phase === 'hero_turn' && heroAtCursor && !loading && canActivateHero(heroAtCursor)) {
           activeDispatch('activate', { hero: heroAtCursor.name })
         }
         return
@@ -406,11 +414,14 @@ export default function App() {
   }
 
   if (mode === 'home') {
+    // After a page refresh, this tab's single-encounter fight is still on the server
+    const fightInProgress = gameState && !['idle', 'game_over'].includes(gameState.phase)
     return (
       <HomeScreen
         onSingle={() => { setError(null); setMode('single_setup') }}
         onCampaign={() => { setError(null); setMode('campaign_setup') }}
         onReplay={() => { setError(null); setMode('replay') }}
+        onResume={fightInProgress ? () => { setError(null); setMode('single_game') } : null}
       />
     )
   }

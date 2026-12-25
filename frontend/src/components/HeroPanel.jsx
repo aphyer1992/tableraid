@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { canActivateHero } from '../heroRules.js'
 
 export default function HeroPanel({ heroes, phase, pending, dispatch, loading, undoAvailable }) {
   const isHeroTurn = phase === 'hero_turn'
@@ -130,7 +131,7 @@ function HeroCard({ hero, isHeroTurn, pending, dispatch, loading }) {
         ) : !hero.activated ? (
           <button
             onClick={() => dispatch('activate', { hero: hero.name })}
-            disabled={!canAct || hero.can_activate === false || hero.current_energy < activationCost}
+            disabled={!canAct || !canActivateHero(hero)}
             style={{ flex: 1, background: '#2471a3', color: '#fff', fontSize: 11, padding: '2px 0' }}
           >
             Activate ({activationCost}⚡)

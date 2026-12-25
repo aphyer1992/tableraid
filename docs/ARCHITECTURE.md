@@ -49,6 +49,13 @@ rather than becoming a formal base class.)
   then every `OVERTIME_MILESTONE_STEP` (50) beyond it. `fight_result` in the
   serialized state carries damage/milestone. Headless callers (playtest sim)
   default to `allow_overtime=False`: the kill still ends the fight there.
+  **The server enforces the rules itself**: the UI greying out a button is only a
+  convenience. Every hero command goes through `_hero_ready_to_act` (hero turn, no
+  pending choice, hero alive on the board) before its own checks, activation through
+  `Hero.activation_blocker`, and `action_select` only accepts an offered square. All
+  checks run before anything changes, so a refused command (`ValueError`, HTTP 400)
+  leaves the state alone. `api/main.py` runs commands one at a time so two quick
+  requests can't both pass a check. New actions should follow suit (`test_command_checks.py`).
 - **`game_controller.py` — `GameController`**: implements the engine's
   duck-typed controller interface for the web. Instead of drawing anything, it stores a `pending_interaction`
   dict (`type`, `valid_choices`, `callback`, extras) describing what the
@@ -57,10 +64,14 @@ rather than becoming a formal base class.)
   or "choose a friendly target to heal" round-trips through HTTP: the first
   action call sets up `pending_interaction`, the client renders
   `valid_choices` as clickable cells, and a `select` action resolves it.
-- **Undo**: every action that creates a `pending_interaction` also stashes an
-  `undo` dict on it (energy/ability/move/attack to restore) so
-  `action_cancel()` can cleanly back out of an in-progress move/attack/ability
-  before it's resolved.
+- **Undo**: every action that creates a `pending_interaction` also marks it
+  `undo`, so `action_cancel()` restores the snapshot taken just before the
+  action: cancelling at the first choice leaves nothing behind. Later choices
+  in the same action aren't marked; cancelling one just declines it.
+  Undo and Restart Round are refused while an enemy effect is waiting on a
+  choice (phase `enemy_turn`).
+- **Party size**: `MAX_PARTY_SIZE` (6, pets not counted) in `game_session.py`
+  applies to every fight, and to campaign party selection.
 - **`campaign_session.py` — `CampaignSession`**: the persistent layer above a
   single fight. Holds `roster` (list of hero dicts with `hero_id`,
   `archetype`, `display_name`, `loot`), `week`, and `phase` (`hub` / `fight` /
@@ -84,17 +95,23 @@ rather than becoming a formal base class.)
   mode (`/api/start`) takes `mode` and an optional item list per hero.
 - **Save/load**: `CampaignSession.export_save()` / `from_save()` round-trip
   the roster/week/progress/runs_ended/log through base64-encoded JSON (older
-  saves with a single `boss_index` load as normal-run progress) — no server-side
-  persistence, the save string is the save file. Never saves mid-fight state
+  saves with a single `boss_index` load as normal-run progress). This is the
+  player's own copy, separate from the server's saves below. Never saves mid-fight state
   (`phase` is forced to `'hub'` on export).
 - **`serializers.py`**: converts engine objects to JSON. Notably strips
   non-serializable callables (`pending_interaction['callback']`, boss display
   card `function` entries) and builds the per-figure `effects_display` list
   from `effects_display.py`'s icon/color config, only including
   conditions/effects with a truthy nonzero value.
-- Sessions are in-memory, keyed by a client-generated `session_id` UUID
-  (`sessions: dict[str, GameSession]` in `api/main.py`) — no auth, no
-  database; restarting the server drops all state.
+- Sessions are in memory, keyed by a client-generated `session_id` UUID
+  (`sessions: dict[str, GameSession]` in `api/main.py`) — no auth, no database.
+- **`session_store.py`**: saves each session to a JSON file after every command and
+  loads it when a request asks for a tab that isn't in memory (after a restart, or
+  an idle hour). A fight is saved as its seed, party, items and actions and rebuilt by
+  re-running them, so **anything random must come from `random` inside a `GameSession`
+  action**; other randomness would make the re-run differ. If the result doesn't match
+  the saved fingerprint (the rules changed), the fight restarts from placement.
+  Settings and hosting: [HOSTING.md](HOSTING.md).
 
 ## Frontend (`frontend/src/`, React + Vite)
 

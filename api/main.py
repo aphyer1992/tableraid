@@ -4,8 +4,12 @@ FastAPI application for Tableraid.
 Run with:  uvicorn api.main:app --reload  (from Tableraid/ directory)
 """
 
+import functools
+import inspect
 import sys
 import os
+import threading
+import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fastapi import FastAPI, HTTPException, Query
@@ -25,6 +29,7 @@ from api.serializers import serialize_session, TraceStepRecorder
 from api.campaign_session import CampaignSession
 from api.campaign_serializer import serialize_campaign_response
 from api import replay as replay_mod
+from api.session_store import SessionStore, RESTARTED_NOTE
 
 app = FastAPI(title="Tableraid API")
 
@@ -36,21 +41,116 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Per-browser-tab sessions, keyed by client-generated UUID
+# Per-browser-tab sessions, keyed by client-generated UUID. Everything here is also saved to
+# disk after each command (api/session_store.py) and loaded back when next asked for.
 sessions: dict[str, GameSession] = {}
 campaign_sessions: dict[str, CampaignSession] = {}
+store = SessionStore.from_env()
+
+# Tabs nobody has used for a while are dropped from memory: games after IDLE_SECONDS (they stay
+# on disk; if saving is off they're kept), replays, which aren't saved, after a day.
+IDLE_SECONDS = 60 * 60
+REPLAY_IDLE_SECONDS = 24 * 60 * 60
+SWEEP_SECONDS = 5 * 60
+_last_used: dict[str, float] = {}
+_last_sweep = 0.0
+
+
+# Requests that touch a game run one at a time. FastAPI runs these routes on a thread pool, so
+# without this two quick requests (a double key press) could both pass a check like "can this
+# hero afford to activate?" before either had paid. It also covers reads: they may load a
+# game, and every game shares Python's one `random`, so nothing may use it mid-command.
+_command_lock = threading.Lock()
+
+
+def _locked(route, save):
+    signature = inspect.signature(route)
+
+    @functools.wraps(route)
+    def wrapper(*args, **kwargs):
+        session_id = signature.bind(*args, **kwargs).arguments.get('session_id')
+        with _command_lock:
+            if session_id is not None:
+                _last_used[session_id] = time.monotonic()
+            sweep_idle_sessions()
+            try:
+                return route(*args, **kwargs)
+            finally:
+                if save:
+                    save_games(session_id)
+    return wrapper
+
+
+def one_at_a_time(route):
+    """For routes that only read."""
+    return _locked(route, save=False)
+
+
+def command(route):
+    """For routes that change a game: also saves it afterwards. Refused commands are saved
+    too, because the game log numbers them (see session_store.dump_fight)."""
+    return _locked(route, save=True)
+
+
+def save_games(session_id: str):
+    fight = sessions.get(session_id)
+    if fight is not None and fight.map is not None:
+        store.save('fight', session_id, fight)
+    if session_id in campaign_sessions:
+        store.save('campaign', session_id, campaign_sessions[session_id])
+
+
+def _close_log(fight):
+    if fight is not None and fight.game_log is not None:
+        fight.game_log.close()
+
+
+def sweep_idle_sessions():
+    """Every SWEEP_SECONDS, drop idle tabs from memory and delete expired saves."""
+    global _last_sweep
+    now = time.monotonic()
+    if now - _last_sweep < SWEEP_SECONDS:
+        return
+    _last_sweep = now
+    for session_id, used in list(_last_used.items()):
+        if store.enabled and now - used > IDLE_SECONDS:
+            _close_log(sessions.pop(session_id, None))
+            cs = campaign_sessions.pop(session_id, None)
+            _close_log(cs.current_fight if cs is not None else None)
+        if now - used > REPLAY_IDLE_SECONDS:
+            replays.pop(session_id, None)
+            if session_id not in sessions and session_id not in campaign_sessions:
+                del _last_used[session_id]
+    store.purge()
 
 
 def get_session(session_id: str) -> GameSession:
+    """This tab's single-encounter fight: from memory, else its save, else a new idle one."""
     if session_id not in sessions:
-        sessions[session_id] = GameSession(allow_overtime=True)
+        loaded = store.load('fight', session_id)
+        sessions[session_id] = loaded[0] if loaded else GameSession(allow_overtime=True)
+        if loaded and not loaded[1]:
+            store.save('fight', session_id, loaded[0])  # started over: don't do so again
     return sessions[session_id]
 
 
-def get_campaign(session_id: str) -> CampaignSession:
+def find_campaign(session_id: str) -> Optional[CampaignSession]:
+    """This tab's campaign, from memory or its save, or None if it has none."""
     if session_id not in campaign_sessions:
-        campaign_sessions[session_id] = CampaignSession()
+        loaded = store.load('campaign', session_id)
+        if loaded is None:
+            return None
+        campaign_sessions[session_id] = loaded[0]
+        if not loaded[1]:
+            store.save('campaign', session_id, loaded[0])
     return campaign_sessions[session_id]
+
+
+def refuse_if_restarted(before, fight):
+    """If loading the save just now had to start the fight over, the command was meant for a
+    board that's gone: tell the player instead of running it."""
+    if before is None and RESTARTED_NOTE in fight.log_messages:
+        raise HTTPException(409, RESTARTED_NOTE)
 
 
 # ---------------------------------------------------------------------------
@@ -101,7 +201,14 @@ class CampaignLootAssignRequest(BaseModel):
 # Routes
 # ---------------------------------------------------------------------------
 
+@app.get("/api/health")
+def health():
+    """For a host's health check: the server is up."""
+    return {'status': 'ok'}
+
+
 @app.get("/api/meta")
+@one_at_a_time
 def get_meta():
     """Return available encounters, hero names and items (not session-specific)."""
     from items import ITEM_REGISTRY
@@ -114,27 +221,32 @@ def get_meta():
 
 
 @app.get("/api/state")
+@one_at_a_time
 def get_state(session_id: str = Query(...)):
     """Return the full current game state for this session."""
     return serialize_session(get_session(session_id))
 
 
 @app.post("/api/start")
+@command
 def start_game(req: StartRequest, session_id: str = Query(...)):
     """Start (or restart) a game with a given encounter and hero roster."""
-    sessions[session_id] = GameSession(allow_overtime=True)
-    session = sessions[session_id]
+    session = GameSession(allow_overtime=True)
     try:
         session.start_simple(req.encounter, req.heroes, mode=req.mode, items=req.items)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    sessions[session_id] = session  # only once it started: a refused start keeps the old game
     return serialize_session(session)
 
 
 @app.post("/api/action")
+@command
 def submit_action(req: ActionRequest, session_id: str = Query(...)):
     """Submit a player action."""
+    in_memory = sessions.get(session_id)
     session = get_session(session_id)
+    refuse_if_restarted(in_memory, session)
     # Server-side action log
     parts = [req.type]
     if req.hero:
@@ -198,27 +310,30 @@ def _run_game_action(session: GameSession, req: ActionRequest):
 
 
 @app.post("/api/campaign/create")
+@command
 def campaign_create(req: CampaignCreateRequest, session_id: str = Query(...)):
     cs = CampaignSession()
-    campaign_sessions[session_id] = cs
     try:
         cs.create(req.roster)
     except ValueError as e:
         raise HTTPException(400, str(e))
+    campaign_sessions[session_id] = cs  # a refused create keeps the old campaign
     return serialize_campaign_response(cs)
 
 
 @app.get("/api/campaign/state")
+@one_at_a_time
 def campaign_state(session_id: str = Query(...)):
-    cs = campaign_sessions.get(session_id)
+    cs = find_campaign(session_id)
     if cs is None:
         raise HTTPException(404, "No campaign session found")
     return serialize_campaign_response(cs)
 
 
 @app.post("/api/campaign/party")
+@command
 def campaign_party(req: CampaignPartyRequest, session_id: str = Query(...)):
-    cs = campaign_sessions.get(session_id)
+    cs = find_campaign(session_id)
     if cs is None:
         raise HTTPException(404, "No campaign session found")
     try:
@@ -229,8 +344,9 @@ def campaign_party(req: CampaignPartyRequest, session_id: str = Query(...)):
 
 
 @app.post("/api/campaign/fight/start")
+@command
 def campaign_fight_start(req: CampaignFightStartRequest = None, session_id: str = Query(...)):
-    cs = campaign_sessions.get(session_id)
+    cs = find_campaign(session_id)
     if cs is None:
         raise HTTPException(404, "No campaign session found")
     try:
@@ -241,10 +357,13 @@ def campaign_fight_start(req: CampaignFightStartRequest = None, session_id: str 
 
 
 @app.post("/api/campaign/fight/action")
+@command
 def campaign_fight_action(req: ActionRequest, session_id: str = Query(...)):
-    cs = campaign_sessions.get(session_id)
+    in_memory = campaign_sessions.get(session_id)
+    cs = find_campaign(session_id)
     if cs is None or cs.current_fight is None:
         raise HTTPException(400, "No active campaign fight")
+    refuse_if_restarted(in_memory, cs.current_fight)
     parts = [req.type]
     if req.hero:
         parts.append(req.hero)
@@ -263,8 +382,9 @@ def campaign_fight_action(req: ActionRequest, session_id: str = Query(...)):
 
 
 @app.post("/api/campaign/loot/assign")
+@command
 def campaign_loot_assign(req: CampaignLootAssignRequest, session_id: str = Query(...)):
-    cs = campaign_sessions.get(session_id)
+    cs = find_campaign(session_id)
     if cs is None:
         raise HTTPException(404, "No campaign session found")
     try:
@@ -275,8 +395,9 @@ def campaign_loot_assign(req: CampaignLootAssignRequest, session_id: str = Query
 
 
 @app.post("/api/campaign/fight/resign")
+@command
 def campaign_fight_resign(session_id: str = Query(...)):
-    cs = campaign_sessions.get(session_id)
+    cs = find_campaign(session_id)
     if cs is None:
         raise HTTPException(404, "No campaign session found")
     try:
@@ -287,8 +408,9 @@ def campaign_fight_resign(session_id: str = Query(...)):
 
 
 @app.post("/api/campaign/fight/farm")
+@command
 def campaign_fight_farm(req: CampaignFightStartRequest = None, session_id: str = Query(...)):
-    cs = campaign_sessions.get(session_id)
+    cs = find_campaign(session_id)
     if cs is None:
         raise HTTPException(404, "No campaign session found")
     try:
@@ -299,8 +421,9 @@ def campaign_fight_farm(req: CampaignFightStartRequest = None, session_id: str =
 
 
 @app.post("/api/campaign/week/end")
+@command
 def campaign_week_end(session_id: str = Query(...)):
-    cs = campaign_sessions.get(session_id)
+    cs = find_campaign(session_id)
     if cs is None:
         raise HTTPException(404, "No campaign session found")
     try:
@@ -311,8 +434,9 @@ def campaign_week_end(session_id: str = Query(...)):
 
 
 @app.post("/api/campaign/roster/add")
+@command
 def campaign_roster_add(req: CampaignRosterAddRequest, session_id: str = Query(...)):
-    cs = campaign_sessions.get(session_id)
+    cs = find_campaign(session_id)
     if cs is None:
         raise HTTPException(404, "No campaign session found")
     try:
@@ -323,14 +447,16 @@ def campaign_roster_add(req: CampaignRosterAddRequest, session_id: str = Query(.
 
 
 @app.get("/api/campaign/export")
+@one_at_a_time
 def campaign_export(session_id: str = Query(...)):
-    cs = campaign_sessions.get(session_id)
+    cs = find_campaign(session_id)
     if cs is None:
         raise HTTPException(404, "No campaign session found")
     return {'save_string': cs.export_save()}
 
 
 @app.post("/api/campaign/import")
+@command
 def campaign_import(req: CampaignImportRequest, session_id: str = Query(...)):
     try:
         cs = CampaignSession.from_save(req.save_string)
@@ -368,6 +494,7 @@ def replay_logs():
 
 
 @app.post("/api/replay/load")
+@one_at_a_time
 def replay_load(req: ReplayLoadRequest, session_id: str = Query(...)):
     try:
         r = replay_mod.open_replay(req.file)
@@ -380,11 +507,13 @@ def replay_load(req: ReplayLoadRequest, session_id: str = Query(...)):
 
 
 @app.post("/api/replay/step")
+@one_at_a_time
 def replay_step(session_id: str = Query(...)):
     return get_replay(session_id).step()
 
 
 @app.post("/api/replay/seek")
+@one_at_a_time
 def replay_seek(req: ReplaySeekRequest, session_id: str = Query(...)):
     return get_replay(session_id).seek(req.index)
 

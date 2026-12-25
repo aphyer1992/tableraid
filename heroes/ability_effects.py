@@ -265,6 +265,8 @@ def _empty_adjacent_squares(figure):
 
 
 def warlock_summon_castable(hero):
+    if not hero.on_board:  # dead too: nowhere to summon it
+        return False
     return bool(_dead_pets(hero)) and bool(_empty_adjacent_squares(hero.figure))
 
 
@@ -314,7 +316,7 @@ def arcanist_arcane_blast(figure, energy_spent, ui=None):
 
     def gain_stack(attacker, target, dmg, ui):
         figure.add_effect(UNCONTROLLED_POWER, stacks + 1, overwrite=True)
-    ui.hero_attack(figure.hero, range=4, physical_damage=0, elemental_damage=5 + 2 * stacks,
+    ui.hero_attack(figure.hero, range=4, physical_damage=0, elemental_damage=5 + 3 * stacks,
                    after_attack_callback=gain_stack)
 
 

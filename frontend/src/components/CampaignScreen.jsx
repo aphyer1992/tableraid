@@ -21,6 +21,7 @@ export default function CampaignScreen({ campaignState, onAction, onFightStart, 
         <HubPanel
           roster={roster}
           weekParty={week_party}
+          maxParty={campaign.max_party_size}
           runs={runs || []}
           onAction={onAction}
           onFightStart={onFightStart}
@@ -107,13 +108,14 @@ function RunTrack({ run }) {
   )
 }
 
-function HubPanel({ roster, weekParty, runs, onAction, onFightStart, availableHeroes, loading }) {
+function HubPanel({ roster, weekParty, maxParty, runs, onAction, onFightStart, availableHeroes, loading }) {
   const [selectedIds, setSelectedIds] = useState(new Set(weekParty))
   const [recruitArchetype, setRecruitArchetype] = useState(availableHeroes[0] || '')
 
   const toggle = (id) => setSelectedIds(prev => {
     const next = new Set(prev)
-    next.has(id) ? next.delete(id) : next.add(id)
+    if (next.has(id)) next.delete(id)
+    else if (next.size < maxParty) next.add(id)
     return next
   })
 
@@ -123,7 +125,7 @@ function HubPanel({ roster, weekParty, runs, onAction, onFightStart, availableHe
 
   return (
     <div style={{ background: '#16213e', padding: 24, borderRadius: 8, width: 520 }}>
-      <h3 style={{ margin: '0 0 12px', fontSize: 15 }}>Roster — click to select heroes for this week</h3>
+      <h3 style={{ margin: '0 0 12px', fontSize: 15 }}>Roster — click to select up to {maxParty} heroes for this week</h3>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 16 }}>
         {roster.map(r => {
           const selected = selectedIds.has(r.hero_id)
@@ -178,7 +180,7 @@ function HubPanel({ roster, weekParty, runs, onAction, onFightStart, availableHe
             opacity: (loading || selectedIds.size === 0 || !selectionChanged) ? 0.5 : 1,
           }}
         >
-          Confirm Party ({selectedIds.size})
+          Confirm Party ({selectedIds.size}/{maxParty})
         </button>
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>

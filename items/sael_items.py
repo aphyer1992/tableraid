@@ -88,7 +88,7 @@ class IcicleShards(Item):
                 return
             target = kwargs.get('figure')
             if one_count[0] >= 2 and target is not None:
-                target.add_condition(Condition.BLEED, 5, source=hero.figure)
+                target.add_condition(Condition.BLEED, 5, incremental=False, source=hero.figure)
                 print(f"{hero.name}: Icicle Shards — applied Bleed 5 to {target.name}.")
             one_count[0] = 0
 

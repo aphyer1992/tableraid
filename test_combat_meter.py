@@ -152,6 +152,28 @@ def test_shield_absorb_counts_as_damage_done():
     print("✓ test_shield_absorb_counts_as_damage_done")
 
 
+def test_pet_rolls_up_to_owner():
+    s = make_fight(heroes=('Warlock', 'Priest'))
+    names = [h['name'] for h in s.map.combat_meter.serialize()['heroes']]
+    assert names == ['Warlock', 'Priest'], names
+    pet = next(h for h in s.heroes if h.is_pet)
+    warlock, priest, b = hero_fig(s, 'Warlock'), hero_fig(s, 'Priest'), boss(s)
+    b.lose_health(3, source=warlock)
+    b.lose_health(2, source=pet.figure)
+    pet.figure.lose_health(1, source=b)
+    pet.figure.heal(1, source=priest)
+    st = stats(s, 'Warlock')
+    assert st['damage_done'] == 5
+    assert st['damage_done_by'] == {b.name: 3, f'{b.name} (via {pet.name})': 2}
+    assert st['damage_taken_by'] == {f'{b.name} (on {pet.name})': 1}
+    assert stats(s, 'Priest')['healing_done_by'] == {pet.name: 1}
+    b.add_condition(Condition.BURN, 2, source=pet.figure)   # a pet's DoT is the owner's too
+    b.physical_def = b.elemental_def = 99
+    condition_turn_end_listener(b)
+    assert stats(s, 'Warlock')['damage_done'] == 6
+    print("✓ test_pet_rolls_up_to_owner")
+
+
 if __name__ == "__main__":
     test_heroes_start_at_zero()
     test_damage_done_and_taken()
@@ -161,4 +183,5 @@ if __name__ == "__main__":
     test_restart_round_rolls_back_meter()
     test_activations_and_energy()
     test_shield_absorb_counts_as_damage_done()
+    test_pet_rolls_up_to_owner()
     print("All combat meter tests passed.")

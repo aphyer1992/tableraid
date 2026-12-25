@@ -106,6 +106,8 @@ def get_encounter_display_name(encounter_id: str) -> str:
 # TABLERAID_LOG_DIR overrides it (set it to 'off' to disable files).
 DEFAULT_LOG_DIR = os.environ.get('TABLERAID_LOG_DIR') or None
 
+MAX_PARTY_SIZE = 6  # most heroes in any fight (pets like the Voidwalker don't count)
+
 UNDO_STACK_MAX = 30  # defensive cap only; a round realistically pushes well under this
 
 # After the boss is beaten the party may keep fighting for damage milestones: every
@@ -154,6 +156,8 @@ class GameSession:
             raise ValueError(f"Unknown hero class(es): {missing}")
         if not hero_specs:
             raise ValueError("No heroes selected")
+        if len(hero_specs) > MAX_PARTY_SIZE:
+            raise ValueError(f"At most {MAX_PARTY_SIZE} heroes can fight")
 
         selected_specs = [(archetype_by_name[arch], disp) for arch, disp in hero_specs]
 
@@ -343,11 +347,25 @@ class GameSession:
             self.undo_stack = [self._take_snapshot()]
             self.log_messages.append("All heroes placed. Hero turn begins!")
 
-    @logged_action
-    def action_activate_hero(self, hero_name: str):
+    def _hero_ready_to_act(self, hero_name: str) -> Hero:
+        """The checks shared by every hero command (activate / move / attack / cast): it's the
+        hero turn, nothing is waiting on a choice, and the hero is alive on the board.
+        Raises ValueError before anything has changed; returns the hero."""
+        if self.phase != 'hero_turn':
+            raise ValueError("Not in hero turn")
         if self.controller.pending_interaction is not None:
             raise ValueError("Resolve or cancel the pending interaction first")
         hero = self._get_hero(hero_name)
+        if not hero.on_board:
+            raise ValueError(f"{hero_name} is dead")
+        return hero
+
+    @logged_action
+    def action_activate_hero(self, hero_name: str):
+        hero = self._hero_ready_to_act(hero_name)
+        blocker = hero.activation_blocker()
+        if blocker is not None:
+            raise ValueError(blocker)
         self.undo_stack.append(self._take_snapshot())
         if not hero.activate():
             self.undo_stack.pop()  # no-op action; discard the wasted snapshot
@@ -358,9 +376,7 @@ class GameSession:
     @logged_action
     def action_basic_move(self, hero_name: str):
         """Initiate basic movement for a hero (consumes move_available)."""
-        if self.controller.pending_interaction is not None:
-            raise ValueError("Resolve or cancel the pending interaction first")
-        hero = self._get_hero(hero_name)
+        hero = self._hero_ready_to_act(hero_name)
         if not hero.move_available:
             raise ValueError(f"{hero_name} has no move available")
         self.undo_stack.append(self._take_snapshot())
@@ -368,17 +384,13 @@ class GameSession:
         hero.move_available = False
         self.controller.hero_move(hero)
         if self.controller.pending_interaction is not None:
-            self.controller.pending_interaction['undo'] = {
-                'hero_name': hero_name, 'restore_move': True,
-            }
+            self.controller.pending_interaction['undo'] = True  # see action_cancel
         self.log_messages.append(f"{hero_name} choosing move destination")
 
     @logged_action
     def action_basic_attack(self, hero_name: str):
         """Initiate basic attack for a hero (consumes attack_available)."""
-        if self.controller.pending_interaction is not None:
-            raise ValueError("Resolve or cancel the pending interaction first")
-        hero = self._get_hero(hero_name)
+        hero = self._hero_ready_to_act(hero_name)
         if not hero.attack_available:
             raise ValueError(f"{hero_name} has no attack available")
         self.undo_stack.append(self._take_snapshot())
@@ -388,18 +400,14 @@ class GameSession:
         if self.controller.pending_interaction is None:
             self.log_messages.append(f"{hero_name} basic attack: no valid targets")
         else:
-            self.controller.pending_interaction['undo'] = {
-                'hero_name': hero_name, 'restore_attack': True,
-            }
+            self.controller.pending_interaction['undo'] = True
             self.log_messages.append(f"{hero_name} choosing attack target")
 
     @logged_action
     def action_cast_ability(self, hero_name: str, ability_index: int, energy_amount: int = None):
         """Cast a hero ability."""
-        if self.controller.pending_interaction is not None:
-            raise ValueError("Resolve or cancel the pending interaction first")
-        hero = self._get_hero(hero_name)
-        if ability_index < 0 or ability_index >= len(hero.abilities):
+        hero = self._hero_ready_to_act(hero_name)
+        if ability_index is None or ability_index < 0 or ability_index >= len(hero.abilities):
             raise ValueError("Invalid ability index")
         ability = hero.abilities[ability_index]
         if not ability.is_castable():
@@ -424,16 +432,11 @@ class GameSession:
         hero.spend_energy(energy_amount)
         hero.energy_spent_abilities += energy_amount
         self.map.combat_meter.record_ability_energy(hero.figure, ability.name, energy_amount)
-        move_consumed = ability.move_cost
-        attack_consumed = ability.attack_cost
         if ability.move_cost:
             hero.move_available = False
         if ability.attack_cost:
             hero.attack_available = False
         ability.used = True
-
-        # Capture any figure effects that the ability's effect_fn might consume
-        pre_cast_combo_points = hero.figure.get_effect('combo_points')
 
         # Call the effect function with the controller as ui
         with combat_trace.color(getattr(ability, 'color', None)):  # the ability's animation colour
@@ -441,20 +444,15 @@ class GameSession:
         energy_str = f" (X={x_value}, {energy_amount}⚡)" if ability.variable_cost else ""
         print(f"  {hero_name}: {ability.name}{energy_str}")
         if self.controller.pending_interaction is not None:
-            self.controller.pending_interaction['undo'] = {
-                'hero_name': hero_name,
-                'restore_energy': energy_amount,
-                'restore_ability_idx': ability_index,
-                'restore_move': move_consumed,
-                'restore_attack': attack_consumed,
-                'restore_combo_points': pre_cast_combo_points,
-            }
+            self.controller.pending_interaction['undo'] = True
         self.log_messages.append(f"{hero_name} cast {ability.name}")
 
     @logged_action
     def action_select(self, x: int, y: int):
         """Resolve the current pending interaction by selecting cell (x, y)."""
-        if self.controller.pending_interaction is None:
+        if self.phase == 'game_over':
+            raise ValueError("The fight is over")
+        if self.controller is None or self.controller.pending_interaction is None:
             raise ValueError("No pending interaction to resolve")
         self.controller.resolve_selection(x, y)
         self.log_messages.append(f"Selected ({x},{y})")
@@ -490,6 +488,8 @@ class GameSession:
         """Restore game state to start of current round, discarding all undo history since."""
         if not self.undo_stack:
             raise ValueError("No snapshot available")
+        if self.phase == 'enemy_turn':
+            raise ValueError("Can't restart the round during the enemy turn")
         if self.phase in ('victory', 'game_over') and self.victory:
             raise ValueError("The fight is won: choose to end it or keep fighting")
         baseline = self.undo_stack[0]
@@ -502,7 +502,7 @@ class GameSession:
     @logged_action
     def action_undo(self):
         """Undo the most recent completed action, without discarding earlier ones this round."""
-        if self.controller.pending_interaction is not None:
+        if self.controller is not None and self.controller.pending_interaction is not None:
             raise ValueError("Resolve or cancel the pending interaction before undoing")
         if len(self.undo_stack) <= 1:
             raise ValueError("Nothing to undo this round")
@@ -510,32 +510,23 @@ class GameSession:
             raise ValueError("The fight is won: choose to end it or keep fighting")
         snapshot = self.undo_stack.pop()
         self._restore_snapshot(snapshot)
+        self.phase = 'hero_turn'  # snapshots are only taken in it; matters when undoing a defeat
         self.log_messages.append("Action undone")
 
     @logged_action
     def action_cancel(self):
-        """Cancel the current pending interaction and undo the action that triggered it."""
-        pi = self.controller.pending_interaction
+        """Back out of the current choice. At an action's first choice this puts the whole
+        fight back to just before the action (energy, conditions, stats, everything), so
+        nothing it did up front (e.g. Shield Bash's shields) is kept. A later choice in the
+        same action (Spirit Link's move, Hellchargers' attack) has no 'undo' mark: cancelling
+        just declines that optional part, and Undo takes the whole action back."""
+        pi = self.controller.pending_interaction if self.controller is not None else None
         if pi is None:
             return
         if pi.get('cancellable') is False:
             return  # forced choice (e.g. Visage of Terror's flee): it has to be made
-        undo = pi.get('undo', {})
-        if undo:
-            hero = self._get_hero(undo['hero_name'])
-            if undo.get('restore_move'):
-                hero.move_available = True
-            if undo.get('restore_attack'):
-                hero.attack_available = True
-            restore_energy = undo.get('restore_energy', 0)
-            if restore_energy:
-                hero.gain_energy(restore_energy)
-            idx = undo.get('restore_ability_idx')
-            if idx is not None:
-                hero.abilities[idx].used = False
-            restore_combo_points = undo.get('restore_combo_points')
-            if restore_combo_points is not None:
-                hero.figure.add_effect('combo_points', restore_combo_points, overwrite=True)
+        if pi.get('undo'):
+            self._restore_snapshot(self.undo_stack.pop())
         self.controller.pending_interaction = None
         self.log_messages.append("Action cancelled")
 

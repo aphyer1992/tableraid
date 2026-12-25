@@ -19,6 +19,9 @@ Attribution rules:
   - Activations / activation energy: each time a hero activates (Hero.activate),
     broken down by the cost paid. Pets activating with their owner don't count.
   - Ability energy: energy paid to cast abilities, broken down by ability.
+  - Pets (e.g. the Warlock's Voidwalker) count as part of their owner: everything
+    they do or take goes on the owner's bar, with breakdown lines tagged
+    '(via <pet>)' / '(on <pet>)' so the pet's share can still be seen.
 """
 
 from figure import FigureType
@@ -47,11 +50,18 @@ def _is_hero(obj):
     return getattr(obj, 'figure_type', None) == FigureType.HERO
 
 
+def _pet_owner(figure):
+    """The owner's Figure if `figure` is a pet hero, else None."""
+    hero = getattr(figure, 'hero', None)
+    owner = getattr(hero, 'owner', None)
+    return owner.figure if owner is not None else None
+
+
 class CombatMeter:
     def __init__(self):
         # hero name -> {'class': str|None, stat -> total, stat + '_by' -> {other name: total}}
         self.heroes = {}
-        # (target name, condition) -> name of the hero who last applied it
+        # (target name, condition) -> hero Figure that last applied it
         self._condition_sources = {}
 
     # -- recording (called from Figure) ---------------------------------------
@@ -70,17 +80,22 @@ class CombatMeter:
         return entry
 
     def _add(self, hero, stat, other, amount):
+        owner = _pet_owner(hero)
+        if owner is not None:   # a pet's numbers roll up to its owner
+            other = f"{other or 'Unknown'} ({'on' if stat == 'damage_taken' else 'via'} {_name(hero)})"
+            hero = owner
         entry = self._entry(hero)
         entry[stat] += amount
         other = other or 'Unknown'
         entry[stat + '_by'][other] = entry[stat + '_by'].get(other, 0) + amount
 
     def register_hero(self, figure):
-        """Make a hero show up (at 0) before they've done anything."""
-        self._entry(figure)
+        """Make a hero show up (at 0) before they've done anything. Pets get no row."""
+        if _pet_owner(figure) is None:
+            self._entry(figure)
 
     def _resolve_tick_source(self, source, target):
-        """A Burn/Bleed/Regen tick: return the hero name that applied it, else None."""
+        """A Burn/Bleed/Regen tick: return the hero Figure that applied it, else None."""
         condition = CONDITION_TICK_SOURCES.get(source) if isinstance(source, str) else None
         if condition is None:
             return None
@@ -88,7 +103,7 @@ class CombatMeter:
 
     def note_condition(self, target, condition, source):
         if _is_hero(source):
-            self._condition_sources[(_name(target), condition)] = _name(source)
+            self._condition_sources[(_name(target), condition)] = source
 
     def record_hp_loss(self, target, amount, source):
         if amount <= 0:
@@ -114,7 +129,7 @@ class CombatMeter:
             self._add(source, 'damage_done', label, amount)
             return
         source_hero = self._resolve_tick_source(source, target)
-        if source_hero in self.heroes:
+        if source_hero is not None:
             self._add(source_hero, 'damage_done', label, amount)
 
     def record_heal(self, target, healed, overheal, source):
@@ -124,7 +139,7 @@ class CombatMeter:
             source_hero = source
         else:
             source_hero = self._resolve_tick_source(source, target)
-            if source_hero not in self.heroes:
+            if source_hero is None:
                 return
         if healed > 0:
             self._add(source_hero, 'healing_done', _name(target), healed)

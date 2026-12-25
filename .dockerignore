@@ -1,0 +1,13 @@
+# Only what the Dockerfile copies
+*
+!requirements.txt
+!*.py
+!api/
+!encounters/
+!heroes/
+!items/
+!frontend/
+frontend/node_modules/
+frontend/dist/
+test_*.py
+**/__pycache__/

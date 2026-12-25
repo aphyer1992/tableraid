@@ -101,8 +101,8 @@ the square + 1 adjacent next round), spawned per section as each opens.
    placeholders. Do new adds keep spawning over time (Across the Wall style) or
    only when a section opens? Does a dead pyromancer's fireball still land
    (placeholder: it fizzles)?
-7. **Art.** No images yet for Vari'el (`variel.png`, shown as a labelled box
-   until it exists), Ssevatis or the adds.
+7. ~~**Art.**~~ Done: Vari'el (`variel.png`, a 2x2 token), Ssevatis, the four cultists, gates,
+   the fireball marker and a burning-row overlay all have images (`process_images.py`).
 8. **Heroic** differs only by HP and fire damage so far. Loot table is empty.
 
 ## Aveliss the Seducer

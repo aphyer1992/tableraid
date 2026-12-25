@@ -10,6 +10,7 @@ An earlier tkinter UI (`ui.py`) has been removed; the `GameController` interface
 
 **For deeper detail, read these before working in the relevant area** (kept separate from this file so they don't go stale together):
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — the API/session/campaign layer and web frontend, in depth.
+- [docs/HOSTING.md](docs/HOSTING.md) — deploying it (Dockerfile, settings, disk) and what a website linking to it needs to know.
 - [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md) — rules and design intent (hero activation economy, movement, combat resolution, conditions, targeting).
 - [docs/ENCOUNTER_DESIGNS.md](docs/ENCOUNTER_DESIGNS.md) — campaign order, normal/heroic tuning, and design notes for the unbuilt fights.
 - [docs/CONTENT_STATUS.md](docs/CONTENT_STATUS.md) — which encounters/systems are finished vs. in-progress; treat as a snapshot, not gospel — check git history/code if it looks stale.
@@ -27,10 +28,13 @@ npm run build       # production build
 # Tests — plain scripts, not pytest/unittest; each just asserts and prints, run the whole file
 python test_movement.py     # pathfinding/movement (diagonal cost, hazards, flee, vanish)
 python test_api.py          # API/GameSession action flow
+python test_command_checks.py # server refuses illegal commands without relying on the UI, and refusals change nothing
 python test_events.py       # event system
 python test_combat_meter.py # Recount-style damage/healing meter (combat_meter.py)
 python test_restart.py      # undo / restart round restores the whole fight (dead minions, listeners)
+python test_session_store.py # fights and campaigns survive a server restart (api/session_store.py)
 python test_como_items.py   # Comorragh loot items (Pain and Suffering set, Hellchargers, ...)
+python test_sael_items.py   # Sa'el loot items (Icicle Shards)
 python test_campaign_modes.py # normal/heroic encounters, single-fight items, campaign runs + final fight
 python test_placeholder_fights.py # line of sight + placeholder Blazing Ramparts / Aveliss
 python test_hazard_enemy.py # diagnostic script for a specific hazard-pathfinding edge case
@@ -63,7 +67,7 @@ There's no single "run all tests" entrypoint — run the test files individually
 
 ### API / web layer (`api/`)
 
-`GameSession` (one `Map` + heroes for a single fight) exposes `action_*` methods that the FastAPI routes in `api/main.py` call. `GameController` implements the engine's duck-typed controller interface: instead of drawing anything, it stores a `pending_interaction` dict describing what the player needs to click next, which `action_select` resolves. `CampaignSession` sits above single fights: roster, week, boss order, loot. Sessions are in-memory only (`sessions: dict[str, GameSession]`), keyed by client-generated UUID — no auth, no database, no persistence beyond the base64-JSON save-string export/import. Full details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+`GameSession` (one `Map` + heroes for a single fight) exposes `action_*` methods that the FastAPI routes in `api/main.py` call. `GameController` implements the engine's duck-typed controller interface: instead of drawing anything, it stores a `pending_interaction` dict describing what the player needs to click next, which `action_select` resolves. `CampaignSession` sits above single fights: roster, week, boss order, loot. Sessions live in memory (`sessions: dict[str, GameSession]`), keyed by client-generated UUID, and `session_store.py` saves each one to `saves/` after every command so it survives a server restart — no auth, no database. Routes that change a game use `@command`, ones that only read use `@one_at_a_time`; a test that imports `api.main` should set `TABLERAID_SAVE_DIR=off` first. Full details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ### Frontend (`frontend/src/`)
 

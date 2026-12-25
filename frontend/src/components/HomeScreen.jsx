@@ -1,8 +1,16 @@
-export default function HomeScreen({ onSingle, onCampaign, onReplay }) {
+export default function HomeScreen({ onSingle, onCampaign, onReplay, onResume }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', gap: 24, background: '#0f0f1a', color: '#eee' }}>
       <h1 style={{ fontSize: 48, letterSpacing: 4, margin: 0 }}>TABLERAID</h1>
       <p style={{ color: '#666', fontSize: 14, margin: 0 }}>Choose a mode to begin</p>
+      {onResume && (
+        <button
+          onClick={onResume}
+          style={{ background: '#1e6b3a', color: '#fff', padding: '14px 40px', fontSize: 16, borderRadius: 4, border: 'none', cursor: 'pointer' }}
+        >
+          Resume Fight
+        </button>
+      )}
       <div style={{ display: 'flex', gap: 16, marginTop: 8 }}>
         <button
           onClick={onSingle}

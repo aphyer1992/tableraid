@@ -72,21 +72,25 @@ class GatekeeperFigure(Figure):
 ADD_CONFIGS = {
     'ironscale': {
         'name': 'Cult Ironscale', 'prefix': 'Ir',
+        'icon': 'cult_ironscale',
         'description': 'Melee. Resists physical, weak to elemental.',
         'stats': dict(health=8, physical_def=3, elemental_def=6, move=1, physical_dmg=2, elemental_dmg=0, attack_range=1),
     },
     'emberguard': {
         'name': 'Cult Emberguard', 'prefix': 'Em',
+        'icon': 'cult_emberguard',
         'description': 'Melee. Resists elemental, weak to physical.',
         'stats': dict(health=8, physical_def=6, elemental_def=3, move=1, physical_dmg=0, elemental_dmg=2, attack_range=1),
     },
     'archer': {
         'name': 'Cult Archer', 'prefix': 'Ar',
+        'icon': 'cult_archer',
         'description': 'Shoots 1 Physical at the nearest hero it can see.',
         'stats': dict(health=5, physical_def=5, elemental_def=5, move=1, physical_dmg=1, elemental_dmg=0, attack_range=6),
     },
     'pyromancer': {
         'name': 'Cult Pyromancer', 'prefix': 'Py',
+        'icon': 'cult_pyromancer',
         'description': 'Aims a fireball at a random hero; it lands next round.',
         'stats': dict(health=5, physical_def=5, elemental_def=4, move=0, physical_dmg=0, elemental_dmg=0, attack_range=0),
     },
@@ -143,12 +147,12 @@ class EncounterRamparts(EncounterBase):
     def setup_map(self, map):
         for row in GATE_ROWS:
             for x in range(BOARD_WIDTH):
-                map.add_figure(Figure(GATE_NAME, FigureType.OBSTACLE, cell_color='#5a3a1a'), Coords(x, row))
+                map.add_figure(Figure(GATE_NAME, FigureType.OBSTACLE, cell_color='#5a3a1a', icon='rampart_gate'), Coords(x, row))
         boss = GatekeeperFigure(
             "Ssevatis, Dragon Cult Gatekeeper", FigureType.BOSS,
             health=self.tuning['boss_health'], physical_def=4, elemental_def=4, move=2,
             physical_dmg=3, elemental_dmg=0, attack_range=1,  # PLACEHOLDER stats
-            attack_color={'elemental': FIRE},
+            attack_color={'elemental': FIRE}, icon='ssevatis',
         )
         map.add_figure(boss, self._boss_post(0))
         self._spawn_section(map, 0)
@@ -165,7 +169,7 @@ class EncounterRamparts(EncounterBase):
         config = ADD_CONFIGS[kind]
         stats = dict(config['stats'])
         stats['health'] = max(1, round(stats['health'] * self.tuning['add_health_mult']))
-        add = Figure(config['name'], FigureType.MINION, **stats)
+        add = Figure(config['name'], FigureType.MINION, icon=config['icon'], **stats)
         add.add_effect('cult_type', kind)
         add.add_effect('prefix', config['prefix'])
         map.add_figure(add, coords, on_occupied='find_empty')
@@ -309,7 +313,7 @@ class EncounterRamparts(EncounterBase):
             if caster.get_effect('cult_type') != 'pyromancer':
                 continue
             target = random.choice(heroes)
-            marker = Figure(FIREBALL_NAME, FigureType.MARKER, cell_color='#ff8c1a')
+            marker = Figure(FIREBALL_NAME, FigureType.MARKER, cell_color='#ff8c1a', icon='fireball_marker')
             self.map.add_figure(marker, target.position, on_occupied='colocate')
             self.pending_fireballs.append((caster, marker))
 
@@ -359,6 +363,8 @@ class EncounterRamparts(EncounterBase):
         w, h = BOARD_WIDTH, BOARD_HEIGHT
         if self.burning_rows:
             highlights.append({'kind': 'zone', 'color': 'rgba(255,70,0,0.45)',
+                               'coords': [Coords(x, y) for y in range(min(self.burning_rows, h)) for x in range(w)]})
+            highlights.append({'kind': 'icon', 'image': 'burning', 'opacity': 0.35,
                                'coords': [Coords(x, y) for y in range(min(self.burning_rows, h)) for x in range(w)]})
         if self.rounds_elapsed + 1 >= self.tuning['fire_grace_rounds'] and self.burning_rows < h:
             highlights.append({'kind': 'zone', 'color': 'rgba(255,150,0,0.18)',

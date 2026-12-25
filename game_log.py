@@ -256,6 +256,13 @@ class GameLog:
             self._file.close()
             self._file = None
 
+    def continue_file(self, path):
+        """Append from here on to a log file that already holds this log's entries so far
+        (api/session_store.py re-ran the fight in memory after a server restart)."""
+        self.flush()
+        self.path = path
+        self._file = open(path, 'a', encoding='utf-8')
+
     def state(self):
         return snapshot_state(self._session)
 

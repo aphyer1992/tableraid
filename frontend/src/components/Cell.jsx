@@ -11,6 +11,12 @@ const HERO_ICONS = {
   'Ranger': 'ranger',
   'Mage': 'mage',
   'Priest': 'priest',
+  'Shaman': 'shaman',
+  'Warlock': 'warlock',
+  'Voidwalker': 'voidwalker',
+  'Arcanist': 'arcanist',
+  'Druid': 'druid',
+  'Huntress': 'huntress',
 }
 
 const iconFor = (f) => f.icon || HERO_ICONS[f.name]

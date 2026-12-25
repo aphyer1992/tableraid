@@ -34,7 +34,26 @@ HERO_NAMES = [
     "collapse", "lava",
     # Markers
     "blizzard",
+    # Playtest heroes (+ the Warlock's pet) and planned ones
+    "shaman", "warlock", "voidwalker", "arcanist", "huntress",
+    "druid", "druid_warden", "druid_predator", "druid_challenger",
+    # Blazing Ramparts
+    "ssevatis", "cult_ironscale", "cult_emberguard", "cult_archer", "cult_pyromancer",
+    "rampart_gate", "fireball_marker", "burning",
+    # Aveliss
+    "aveliss", "consort", "death_bolt",
+    # Sa'el / Comorragh markers
+    "frost_tomb", "ice_marker", "meteor_marker",
+    # Across the Wall
+    "bonfazz", "beast_bladestorm", "beast_axefiend", "beast_ashwalker",
+    "beast_flamecaller", "beast_stalker", "beast_scout", "firestorm_marker",
+    # 2x2 dragons (drawn across 2x2 cells, so processed at LARGE_SIZE below)
+    "variel", "sael_dragon",
 ]
+
+# Tokens drawn larger than one cell (2x2 figures) get a bigger output so they stay sharp.
+LARGE_SIZE = 120
+LARGE_NAMES = {"variel", "sael_dragon"}
 
 
 def colour_distance(c1, c2):
@@ -126,12 +145,13 @@ def process(name: str):
     img = apply_circle_mask(img)
 
     # Step 4: resize
-    img = img.resize((OUTPUT_SIZE, OUTPUT_SIZE), Image.LANCZOS)
+    size = LARGE_SIZE if name in LARGE_NAMES else OUTPUT_SIZE
+    img = img.resize((size, size), Image.LANCZOS)
 
     # Step 5: save
     dst = OUTPUT_DIR / f"{name}.png"
     img.save(dst, "PNG")
-    print(f"{dst} ({OUTPUT_SIZE}x{OUTPUT_SIZE})")
+    print(f"{dst} ({size}x{size})")
 
 
 if __name__ == "__main__":

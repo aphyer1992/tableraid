@@ -154,13 +154,13 @@ class EncounterAveliss(EncounterBase):
         aveliss = Figure(AVELISS_NAME, FigureType.BOSS, health=self.tuning['boss_health'],
                          physical_def=4, elemental_def=4, move=2, physical_dmg=3, elemental_dmg=0,
                          attack_range=1,  # PLACEHOLDER stats
-                         attack_color={'physical': METALLIC, 'elemental': BLIGHT})
+                         attack_color={'physical': METALLIC, 'elemental': BLIGHT}, icon='aveliss')
         aveliss.add_effect('aveliss', True)
         map.add_figure(aveliss, Coords(5, 8))
         for pos in (Coords(3, 7), Coords(7, 7)):
             consort = Figure(CONSORT_NAME, FigureType.MINION, health=self.tuning['consort_health'],
                              physical_def=5, elemental_def=5, move=1, physical_dmg=2, elemental_dmg=0,
-                             attack_range=1)  # PLACEHOLDER stats ("1-2 physical")
+                             attack_range=1, icon='consort')  # PLACEHOLDER stats ("1-2 physical")
             consort.add_effect('prefix', 'DC')
             map.add_figure(consort, pos)
         map.events.register(GameEvent.DEFENSE_ROLL, consort_true_damage_listener)

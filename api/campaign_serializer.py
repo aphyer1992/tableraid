@@ -1,6 +1,6 @@
 """Serializer for CampaignSession → dict for frontend."""
 
-from api.campaign_session import CAMPAIGN_MODES, fights_for_mode, fight_is_built, loot_rolls_for_milestone
+from api.campaign_session import CAMPAIGN_MODES, MAX_PARTY_SIZE, fights_for_mode, fight_is_built, loot_rolls_for_milestone
 from api.serializers import serialize_session
 from items import get_item
 
@@ -62,6 +62,7 @@ def serialize_campaign(cs):
         'phase': cs.phase,
         'roster': [_serialize_roster_entry(r) for r in cs.roster],
         'week_party': cs.week_party,
+        'max_party_size': MAX_PARTY_SIZE,
         'pending_loot': [get_item(iid).to_dict() for iid in cs.pending_loot],
         'loot_source': cs.loot_source,
         'log': cs.log[-20:],

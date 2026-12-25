@@ -103,7 +103,7 @@ def sael_frost_tomb(map, sael):
     if not candidates:
         return  # every remaining hero is already entombed/untargetable (or the basic action killed the last one)
     target_hero = random.choice(candidates)
-    tomb = Figure("Frost Tomb", FigureType.MINION, health=map.encounter.tuning['frost_tomb_health'], physical_def=4, elemental_def=4, move=0, cell_color="#0D126B", attack_color=ICE)
+    tomb = Figure("Frost Tomb", FigureType.MINION, health=map.encounter.tuning['frost_tomb_health'], physical_def=4, elemental_def=4, move=0, cell_color="#0D126B", attack_color=ICE, icon='frost_tomb')
     tomb.targeting_parameters[TargetingContext.RENDERING_PRIORITY] = 1 # in front of the hero.
     map.add_figure(tomb, target_hero.position, on_occupied='colocate')
 
@@ -207,7 +207,7 @@ def sael_ice_collapse(map, sael):
     candidates = map.get_figures_by_type(FigureType.HERO, {TargetingContext.ENEMY_TARGETABLE: True})
     target_heroes = random.sample(candidates, min(2, len(candidates)))  # fewer than 2 left: mark what's there
     for hero in target_heroes:
-        incoming_ice = Figure("Incoming Ice", FigureType.MARKER, cell_color="#FFB6C1", attack_color=ICE)
+        incoming_ice = Figure("Incoming Ice", FigureType.MARKER, cell_color="#FFB6C1", attack_color=ICE, icon='ice_marker')
         map.add_figure(incoming_ice, hero.position, on_occupied='colocate')
     
     # Create a one-time listener that deregisters itself after running

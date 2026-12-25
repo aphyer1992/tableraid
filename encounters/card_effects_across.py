@@ -245,7 +245,7 @@ def boss_firestorm(map, boss):
     heroes = map.get_figures_by_type(FigureType.HERO)
     
     for hero in heroes:
-        marker = Figure("Firestorm Marker", FigureType.MARKER, cell_color="#FF4500")
+        marker = Figure("Firestorm Marker", FigureType.MARKER, cell_color="#FF4500", icon='firestorm_marker')
         map.add_figure(marker, hero.position, on_occupied='colocate')
         print(f"Firestorm marker placed at {hero.position}")
     

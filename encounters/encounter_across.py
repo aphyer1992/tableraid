@@ -43,6 +43,7 @@ MINION_CONFIGS = {
     CharrMinionType.BLADE_STORM: {
         'name': 'Charr Blade Storm',
         'prefix': 'BS',
+        'icon': 'beast_bladestorm',
         'description': 'Melee attacker with bleed on low HP targets',
         'stats': {'health': 10, 'physical_def': 3, 'elemental_def': 5, 'move': 1,
                   'physical_dmg': 2, 'elemental_dmg': 0, 'attack_range': 1},
@@ -51,6 +52,7 @@ MINION_CONFIGS = {
     CharrMinionType.AXE_FIEND: {
         'name': 'Charr Axe Fiend',
         'prefix': 'AF',
+        'icon': 'beast_axefiend',
         'description': 'AOE melee attacker',
         'stats': {'health': 10, 'physical_def': 4, 'elemental_def': 4, 'move': 1,
                   'physical_dmg': 2, 'elemental_dmg': 0, 'attack_range': 1},
@@ -59,6 +61,7 @@ MINION_CONFIGS = {
     CharrMinionType.ASH_WALKER: {
         'name': 'Charr Ash Walker',
         'prefix': 'AW',
+        'icon': 'beast_ashwalker',
         'description': 'Ranged attacker, changes behavior when damaged',
         'stats': {'health': 8, 'physical_def': 5, 'elemental_def': 4, 'move': 1,
                   'physical_dmg': 0, 'elemental_dmg': 3, 'attack_range': 3},
@@ -67,6 +70,7 @@ MINION_CONFIGS = {
     CharrMinionType.FLAMECALLER: {
         'name': 'Charr Flamecaller',
         'prefix': 'FC',
+        'icon': 'beast_flamecaller',
         'description': 'Charges power, then AOE damage',
         'stats': {'health': 8, 'physical_def': 5, 'elemental_def': 4, 'move': 1,
                   'physical_dmg': 0, 'elemental_dmg': 1, 'attack_range': 1},
@@ -75,6 +79,7 @@ MINION_CONFIGS = {
     CharrMinionType.STALKER: {
         'name': 'Charr Stalker',
         'prefix': 'St',
+        'icon': 'beast_stalker',
         'description': 'Long-range physical attacker',
         'stats': {'health': 8, 'physical_def': 4, 'elemental_def': 4, 'move': 1,
                   'physical_dmg': 1, 'elemental_dmg': 0, 'attack_range': 4},
@@ -83,6 +88,7 @@ MINION_CONFIGS = {
     CharrMinionType.SCOUT: {
         'name': 'Charr Scout',
         'prefix': 'Sc',
+        'icon': 'beast_scout',
         'description': 'Runs to opposite edge, marks heroes',
         'stats': {'health': 8, 'physical_def': 4, 'elemental_def': 4, 'move': 2,
                   'physical_dmg': 0, 'elemental_dmg': 0, 'attack_range': 0},
@@ -311,7 +317,8 @@ class EncounterAcross(EncounterBase):
             move=stats['move'],
             physical_dmg=stats['physical_dmg'],
             elemental_dmg=stats['elemental_dmg'],
-            attack_range=stats['attack_range']
+            attack_range=stats['attack_range'],
+            icon=config['icon'],
         )
         minion.add_effect('minion_type', minion_type.value)
         minion.add_effect('prefix', config['prefix'])
@@ -334,7 +341,8 @@ class EncounterAcross(EncounterBase):
     def spawn_boss(self, map): #after the gauntlet phase ends
         boss = Figure(
             "Bonfazz Burntfur", FigureType.BOSS, 
-            health=50, physical_def=4, elemental_def=4, move=3, physical_dmg=3, elemental_dmg=0, attack_range=1
+            health=50, physical_def=4, elemental_def=4, move=3, physical_dmg=3, elemental_dmg=0, attack_range=1,
+            icon='bonfazz',
         )
         map.add_figure(boss, Coords(10, 5))
         self.phase = 'BOSS_FIGHT'

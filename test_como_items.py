@@ -202,6 +202,8 @@ def test_hellchargers():
 
     # Cancelling the move refunds the action
     s.action_cancel()
+    hero = s._get_hero('Warrior')  # cancelling restores a snapshot: fresh objects
+    fig = hero.figure
     assert hero.move_available and hero.attack_available and not hero.abilities[idx].used
 
     attacks = []

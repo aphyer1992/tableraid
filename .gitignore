@@ -40,6 +40,9 @@ desktop.ini
 logs/
 *.log
 
+# Games in progress (api/session_store.py)
+saves/
+
 # Playtest run outputs (playtest/ code is tracked; its results are not)
 playtest_runs/
 _to_delete/

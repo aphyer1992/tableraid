@@ -119,12 +119,30 @@ class Hero:
             cost -= self.low_hp_activation_discount
         return max(0, cost)
 
-    def activate(self):
+    @property
+    def on_board(self):
+        """False before placement and once dead (dead figures are removed from the map)."""
+        return self.map is not None and self.figure in self.map.figures
+
+    def activation_blocker(self):
+        """Why this hero can't activate right now (a message for the player), or None if it can."""
         if self.is_pet:
-            print(f'{self.name} acts when {self.owner.name} activates')
-            return False
+            return f'{self.name} acts when {self.owner.name} activates'
+        if not self.on_board:
+            return f'{self.name} is not on the board'
+        if self.activated:
+            return f'{self.name} has already activated this round'
         if not self.can_activate:
-            print(f'{self.name} cannot activate (disabled)')
+            return f'{self.name} cannot activate (disabled)'
+        cost = self.activation_cost()
+        if cost > self.current_energy:
+            return f'{self.name} needs {cost} energy to activate and has {self.current_energy}'
+        return None
+
+    def activate(self):
+        blocker = self.activation_blocker()
+        if blocker is not None:
+            print(blocker)
             return False
         print('ACTIVATING HERO:', self.name)
         cost = self.activation_cost()

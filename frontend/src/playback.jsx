@@ -139,6 +139,8 @@ export function usePlayback(pace = PACE) {
 const HERO_ICONS = {
   Warrior: 'warrior', Paladin: 'paladin', Rogue: 'rogue',
   Ranger: 'ranger', Mage: 'mage', Priest: 'priest',
+  Shaman: 'shaman', Warlock: 'warlock', Voidwalker: 'voidwalker',
+  Arcanist: 'arcanist', Druid: 'druid', Huntress: 'huntress',
 }
 
 const KEYFRAMES = `

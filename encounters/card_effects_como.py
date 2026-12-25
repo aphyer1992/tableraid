@@ -99,7 +99,7 @@ def como_aim_meteor(map, encounter):
     else:
         hero = random.choice(target_heroes)
     
-    incoming_meteor = Figure("Incoming Meteor", FigureType.MARKER, cell_color="#FFD700")
+    incoming_meteor = Figure("Incoming Meteor", FigureType.MARKER, cell_color="#FFD700", icon='meteor_marker')
     map.add_figure(incoming_meteor, hero.position, on_occupied='colocate')
 
 # Basic Cards

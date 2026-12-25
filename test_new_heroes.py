@@ -189,6 +189,9 @@ def test_arcane_blast_stacks():
     s.action_activate_hero('Arcanist')
     ar.current_energy = 5
     cast(s, 'Arcanist', 'Arcane Blast'); s.action_cancel()
+    ar = s._get_hero('Arcanist')  # cancelling restores a snapshot: fresh objects
+    b = s.map.get_figures_by_type(FigureType.BOSS)[0]
+    blast = next(a for a in ar.abilities if a.name == 'Arcane Blast')
     assert ar.figure.get_effect('uncontrolled_power') == 2 and ar.current_energy == 5
     # a basic attack clears the stacks
     s.action_basic_attack('Arcanist'); pick(s, b)

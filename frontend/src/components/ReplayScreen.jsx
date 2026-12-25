@@ -8,6 +8,7 @@ import { usePlayback } from '../playback.jsx'
 import GameBoard from './GameBoard.jsx'
 import HeroPanel from './HeroPanel.jsx'
 import BossPanel from './BossPanel.jsx'
+import DamageMeter from './DamageMeter.jsx'
 
 const SPEEDS = [0.5, 1, 2, 4]
 const noop = () => {}
@@ -208,6 +209,7 @@ export default function ReplayScreen({ onBack }) {
           <BossPanel bossDisplay={fight?.boss_display} phase={fight?.phase} pending={null} dispatch={noop} loading={true} mapRound={currentRound} />
         </div>
       </div>
+      {fight?.phase !== 'placement' && <DamageMeter meter={fight?.meter} round={currentRound} />}
     </div>
   )
 }

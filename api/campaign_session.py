@@ -12,7 +12,7 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from api.game_session import GameSession, _resolve_display_names, ENCOUNTER_REGISTRY, OVERTIME_MILESTONE_STEP
+from api.game_session import GameSession, _resolve_display_names, ENCOUNTER_REGISTRY, OVERTIME_MILESTONE_STEP, MAX_PARTY_SIZE
 from figure import FigureType
 from items.sael_items import ALL_ITEMS as SAEL_ITEMS
 from items.como_items import ALL_ITEMS as COMO_ITEMS
@@ -180,6 +180,8 @@ class CampaignSession:
             raise ValueError(f"Unknown hero ids: {invalid}")
         if not hero_ids:
             raise ValueError("Must select at least one hero")
+        if len(hero_ids) > MAX_PARTY_SIZE:
+            raise ValueError(f"At most {MAX_PARTY_SIZE} heroes can fight")
         if len(set(hero_ids)) != len(hero_ids):
             raise ValueError("Duplicate hero ids in selection")
         self.week_party = hero_ids
@@ -204,11 +206,12 @@ class CampaignSession:
         party = [r for r in self.roster if r['hero_id'] in self.week_party]
         hero_specs = [(r['archetype'], r['display_name']) for r in party]
 
-        self.current_fight = GameSession(allow_overtime=True)
-        self.current_fight.start(fight['id'], hero_specs, mode=mode)
+        new_fight = GameSession(allow_overtime=True)
+        new_fight.start(fight['id'], hero_specs, mode=mode)
         for entry in party:
-            self.current_fight.equip_items(entry['display_name'], entry['loot'])
+            new_fight.equip_items(entry['display_name'], entry['loot'])
 
+        self.current_fight = new_fight
         self.fight_mode = mode
         self.phase = 'fight'
         self.log.append(f"Week {self.week}: Fighting {fight['name']} ({mode}).")
@@ -345,13 +348,19 @@ class CampaignSession:
         """Assign pending loot items to heroes. assignments: [{item_id, hero_id}, ...]"""
         if self.phase != 'loot':
             raise ValueError("Not in loot phase")
+        if not all(isinstance(a.get(k), str) for a in assignments for k in ('item_id', 'hero_id')):
+            raise ValueError("Each assignment needs an item_id and a hero_id")
         assigned_item_ids = [a['item_id'] for a in assignments]
         if sorted(assigned_item_ids) != sorted(self.pending_loot):
             raise ValueError("Assigned item IDs don't match pending loot")
         roster_by_id = {r['hero_id']: r for r in self.roster}
+        # Check every assignment before handing anything out, so a refusal changes nothing
         for a in assignments:
             if a['hero_id'] not in roster_by_id:
                 raise ValueError(f"Unknown hero id: {a['hero_id']}")
+            if self.loot_source == 'boss' and a['hero_id'] not in self.week_party:
+                raise ValueError(f"{roster_by_id[a['hero_id']]['display_name']} wasn't in the party that won this loot")
+        for a in assignments:
             roster_by_id[a['hero_id']]['loot'].append(a['item_id'])
         self.pending_loot = []
         source, self.loot_source = self.loot_source, None
@@ -426,6 +435,13 @@ class CampaignSession:
             payload = json.loads(base64.b64decode(save_string.encode()).decode())
         except Exception:
             raise ValueError("Invalid save string")
+        try:
+            return cls._from_payload(payload)
+        except (KeyError, TypeError, AttributeError) as e:
+            raise ValueError(f"Invalid save string (missing or malformed data: {e})")
+
+    @classmethod
+    def _from_payload(cls, payload: dict) -> 'CampaignSession':
         cs = cls()
         cs.week = payload['week']
         if 'progress' in payload:
@@ -445,4 +461,39 @@ class CampaignSession:
             cs.phase, cs.pending_loot = 'hub', []
         cs.log = payload.get('log', [])
         cs.current_fight = None
+        cs._check_loaded()
+        if len(cs.week_party) > MAX_PARTY_SIZE:
+            cs.week_party = []  # saved before parties were limited: pick again
         return cs
+
+    def _check_loaded(self):
+        """Refuse a save whose contents the game couldn't have produced or can't run."""
+        from heroes.hero_archetypes import hero_archetypes
+        from items import ITEM_REGISTRY
+
+        def require(ok, what):
+            if not ok:
+                raise ValueError(f"Invalid save string ({what})")
+
+        def count(n):
+            return type(n) is int and n >= 0
+
+        require(count(self.week) and self.week >= 1, "bad week")
+        require(self.phase in ('hub', 'loot'), "bad phase")
+        for mode in CAMPAIGN_MODES:
+            require(count(self.progress[mode]) and self.progress[mode] <= len(fights_for_mode(mode)), "bad progress")
+            require(all(count(n) for n in self.best_kills[mode].values()), "bad kill record")
+        require(isinstance(self.roster, list) and self.roster, "empty roster")
+        classes = {a['name'] for a in hero_archetypes}
+        for r in self.roster:
+            require(isinstance(r['hero_id'], str) and isinstance(r['display_name'], str), "bad hero")
+            require(r['archetype'] in classes, f"unknown hero class {r['archetype']!r}")
+            require(isinstance(r['loot'], list) and all(i in ITEM_REGISTRY for i in r['loot']), "unknown item")
+        ids = [r['hero_id'] for r in self.roster]
+        require(len(set(ids)) == len(ids), "duplicate hero")
+        require(len({r['display_name'] for r in self.roster}) == len(ids), "duplicate hero name")
+        require(isinstance(self.week_party, list) and len(set(self.week_party)) == len(self.week_party)
+                and set(self.week_party) <= set(ids), "bad party")
+        require(isinstance(self.pending_loot, list) and all(i in ITEM_REGISTRY for i in self.pending_loot),
+                "unknown item")
+        require(isinstance(self.log, list), "bad log")

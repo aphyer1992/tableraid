@@ -395,10 +395,11 @@ arcane_link_ability = Ability(
 arcane_blast_ability = Ability(
     color=ARCANE,
     name="Arcane Blast",
-    description="Deal 5 elemental damage to an enemy within Range 4, then gain a stack of Uncontrolled Power. Each stack makes this cost 1 more energy and deal 2 more damage. A basic attack clears all stacks.",
+    description="Deal 5 elemental damage to an enemy within Range 4, then gain a stack of Uncontrolled Power. Each stack makes this cost 1 more energy and deal 3 more damage. A basic attack clears all stacks.",
     energy_cost=1,
     effect_fn=arcanist_arcane_blast,
     cost_fn=arcanist_arcane_blast_cost,
+    attack_cost=True,
     setup_routine=arcanist_arcane_blast_setup,
     hotkey='b'
 )

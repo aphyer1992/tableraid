@@ -1,0 +1,61 @@
+# Hosting Tableraid
+
+Tableraid is one self-contained web app: a single Python server that serves both the page and
+the game's API. It lives in its own repo and is deployed on its own. A website that lists it
+only needs its address.
+
+## For the website project
+
+- **Link to it, nothing more.** Give Tableraid its own subdomain (e.g. `tableraid.example.com`)
+  and put a normal link to it on the site. No shared code, database or login.
+- **It must be at the root of its address.** The page asks for `/api/...` and `/images/...`,
+  so `example.com/tableraid` won't work without changes here.
+- **HTTPS is required.** Over plain `http://` (other than localhost) browsers withhold a
+  function the page needs, and it won't start.
+- **For the menu entry:** name "Tableraid", "Lead a party of heroes against raid bosses on a
+  tactical grid", 1 player, best on a computer (mouse and keyboard). Pictures are served by the
+  game itself, e.g. `/images/sael.png` or `/images/como.png`.
+- **Is it up?** `GET /api/health` answers `{"status": "ok"}`.
+
+## What the host must provide
+
+| Need | Detail |
+|---|---|
+| Runs a container, always on | Built from the `Dockerfile` in the repo root. A static host (GitHub Pages) can't run it. |
+| Port | The app listens on `PORT`, or 8000 if that isn't set. Plain HTTP; the host adds HTTPS. |
+| One copy, one process | Live games are in the server's memory, so don't scale to several instances or workers. |
+| Persistent disk at `/data` | Holds games in progress (a few KB to tens of KB each). Without it the app runs, but a deploy ends everyone's game. |
+| Health check path | `/api/health` |
+
+No secrets or API keys. Optional settings (environment variables):
+
+| Variable | In the container | Meaning |
+|---|---|---|
+| `TABLERAID_SAVE_DIR` | `/data/saves` | Where games in progress are saved; `off` keeps them in memory only. |
+| `TABLERAID_SAVE_DAYS` | 30 | Days an untouched game is kept. |
+| `TABLERAID_LOG_DIR` | `off` | Where detailed fight logs go. Off when hosted: they grow without limit, and Watch Replay lists every log to every visitor. |
+
+## Running it
+
+```bash
+# As it will be hosted, at http://localhost:8000
+docker build -t tableraid .
+docker run -p 8000:8000 -v tableraid-data:/data tableraid
+
+# Without Docker, from the repo root
+pip install -r requirements.txt
+cd frontend && npm ci && npm run build && cd ..
+python -m uvicorn api.main:app
+```
+
+The Docker build uses what's in the folder; a host that builds from GitHub sees only what's
+been committed and pushed, including `frontend/public/images/`.
+
+## What happens to games
+
+- **Restart or deploy:** fights and campaigns carry on where they were, on the player's next click.
+- **A deploy that changes the rules or numbers** a fight in progress has already used: that fight
+  starts over from hero placement, with a message. Campaign progress is kept and it isn't a loss.
+  How this works is described in `api/session_store.py`.
+- **Closing the browser tab:** the game is tied to the tab, so it can't be reopened. Players keep
+  a campaign by exporting its save string.
