@@ -33,6 +33,7 @@ python test_events.py       # event system
 python test_combat_meter.py # Recount-style damage/healing meter (combat_meter.py)
 python test_restart.py      # undo / restart round restores the whole fight (dead minions, listeners)
 python test_session_store.py # fights and campaigns survive a server restart (api/session_store.py)
+python test_player_logs.py # hosted: Watch Replay lists only that browser's fights, old logs are deleted (api/player_logs.py)
 python test_como_items.py   # Comorragh loot items (Pain and Suffering set, Hellchargers, ...)
 python test_sael_items.py   # Sa'el loot items (Icicle Shards)
 python test_campaign_modes.py # normal/heroic encounters, single-fight items, campaign runs + final fight

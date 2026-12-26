@@ -208,7 +208,10 @@ against the logged one, and the first mismatch is reported (`diverged_at`).
 Playtester runs (`playtest_runs/*.json`) are rebuilt through
 `playtest.sim.PlaytestGame` into a temporary log first. Routes:
 `/api/replay/logs|load|step|seek`. Home screen → Watch Replay. Logs written
-before the seed was recorded can't be replayed.
+before the seed was recorded can't be replayed. `api/player_logs.py` decides
+which folder a fight is logged to: one shared folder normally, one per browser
+(trimmed to the newest few) when `TABLERAID_LOGS_PER_PLAYER` is set, as in the
+Dockerfile.
 
 Animation colours live with their sources: a Figure's `attack_color` (hero
 archetypes' 'attack_color'), an Ability's `color`, a boss card's 'color' key;

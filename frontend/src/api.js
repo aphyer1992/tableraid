@@ -10,12 +10,23 @@ function getSessionId() {
   return id
 }
 
+// Unique ID for this browser, kept across tabs and visits: a hosted server lists only this
+// browser's fights under Watch Replay (api/player_logs.py).
+function getPlayerId() {
+  let id = localStorage.getItem('tableraid_player_id')
+  if (!id) {
+    id = crypto.randomUUID()
+    localStorage.setItem('tableraid_player_id', id)
+  }
+  return id
+}
+
 async function request(path, options = {}) {
   const sid = getSessionId()
   // Append session_id as a query param so GET requests can carry it too
   const url = BASE + path + (path.includes('?') ? '&' : '?') + 'session_id=' + sid
   const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-Player-Id': getPlayerId() },
     ...options,
   })
   if (!res.ok) {

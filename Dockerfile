@@ -12,7 +12,8 @@ FROM python:3.13-slim
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1 \
     TABLERAID_SAVE_DIR=/data/saves \
-    TABLERAID_LOG_DIR=off
+    TABLERAID_LOG_DIR=/data/logs \
+    TABLERAID_LOGS_PER_PLAYER=30
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY *.py ./
@@ -22,7 +23,7 @@ COPY heroes/ heroes/
 COPY items/ items/
 COPY --from=frontend /frontend/dist frontend/dist
 
-# Games in progress. Mount a persistent disk at /data to keep them across deploys.
+# Games in progress, and fights to replay. Mount a persistent disk at /data to keep them across deploys.
 RUN mkdir -p /data/saves
 
 EXPOSE 8000

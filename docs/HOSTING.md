@@ -32,8 +32,9 @@ No secrets or API keys. Optional settings (environment variables):
 | Variable | In the container | Meaning |
 |---|---|---|
 | `TABLERAID_SAVE_DIR` | `/data/saves` | Where games in progress are saved; `off` keeps them in memory only. |
-| `TABLERAID_SAVE_DAYS` | 30 | Days an untouched game is kept. |
-| `TABLERAID_LOG_DIR` | `off` | Where detailed fight logs go. Off when hosted: they grow without limit, and Watch Replay lists every log to every visitor. |
+| `TABLERAID_SAVE_DAYS` | 30 | Days an untouched game, or a fight's replay, is kept. |
+| `TABLERAID_LOG_DIR` | `/data/logs` | Where fight logs, which Watch Replay plays, are kept; `off` records none. About 100 KB for a 7-round fight. |
+| `TABLERAID_LOGS_PER_PLAYER` | 30 | Fights kept per browser, each listed only in the browser that played it. 0 gives one shared list that is never trimmed. |
 
 ## Running it
 
