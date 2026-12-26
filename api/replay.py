@@ -25,11 +25,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import combat_trace
 from api.game_session import GameSession
 from api.serializers import serialize_session, TraceStepRecorder
-from game_log import snapshot_state
+from game_log import board_check, snapshot_state
 from items import ITEM_REGISTRY
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LOG_DIR = os.path.join(ROOT, 'logs')
 PLAYTEST_DIR = os.path.join(ROOT, 'playtest_runs')
 PLAYTEST_PREFIX = 'playtest:'  # file ids for playtest_runs/*.json (LLM / scripted playtester games)
 
@@ -39,7 +38,7 @@ def _read_log(path):
         return [json.loads(line) for line in f if line.strip()]
 
 
-def list_logs(log_dir=LOG_DIR):
+def list_logs(log_dir):
     """Playtest runs, then logs newest first: file id, encounter, party, result, rounds, replayable."""
     out = []
     for path in sorted(glob.glob(os.path.join(PLAYTEST_DIR, '*.json')), key=os.path.getmtime, reverse=True):
@@ -53,7 +52,7 @@ def list_logs(log_dir=LOG_DIR):
                         'result': summary.get('result'), 'rounds': summary.get('rounds')})
         except Exception:
             continue
-    for path in sorted(glob.glob(os.path.join(log_dir, '*.jsonl')), reverse=True):
+    for path in sorted(glob.glob(os.path.join(log_dir, '*.jsonl')), reverse=True) if log_dir else []:
         try:
             with open(path, encoding='utf-8') as f:
                 first = json.loads(f.readline())
@@ -78,11 +77,6 @@ def list_logs(log_dir=LOG_DIR):
         except Exception:
             continue
     return out
-
-
-def _board_signature(state):
-    return sorted((f.get('id'), tuple(f['pos']) if f.get('pos') else None, f.get('hp'))
-                  for f in state.get('figures', []))
 
 
 def _action_label(a):
@@ -149,7 +143,7 @@ class Replay:
             if (expected['kind'] == 'action_rejected') != (error is not None):
                 self.diverged_at = self.position
             elif expected['kind'] == 'action_result' and \
-                    _board_signature(expected['state']) != _board_signature(snapshot_state(self.session)):
+                    (expected.get('board') or board_check(expected['state'])) != board_check(snapshot_state(self.session)):
                 self.diverged_at = self.position
         self.position += 1
         return a, recorder.steps, error
@@ -197,8 +191,8 @@ class Replay:
         return self.frame()
 
 
-def open_replay(file_id):
-    """Build a Replay from a list_logs() file id (a logs/ file name, or 'playtest:<name>.json').
+def open_replay(file_id, log_dir):
+    """Build a Replay from a list_logs() file id (a log_dir file name, or 'playtest:<name>.json').
     A playtest run is re-played through playtest.sim.PlaytestGame into a temporary
     game log first, which is then replayed like any other log."""
     if file_id.startswith(PLAYTEST_PREFIX):
@@ -226,8 +220,8 @@ def open_replay(file_id):
         replay.file = file_id
         return replay
     name = os.path.basename(file_id)
-    path = os.path.join(LOG_DIR, name)
-    if not name.endswith('.jsonl') or not os.path.isfile(path):
+    path = os.path.join(log_dir or '', name)
+    if not log_dir or not name.endswith('.jsonl') or not os.path.isfile(path):
         raise FileNotFoundError(name)
     return Replay(path)
 

@@ -33,9 +33,10 @@ that checks sign-in cookies. Optional settings (environment variables):
 | Variable | In the container | Meaning |
 |---|---|---|
 | `TABLERAID_SAVE_DIR` | `/data/saves` | Where games in progress are saved; `off` keeps them in memory only. |
-| `TABLERAID_SAVE_DAYS` | 30 | Days a guest's untouched game is kept. Signed-in players' campaigns are kept for good. |
+| `TABLERAID_SAVE_DAYS` | 30 | Days a guest's untouched game, or a fight's replay, is kept. Signed-in players' campaigns are kept for good. |
+| `TABLERAID_LOG_DIR` | `/data/logs` | Where fight logs, which Watch Replay plays, are kept; `off` records none. About 35 KB for a 13-round fight. |
+| `TABLERAID_LOGS_PER_PLAYER` | 30 | Fights kept per browser, each listed only in the browser that played it. 0 gives one shared list that is never trimmed, of full logs (about 1 MB a fight) that `review_log.py` can read. |
 | `PLAYER_SITE` | `https://aphyerlight.com` | The site that signs players in. Only changed for testing. |
-| `TABLERAID_LOG_DIR` | `off` | Where detailed fight logs go. Off when hosted: they grow without limit, and Watch Replay lists every log to every visitor. |
 
 ## Running it
 

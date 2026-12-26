@@ -34,6 +34,7 @@ GameStateSnapshot pins), never over the GameLog, so undo/restart copies don't fo
 
 import datetime
 import functools
+import hashlib
 import inspect
 import json
 import os
@@ -135,6 +136,31 @@ def snapshot_state(session):
         'heroes': heroes,
         'boss_cards': _boss_cards(game_map.encounter),
     }
+
+
+def board_check(state):
+    """Short hash of a snapshot_state board (who is where, on what health), enough to tell
+    whether a replayed fight still matches the one that was logged."""
+    figures = sorted((f['id'], f['pos'], f['hp']) for f in state['figures'])
+    return hashlib.sha256(json.dumps(figures).encode()).hexdigest()[:12]
+
+
+# Set by a hosted server (api/main.py), which only needs log files for Watch Replay: write just
+# what a replay re-runs, with a board_check in place of each full board. A small fraction of the size,
+# but too little for review_log.py. The in-memory entries are always complete.
+REPLAY_ONLY_FILES = False
+_REPLAY_KINDS = {'fight_start', 'items', 'action', 'action_result', 'action_rejected', 'fight_end'}
+
+
+def _file_line(entry):
+    """The line an entry gets in the log file, or '' if it's left out."""
+    if REPLAY_ONLY_FILES:
+        if entry['kind'] not in _REPLAY_KINDS:
+            return ''
+        entry = {k: v for k, v in entry.items() if k not in ('seq', 'phase', 'pending_choice')}
+        if 'state' in entry:
+            entry['board'] = board_check(entry.pop('state'))
+    return json.dumps(entry, ensure_ascii=False) + '\n'
 
 
 def _hero_loadout(hero):
@@ -246,7 +272,7 @@ class GameLog:
             line = json.dumps(entry, default=_json_default, ensure_ascii=False)
             self.entries.append(json.loads(line))
             if self._file:
-                self._file.write(line + '\n')
+                self._file.write(_file_line(self.entries[-1]))
         if self._file:
             self._file.flush()
 
