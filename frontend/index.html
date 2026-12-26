@@ -3,9 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Tableraid</title>
+    <title>Tableraid | Aphyerlight games</title>
+    <meta name="description" content="Lead a party of heroes against raid bosses in a turn-based tactical battle game." />
+    <link rel="icon" href="https://aphyerlight.com/kit/v1/icon.svg" />
+    <!-- The bar shared by every game on the site. If it can't load, the game works without it -->
+    <style>
+      /* Only when kit.css doesn't load, leaving just the link: kit.css overrides all of this */
+      :root { --site-bar-height: 24px; }
+      site-bar { display: block; height: 24px; }
+      site-bar > a { color: inherit; }
+    </style>
+    <link rel="stylesheet" href="https://aphyerlight.com/kit/v1/kit.css" />
+    <script defer src="https://aphyerlight.com/kit/v1/kit.js"></script>
   </head>
   <body>
+    <site-bar game="Tableraid"><a href="https://aphyerlight.com/">Aphyerlight games</a></site-bar>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

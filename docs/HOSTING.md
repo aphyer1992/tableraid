@@ -7,7 +7,7 @@ only needs its address.
 ## For the website project
 
 - **Link to it, nothing more.** Give Tableraid its own subdomain (e.g. `tableraid.example.com`)
-  and put a normal link to it on the site. No shared code, database or login.
+  and put a normal link to it on the site. No shared code or database; sign-in is described below.
 - **It must be at the root of its address.** The page asks for `/api/...` and `/images/...`,
   so `example.com/tableraid` won't work without changes here.
 - **HTTPS is required.** Over plain `http://` (other than localhost) browsers withhold a
@@ -27,12 +27,14 @@ only needs its address.
 | Persistent disk at `/data` | Holds games in progress (a few KB to tens of KB each). Without it the app runs, but a deploy ends everyone's game. |
 | Health check path | `/api/health` |
 
-No secrets or API keys. Optional settings (environment variables):
+No secrets or API keys. The server must be able to reach `https://aphyerlight.com`, for the key
+that checks sign-in cookies. Optional settings (environment variables):
 
 | Variable | In the container | Meaning |
 |---|---|---|
 | `TABLERAID_SAVE_DIR` | `/data/saves` | Where games in progress are saved; `off` keeps them in memory only. |
-| `TABLERAID_SAVE_DAYS` | 30 | Days an untouched game is kept. |
+| `TABLERAID_SAVE_DAYS` | 30 | Days a guest's untouched game is kept. Signed-in players' campaigns are kept for good. |
+| `PLAYER_SITE` | `https://aphyerlight.com` | The site that signs players in. Only changed for testing. |
 | `TABLERAID_LOG_DIR` | `off` | Where detailed fight logs go. Off when hosted: they grow without limit, and Watch Replay lists every log to every visitor. |
 
 ## Running it
@@ -51,11 +53,26 @@ python -m uvicorn api.main:app
 The Docker build uses what's in the folder; a host that builds from GitHub sees only what's
 been committed and pushed, including `frontend/public/images/`.
 
+## The main site's bar and accounts
+
+Tableraid follows the games kit guide at https://aphyerlight.com/kit/v1/guide.md.
+
+- `frontend/index.html` loads the bar at the top of the page. Full-height screens subtract
+  `--site-bar-height`, which is 0 when the bar isn't there.
+- `player.py` is the main site's file, **copied unchanged**: replace it with a newer copy rather
+  than editing it. It reads the `player` cookie and says who is playing, or that it's a guest.
+- A signed-in player has one campaign, kept under their player id. Guests' campaigns, and all
+  single fights, belong to the browser tab.
+- On `localhost` everyone is a guest. `test_player_campaigns.py` signs its own cookies.
+
 ## What happens to games
 
 - **Restart or deploy:** fights and campaigns carry on where they were, on the player's next click.
 - **A deploy that changes the rules or numbers** a fight in progress has already used: that fight
   starts over from hero placement, with a message. Campaign progress is kept and it isn't a loss.
   How this works is described in `api/session_store.py`.
-- **Closing the browser tab:** the game is tied to the tab, so it can't be reopened. Players keep
-  a campaign by exporting its save string.
+- **Closing the browser tab:** a signed-in player's campaign is there next time, on any device.
+  A guest's campaign and any single fight are tied to the tab, so they can't be reopened; a guest
+  can export the campaign's save string first.
+- **Signing in partway through a guest campaign:** it becomes the player's. If they already have
+  one, the home screen lets them choose.

@@ -38,6 +38,9 @@ export const api = {
   campaignCreate: (roster) =>
     request('/campaign/create', { method: 'POST', body: JSON.stringify({ roster }) }),
   campaignState: () => request('/campaign/state'),
+  // Who is playing ({ player: { name } | null }) and their campaign, if any
+  campaignOpen: (use_tab_campaign = false) =>
+    request('/campaign/open', { method: 'POST', body: JSON.stringify({ use_tab_campaign }) }),
   campaignParty: (hero_ids) =>
     request('/campaign/party', { method: 'POST', body: JSON.stringify({ hero_ids }) }),
   campaignFightStart: (mode = 'normal') =>

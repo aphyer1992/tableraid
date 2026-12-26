@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { api } from '../api.js'
 
-export default function CampaignScreen({ campaignState, onAction, onFightStart, availableHeroes, error, loading }) {
+export default function CampaignScreen({ campaignState, onAction, onFightStart, onHome, signedIn, availableHeroes, error, loading }) {
   const { campaign } = campaignState
   const { week, runs, phase, roster, week_party, log } = campaign
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', gap: 16, padding: 24, background: '#0f0f1a', color: '#eee' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 'calc(100vh - var(--site-bar-height, 0px))', gap: 16, padding: 24, background: '#0f0f1a', color: '#eee' }}>
       <h1 style={{ fontSize: 28, letterSpacing: 3, margin: 0 }}>TABLERAID — Campaign</h1>
+      <button onClick={onHome} style={{ background: 'none', color: '#888', fontSize: 12, padding: 0 }}>← Main menu</button>
 
       {/* Week + boss progress */}
       <div style={{ fontSize: 14, color: '#aaa' }}>
@@ -59,7 +60,7 @@ export default function CampaignScreen({ campaignState, onAction, onFightStart, 
         ))}
       </div>
 
-      <SaveLoadPanel loading={loading} />
+      <SaveLoadPanel loading={loading} signedIn={signedIn} />
     </div>
   )
 }
@@ -348,7 +349,7 @@ function LootPanel({ roster, weekParty, pendingLoot, crafted, onAssign, loading 
   )
 }
 
-function SaveLoadPanel({ loading }) {
+function SaveLoadPanel({ loading, signedIn }) {
   const [saveStr, setSaveStr] = useState('')
   const [importStr, setImportStr] = useState('')
   const [importing, setImporting] = useState(false)
@@ -364,6 +365,7 @@ function SaveLoadPanel({ loading }) {
 
   const handleImport = async () => {
     if (!importStr) return
+    if (!window.confirm('Importing replaces your current campaign. Continue?')) return
     setImporting(true)
     try {
       await api.campaignImport(importStr)
@@ -377,6 +379,11 @@ function SaveLoadPanel({ loading }) {
 
   return (
     <div style={{ fontSize: 12, color: '#555', textAlign: 'center' }}>
+      <div style={{ color: '#888', marginBottom: 8 }}>
+        {signedIn
+          ? 'Saved to your account: it will be here next time you sign in.'
+          : 'You are playing as a guest, so this campaign is lost when you close the tab. To keep it, sign in or export a save.'}
+      </div>
       <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginBottom: 6 }}>
         <button
           onClick={handleExport}

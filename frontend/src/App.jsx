@@ -12,10 +12,17 @@ import { usePlayback } from './playback.jsx'
 import { canActivateHero } from './heroRules.js'
 import ReplayScreen from './components/ReplayScreen.jsx'
 
+// Set while this tab is showing its campaign, so a page refresh goes straight back to it
+const IN_CAMPAIGN_KEY = 'tableraid_in_campaign'
+
+const campaignMode = phase => (phase === 'fight' ? 'campaign_fight' : `campaign_${phase}`)
+
 export default function App() {
   const [mode, setMode] = useState('home')
   const [gameState, setGameState] = useState(null)
   const [campaignState, setCampaignState] = useState(null)
+  // From /campaign/open: the signed-in player's name, and the week of a guest campaign left in this tab
+  const [account, setAccount] = useState({ playerName: null, tabCampaignWeek: null })
   const [error, setError] = useState(null)
   const [meta, setMeta] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -28,18 +35,27 @@ export default function App() {
   const dragStartRef = useRef(null)  // cell where drag began (click on same cell = cancel)
   const pendingRef = useRef(null)    // pending_interaction set by 'move' response (avoids stale closure)
 
-  // Load available encounters + heroes on mount; also try to restore an existing campaign
+  // Takes the answer to /campaign/open; returns the campaign's phase, or null without one
+  const applyCampaignOpen = useCallback((res) => {
+    setAccount({ playerName: res.player?.name ?? null, tabCampaignWeek: res.tab_campaign_week })
+    setCampaignState(res.campaign ? { campaign: res.campaign, fight: res.fight } : null)
+    return res.campaign?.phase ?? null
+  }, [])
+
+  // Load available encounters + heroes on mount; also look for an existing campaign
   useEffect(() => {
     api.getMeta().then(setMeta).catch(console.error)
     api.getState().then(setGameState).catch(console.error)
-    api.campaignState().then(cs => {
-      if (cs?.campaign) {
-        setCampaignState(cs)
-        const phase = cs.campaign.phase
-        setMode(phase === 'fight' ? 'campaign_fight' : `campaign_${phase}`)
-      }
-    }).catch(() => {})
-  }, [])
+    api.campaignOpen().then(res => {
+      const phase = applyCampaignOpen(res)
+      if (phase && sessionStorage.getItem(IN_CAMPAIGN_KEY)) setMode(campaignMode(phase))
+    }).catch(console.error)
+  }, [applyCampaignOpen])
+
+  useEffect(() => {
+    if (mode.startsWith('campaign_') && mode !== 'campaign_setup') sessionStorage.setItem(IN_CAMPAIGN_KEY, '1')
+    else if (mode !== 'home') sessionStorage.removeItem(IN_CAMPAIGN_KEY)
+  }, [mode])
 
   const dispatch = useCallback(async (type, extra = {}) => {
     setError(null)
@@ -104,6 +120,11 @@ export default function App() {
     setError(null)
     setLoading(true)
     try {
+      // Ask again rather than trust this page: the campaign may have been started on another device
+      const current = await api.campaignOpen()
+      const phase = applyCampaignOpen(current)
+      if (phase && phase !== 'finished' && !window.confirm(
+        `You have a campaign in Week ${current.campaign.week}. Starting a new one replaces it for good. Continue?`)) return
       const cs = await api.campaignCreate(roster)
       setCampaignState(cs)
       setMode('campaign_hub')
@@ -113,6 +134,20 @@ export default function App() {
       setLoading(false)
     }
   }, [])
+
+  // Signed in with a campaign of their own, but this tab also has one played as a guest
+  const handleUseTabCampaign = useCallback(async () => {
+    if (!window.confirm("This replaces your saved campaign with the one you played as a guest. Continue?")) return
+    setError(null)
+    setLoading(true)
+    try {
+      applyCampaignOpen(await api.campaignOpen(true))
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setLoading(false)
+    }
+  }, [applyCampaignOpen])
 
   const handleCampaignAction = useCallback(async (actionName, payload = {}) => {
     setError(null)
@@ -289,6 +324,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return
+      if (e.target.closest?.('site-bar')) return
       const mapW = activeFight?.map?.width ?? 11
       const mapH = activeFight?.map?.height ?? 11
       const pending = activeFight?.pending_interaction
@@ -422,6 +458,12 @@ export default function App() {
         onCampaign={() => { setError(null); setMode('campaign_setup') }}
         onReplay={() => { setError(null); setMode('replay') }}
         onResume={fightInProgress ? () => { setError(null); setMode('single_game') } : null}
+        campaignWeek={campaignState?.campaign.week}
+        onContinueCampaign={() => { setError(null); setMode(campaignMode(campaignState.campaign.phase)) }}
+        tabCampaignWeek={account.tabCampaignWeek}
+        onUseTabCampaign={handleUseTabCampaign}
+        error={error}
+        loading={loading}
       />
     )
   }
@@ -460,6 +502,8 @@ export default function App() {
         campaignState={campaignState}
         onAction={handleCampaignAction}
         onFightStart={handleCampaignFightStart}
+        onHome={() => { setError(null); sessionStorage.removeItem(IN_CAMPAIGN_KEY); setMode('home') }}
+        signedIn={account.playerName != null}
         availableHeroes={meta.heroes}
         error={error}
         loading={loading}
@@ -536,7 +580,7 @@ export default function App() {
   ) : null
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - var(--site-bar-height, 0px))', overflow: 'hidden' }}>
       {campaignFightHeader}
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
       {/* Left: hero panel */}
@@ -626,7 +670,7 @@ export default function App() {
           </div>
         )}
 
-        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', alignItems: 'safe center', justifyContent: 'center', padding: 16 }}>
           {activeFight?.map && (
             <GameBoard
               mapData={activeFight.map}

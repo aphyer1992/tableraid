@@ -104,7 +104,12 @@ rather than becoming a formal base class.)
   from `effects_display.py`'s icon/color config, only including
   conditions/effects with a truthy nonzero value.
 - Sessions are in memory, keyed by a client-generated `session_id` UUID
-  (`sessions: dict[str, GameSession]` in `api/main.py`) — no auth, no database.
+  (`sessions: dict[str, GameSession]` in `api/main.py`) — no database.
+- **Players**: campaign routes take their key from the `campaign_id` dependency: `player:<id>`
+  if the main site's sign-in cookie checks out (`player.py`), else the tab's id. The page calls
+  `/api/campaign/open` when it loads, which says who is playing and moves a guest campaign to a
+  player who has just signed in. These campaigns are long-lived, so **don't rename or remove a
+  hero archetype or item id**: a campaign that uses it would no longer load.
 - **`session_store.py`**: saves each session to a JSON file after every command and
   loads it when a request asks for a tab that isn't in memory (after a restart, or
   an idle hour). A fight is saved as its seed, party, items and actions and rebuilt by

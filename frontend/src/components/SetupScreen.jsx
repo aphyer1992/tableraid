@@ -51,7 +51,7 @@ export default function SetupScreen({ meta, onStart, onBack, error, loading }) {
   return (
     <div style={{
       display: 'flex', flexDirection: 'column', alignItems: 'center',
-      justifyContent: 'center', minHeight: '100vh', gap: 24, padding: 40,
+      justifyContent: 'center', minHeight: 'calc(100vh - var(--site-bar-height, 0px))', gap: 24, padding: 40,
     }}>
       <h1 style={{ fontSize: 36, letterSpacing: 2 }}>TABLERAID</h1>
 

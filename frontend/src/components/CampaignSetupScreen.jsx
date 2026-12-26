@@ -11,7 +11,7 @@ export default function CampaignSetupScreen({ meta, onStart, onBack, error, load
   const removeSlot = () => roster.length > 1 && setRoster(r => r.slice(0, -1))
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', gap: 20, padding: 40, background: '#0f0f1a', color: '#eee' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 'calc(100vh - var(--site-bar-height, 0px))', gap: 20, padding: 40, background: '#0f0f1a', color: '#eee' }}>
       <h1 style={{ fontSize: 36, letterSpacing: 3, margin: 0 }}>TABLERAID</h1>
 
       <div style={{ background: '#16213e', padding: 28, borderRadius: 8, width: 380 }}>

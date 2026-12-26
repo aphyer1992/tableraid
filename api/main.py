@@ -12,7 +12,7 @@ import threading
 import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -29,7 +29,8 @@ from api.serializers import serialize_session, TraceStepRecorder
 from api.campaign_session import CampaignSession
 from api.campaign_serializer import serialize_campaign_response
 from api import replay as replay_mod
-from api.session_store import SessionStore, RESTARTED_NOTE
+from api.session_store import SessionStore, PLAYER_PREFIX, RESTARTED_NOTE
+from player import COOKIE_NAME, Player, player_from_cookie
 
 app = FastAPI(title="Tableraid API")
 
@@ -41,7 +42,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Per-browser-tab sessions, keyed by client-generated UUID. Everything here is also saved to
+# Per-browser-tab sessions, keyed by client-generated UUID; a signed-in player's campaign is
+# keyed by the player instead (see campaign_id). Everything here is also saved to
 # disk after each command (api/session_store.py) and loaded back when next asked for.
 sessions: dict[str, GameSession] = {}
 campaign_sessions: dict[str, CampaignSession] = {}
@@ -144,6 +146,45 @@ def find_campaign(session_id: str) -> Optional[CampaignSession]:
         if not loaded[1]:
             store.save('campaign', session_id, loaded[0])
     return campaign_sessions[session_id]
+
+
+# ---------------------------------------------------------------------------
+# Who is playing. Accounts belong to the main site (see player.py and docs/HOSTING.md)
+# ---------------------------------------------------------------------------
+
+NO_CAMPAIGN = "No campaign found. If you were signed in, sign in again to get back to yours."
+
+
+def tab_id(session_id: str = Query(...)) -> str:
+    """The browser tab's own id. It comes from the page, so it can't be let near players' keys."""
+    if session_id.startswith(PLAYER_PREFIX):
+        raise HTTPException(400, "Invalid session id")
+    return session_id
+
+
+# These two are dependencies, not helpers the routes call, so that they run before the route
+# takes the command lock: checking a cookie may fetch the main site's key.
+def current_player(request: Request) -> Optional[Player]:
+    """The signed-in player, or None for a guest."""
+    return player_from_cookie(request.cookies.get(COOKIE_NAME))
+
+
+def campaign_id(tab: str = Depends(tab_id), player: Optional[Player] = Depends(current_player)) -> str:
+    """What a campaign is kept under: the player if signed in, so it's there on their next
+    visit and on any device, else the tab."""
+    return PLAYER_PREFIX + player.id if player else tab
+
+
+def give_tab_campaign_to_player(tab: str, session_id: str):
+    """Move the campaign a guest played in this tab to the player they signed in as,
+    in place of any the player had."""
+    campaign = find_campaign(tab)
+    # On disk under the player before the tab's copy goes, so a failure can't lose it
+    if store.enabled and not store.save('campaign', session_id, campaign):
+        raise HTTPException(500, "Your campaign couldn't be saved to your account. It's still in this tab.")
+    campaign_sessions[session_id] = campaign
+    del campaign_sessions[tab]
+    store.delete('campaign', tab)
 
 
 def refuse_if_restarted(before, fight):
@@ -309,9 +350,34 @@ def _run_game_action(session: GameSession, req: ActionRequest):
             raise ValueError(f"Unknown action type: {req.type}")
 
 
+class CampaignOpenRequest(BaseModel):
+    use_tab_campaign: bool = False
+
+
+@app.post("/api/campaign/open")
+@one_at_a_time
+def campaign_open(req: CampaignOpenRequest, session_id: str = Depends(campaign_id), tab: str = Depends(tab_id),
+                  player: Optional[Player] = Depends(current_player)):
+    """What the page asks when it loads: who is playing, and their campaign if they have one.
+
+    A player who signs in partway through a guest campaign keeps it. If they already have one,
+    neither is touched: tab_campaign_week tells the page there's a choice to offer, and
+    use_tab_campaign makes the tab's campaign replace the player's."""
+    cs = find_campaign(session_id)
+    tab_campaign = find_campaign(tab) if player else None
+    if tab_campaign is not None and (cs is None or req.use_tab_campaign):
+        give_tab_campaign_to_player(tab, session_id)
+        cs, tab_campaign = tab_campaign, None
+    return {
+        'player': {'name': player.name} if player else None,
+        'tab_campaign_week': tab_campaign.week if tab_campaign is not None else None,
+        **(serialize_campaign_response(cs) if cs is not None else {'campaign': None, 'fight': None}),
+    }
+
+
 @app.post("/api/campaign/create")
 @command
-def campaign_create(req: CampaignCreateRequest, session_id: str = Query(...)):
+def campaign_create(req: CampaignCreateRequest, session_id: str = Depends(campaign_id)):
     cs = CampaignSession()
     try:
         cs.create(req.roster)
@@ -323,19 +389,19 @@ def campaign_create(req: CampaignCreateRequest, session_id: str = Query(...)):
 
 @app.get("/api/campaign/state")
 @one_at_a_time
-def campaign_state(session_id: str = Query(...)):
+def campaign_state(session_id: str = Depends(campaign_id)):
     cs = find_campaign(session_id)
     if cs is None:
-        raise HTTPException(404, "No campaign session found")
+        raise HTTPException(404, NO_CAMPAIGN)
     return serialize_campaign_response(cs)
 
 
 @app.post("/api/campaign/party")
 @command
-def campaign_party(req: CampaignPartyRequest, session_id: str = Query(...)):
+def campaign_party(req: CampaignPartyRequest, session_id: str = Depends(campaign_id)):
     cs = find_campaign(session_id)
     if cs is None:
-        raise HTTPException(404, "No campaign session found")
+        raise HTTPException(404, NO_CAMPAIGN)
     try:
         cs.select_party(req.hero_ids)
     except ValueError as e:
@@ -345,10 +411,10 @@ def campaign_party(req: CampaignPartyRequest, session_id: str = Query(...)):
 
 @app.post("/api/campaign/fight/start")
 @command
-def campaign_fight_start(req: CampaignFightStartRequest = None, session_id: str = Query(...)):
+def campaign_fight_start(req: CampaignFightStartRequest = None, session_id: str = Depends(campaign_id)):
     cs = find_campaign(session_id)
     if cs is None:
-        raise HTTPException(404, "No campaign session found")
+        raise HTTPException(404, NO_CAMPAIGN)
     try:
         cs.start_fight(req.mode if req else 'normal')
     except ValueError as e:
@@ -358,10 +424,12 @@ def campaign_fight_start(req: CampaignFightStartRequest = None, session_id: str 
 
 @app.post("/api/campaign/fight/action")
 @command
-def campaign_fight_action(req: ActionRequest, session_id: str = Query(...)):
+def campaign_fight_action(req: ActionRequest, session_id: str = Depends(campaign_id)):
     in_memory = campaign_sessions.get(session_id)
     cs = find_campaign(session_id)
-    if cs is None or cs.current_fight is None:
+    if cs is None:
+        raise HTTPException(404, NO_CAMPAIGN)
+    if cs.current_fight is None:
         raise HTTPException(400, "No active campaign fight")
     refuse_if_restarted(in_memory, cs.current_fight)
     parts = [req.type]
@@ -383,10 +451,10 @@ def campaign_fight_action(req: ActionRequest, session_id: str = Query(...)):
 
 @app.post("/api/campaign/loot/assign")
 @command
-def campaign_loot_assign(req: CampaignLootAssignRequest, session_id: str = Query(...)):
+def campaign_loot_assign(req: CampaignLootAssignRequest, session_id: str = Depends(campaign_id)):
     cs = find_campaign(session_id)
     if cs is None:
-        raise HTTPException(404, "No campaign session found")
+        raise HTTPException(404, NO_CAMPAIGN)
     try:
         cs.assign_loot(req.assignments)
     except ValueError as e:
@@ -396,10 +464,10 @@ def campaign_loot_assign(req: CampaignLootAssignRequest, session_id: str = Query
 
 @app.post("/api/campaign/fight/resign")
 @command
-def campaign_fight_resign(session_id: str = Query(...)):
+def campaign_fight_resign(session_id: str = Depends(campaign_id)):
     cs = find_campaign(session_id)
     if cs is None:
-        raise HTTPException(404, "No campaign session found")
+        raise HTTPException(404, NO_CAMPAIGN)
     try:
         cs.resign_fight()
     except ValueError as e:
@@ -409,10 +477,10 @@ def campaign_fight_resign(session_id: str = Query(...)):
 
 @app.post("/api/campaign/fight/farm")
 @command
-def campaign_fight_farm(req: CampaignFightStartRequest = None, session_id: str = Query(...)):
+def campaign_fight_farm(req: CampaignFightStartRequest = None, session_id: str = Depends(campaign_id)):
     cs = find_campaign(session_id)
     if cs is None:
-        raise HTTPException(404, "No campaign session found")
+        raise HTTPException(404, NO_CAMPAIGN)
     try:
         cs.farm_fight(req.mode if req else 'normal')
     except ValueError as e:
@@ -422,10 +490,10 @@ def campaign_fight_farm(req: CampaignFightStartRequest = None, session_id: str =
 
 @app.post("/api/campaign/week/end")
 @command
-def campaign_week_end(session_id: str = Query(...)):
+def campaign_week_end(session_id: str = Depends(campaign_id)):
     cs = find_campaign(session_id)
     if cs is None:
-        raise HTTPException(404, "No campaign session found")
+        raise HTTPException(404, NO_CAMPAIGN)
     try:
         cs.end_week()
     except ValueError as e:
@@ -435,10 +503,10 @@ def campaign_week_end(session_id: str = Query(...)):
 
 @app.post("/api/campaign/roster/add")
 @command
-def campaign_roster_add(req: CampaignRosterAddRequest, session_id: str = Query(...)):
+def campaign_roster_add(req: CampaignRosterAddRequest, session_id: str = Depends(campaign_id)):
     cs = find_campaign(session_id)
     if cs is None:
-        raise HTTPException(404, "No campaign session found")
+        raise HTTPException(404, NO_CAMPAIGN)
     try:
         cs.add_roster_hero(req.archetype)
     except ValueError as e:
@@ -448,16 +516,16 @@ def campaign_roster_add(req: CampaignRosterAddRequest, session_id: str = Query(.
 
 @app.get("/api/campaign/export")
 @one_at_a_time
-def campaign_export(session_id: str = Query(...)):
+def campaign_export(session_id: str = Depends(campaign_id)):
     cs = find_campaign(session_id)
     if cs is None:
-        raise HTTPException(404, "No campaign session found")
+        raise HTTPException(404, NO_CAMPAIGN)
     return {'save_string': cs.export_save()}
 
 
 @app.post("/api/campaign/import")
 @command
-def campaign_import(req: CampaignImportRequest, session_id: str = Query(...)):
+def campaign_import(req: CampaignImportRequest, session_id: str = Depends(campaign_id)):
     try:
         cs = CampaignSession.from_save(req.save_string)
     except ValueError as e:

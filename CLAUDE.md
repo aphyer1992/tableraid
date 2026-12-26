@@ -33,6 +33,7 @@ python test_events.py       # event system
 python test_combat_meter.py # Recount-style damage/healing meter (combat_meter.py)
 python test_restart.py      # undo / restart round restores the whole fight (dead minions, listeners)
 python test_session_store.py # fights and campaigns survive a server restart (api/session_store.py)
+python test_player_campaigns.py # signed-in players' campaigns (player.py cookie, /api/campaign/open)
 python test_como_items.py   # Comorragh loot items (Pain and Suffering set, Hellchargers, ...)
 python test_sael_items.py   # Sa'el loot items (Icicle Shards)
 python test_campaign_modes.py # normal/heroic encounters, single-fight items, campaign runs + final fight
@@ -67,7 +68,7 @@ There's no single "run all tests" entrypoint — run the test files individually
 
 ### API / web layer (`api/`)
 
-`GameSession` (one `Map` + heroes for a single fight) exposes `action_*` methods that the FastAPI routes in `api/main.py` call. `GameController` implements the engine's duck-typed controller interface: instead of drawing anything, it stores a `pending_interaction` dict describing what the player needs to click next, which `action_select` resolves. `CampaignSession` sits above single fights: roster, week, boss order, loot. Sessions live in memory (`sessions: dict[str, GameSession]`), keyed by client-generated UUID, and `session_store.py` saves each one to `saves/` after every command so it survives a server restart — no auth, no database. Routes that change a game use `@command`, ones that only read use `@one_at_a_time`; a test that imports `api.main` should set `TABLERAID_SAVE_DIR=off` first. Full details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+`GameSession` (one `Map` + heroes for a single fight) exposes `action_*` methods that the FastAPI routes in `api/main.py` call. `GameController` implements the engine's duck-typed controller interface: instead of drawing anything, it stores a `pending_interaction` dict describing what the player needs to click next, which `action_select` resolves. `CampaignSession` sits above single fights: roster, week, boss order, loot. Sessions live in memory (`sessions: dict[str, GameSession]`), keyed by client-generated UUID, and `session_store.py` saves each one to `saves/` after every command so it survives a server restart — no database. A signed-in player's campaign is keyed by player instead (`campaign_id` in `api/main.py`); accounts belong to the main site, and `player.py` is its file, copied unchanged. Routes that change a game use `@command`, ones that only read use `@one_at_a_time`; a test that imports `api.main` should set `TABLERAID_SAVE_DIR=off` first. Full details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ### Frontend (`frontend/src/`)
 

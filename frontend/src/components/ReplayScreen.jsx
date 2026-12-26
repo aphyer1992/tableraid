@@ -95,7 +95,7 @@ export default function ReplayScreen({ onBack }) {
   // ---------------------------------------------------------------- picker
   if (!meta) {
     return (
-      <div style={{ minHeight: '100vh', background: '#0f0f1a', color: '#eee', padding: 32 }}>
+      <div style={{ minHeight: 'calc(100vh - var(--site-bar-height, 0px))', background: '#0f0f1a', color: '#eee', padding: 32 }}>
         <div style={{ maxWidth: 820, margin: '0 auto' }}>
           <button onClick={onBack} style={{ background: '#333', color: '#ccc', marginBottom: 16 }}>← Back</button>
           <h2 style={{ marginBottom: 6 }}>Watch a replay</h2>
@@ -147,7 +147,7 @@ export default function ReplayScreen({ onBack }) {
   const btn = { background: '#333', color: '#eee', padding: '4px 10px' }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - var(--site-bar-height, 0px))', overflow: 'hidden' }}>
       <div style={{ background: '#0a0a14', borderBottom: '1px solid #333', padding: '6px 12px', display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, flexWrap: 'wrap' }}>
         <button onClick={() => { setMeta(null); setFrame(null); setPlaying(false); playback.skip() }} style={btn}>← Logs</button>
         <strong style={{ color: '#f1c40f', marginRight: 8 }}>Replay: {meta.encounter}</strong>
@@ -187,7 +187,7 @@ export default function ReplayScreen({ onBack }) {
           <HeroPanel heroes={fight?.heroes} phase={fight?.phase} pending={null} dispatch={noop} loading={true} undoAvailable={false} />
         </div>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-          <div style={{ flex: 1, overflowY: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div style={{ flex: 1, overflowY: 'auto', display: 'flex', alignItems: 'safe center', justifyContent: 'center', padding: 16 }}>
             {fight?.map && (
               <GameBoard
                 mapData={fight.map}

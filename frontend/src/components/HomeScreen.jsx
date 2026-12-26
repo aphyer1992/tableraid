@@ -1,6 +1,9 @@
-export default function HomeScreen({ onSingle, onCampaign, onReplay, onResume }) {
+export default function HomeScreen({
+  onSingle, onCampaign, onReplay, onResume,
+  campaignWeek, onContinueCampaign, tabCampaignWeek, onUseTabCampaign, error, loading,
+}) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', gap: 24, background: '#0f0f1a', color: '#eee' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 'calc(100vh - var(--site-bar-height, 0px))', gap: 24, background: '#0f0f1a', color: '#eee' }}>
       <h1 style={{ fontSize: 48, letterSpacing: 4, margin: 0 }}>TABLERAID</h1>
       <p style={{ color: '#666', fontSize: 14, margin: 0 }}>Choose a mode to begin</p>
       {onResume && (
@@ -11,7 +14,28 @@ export default function HomeScreen({ onSingle, onCampaign, onReplay, onResume })
           Resume Fight
         </button>
       )}
-      <div style={{ display: 'flex', gap: 16, marginTop: 8 }}>
+      {campaignWeek != null && (
+        <button
+          onClick={onContinueCampaign}
+          style={{ background: '#1e6b3a', color: '#fff', padding: '14px 40px', fontSize: 16, borderRadius: 4, border: 'none', cursor: 'pointer' }}
+        >
+          Continue Campaign (Week {campaignWeek})
+        </button>
+      )}
+      {tabCampaignWeek != null && (
+        <div style={{ color: '#aaa', fontSize: 13, textAlign: 'center' }}>
+          You also played a campaign as a guest in this tab (Week {tabCampaignWeek}).{' '}
+          <button
+            onClick={onUseTabCampaign}
+            disabled={loading}
+            style={{ background: '#2c3e50', color: '#ccc', fontSize: 12 }}
+          >
+            Keep that one instead
+          </button>
+        </div>
+      )}
+      {error && <div style={{ color: '#f66', fontSize: 13 }}>{error}</div>}
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 16, marginTop: 8 }}>
         <button
           onClick={onSingle}
           style={{ background: '#2471a3', color: '#fff', padding: '14px 40px', fontSize: 16, borderRadius: 4, border: 'none', cursor: 'pointer' }}
@@ -22,7 +46,7 @@ export default function HomeScreen({ onSingle, onCampaign, onReplay, onResume })
           onClick={onCampaign}
           style={{ background: '#922b21', color: '#fff', padding: '14px 40px', fontSize: 16, borderRadius: 4, border: 'none', cursor: 'pointer' }}
         >
-          Campaign
+          {campaignWeek != null ? 'New Campaign' : 'Campaign'}
         </button>
         <button
           onClick={onReplay}

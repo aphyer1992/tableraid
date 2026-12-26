@@ -7,6 +7,8 @@ One small JSON file per game, rewritten after every command:
   <id>.campaign.json  a campaign, including the fight in progress and unassigned loot
 <id> is a hash of the browser tab's session id: that id is all a player needs to control
 their game, and it comes from the client, so it's never used as a file name directly.
+A signed-in player's campaign is player-<hash of the player's id>.campaign.json instead,
+and is kept for good.
 
 A fight is a web of live objects and closures, so it isn't saved as such. The save holds
 what a game log holds: the seed, party, items and every player action. Loading re-runs
@@ -18,7 +20,7 @@ placement, with a message, rather than resumed in a state the player never saw.
 Settings (environment variables):
   TABLERAID_SAVE_DIR   folder for the saves; 'off' keeps games in memory only.
                        Default: saves/ in the repo.
-  TABLERAID_SAVE_DAYS  days an untouched save is kept (default 30).
+  TABLERAID_SAVE_DAYS  days a guest's untouched save is kept (default 30).
 """
 
 import contextlib
@@ -34,6 +36,9 @@ from game_log import snapshot_state
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SAVE_VERSION = 1
+
+# Starts the id of a game that belongs to a signed-in player rather than a browser tab
+PLAYER_PREFIX = 'player:'
 
 # Keys of a game log 'action' entry that aren't the action's own arguments
 _LOG_ENTRY_KEYS = ('seq', 'kind', 'round', 'phase', 'action', 'type')
@@ -182,6 +187,8 @@ class SessionStore:
 
     def _path(self, kind: str, session_id: str) -> str:
         name = hashlib.sha256(session_id.encode()).hexdigest()
+        if session_id.startswith(PLAYER_PREFIX):
+            name = 'player-' + name
         return os.path.join(self.save_dir, f'{name}.{kind}.json')
 
     def save(self, kind: str, session_id: str, game) -> bool:
@@ -223,12 +230,19 @@ class SessionStore:
             os.replace(path, path + '.bad')
         return None
 
+    def delete(self, kind: str, session_id: str):
+        if self.enabled:
+            with contextlib.suppress(OSError):
+                os.remove(self._path(kind, session_id))
+
     def purge(self):
-        """Delete saves nobody has touched for keep_days."""
+        """Delete guests' saves nobody has touched for keep_days."""
         if not self.enabled:
             return
         cutoff = time.time() - self.keep_days * 86400
         for entry in os.scandir(self.save_dir):
+            if entry.name.startswith('player-'):
+                continue
             if entry.name.endswith(('.fight.json', '.campaign.json', '.bad', '.tmp')):
                 with contextlib.suppress(OSError):
                     if entry.stat().st_mtime < cutoff:

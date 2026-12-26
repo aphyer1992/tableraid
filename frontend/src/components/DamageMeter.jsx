@@ -87,9 +87,10 @@ export default function DamageMeter({ meter, round }) {
     function onMove(e) {
       if (!drag.current) return
       const { dx, dy, w, h } = drag.current
+      const game = document.getElementById('root').getBoundingClientRect()  // the window, less the site bar
       setPos({
         left: Math.min(Math.max(0, e.clientX - dx), window.innerWidth - w),
-        top: Math.min(Math.max(0, e.clientY - dy), window.innerHeight - h),
+        top: Math.min(Math.max(game.top, e.clientY - dy), game.bottom - h),
       })
     }
     function onUp() { drag.current = null }
@@ -106,7 +107,7 @@ export default function DamageMeter({ meter, round }) {
   const mode = MODES[modeIdx % MODES.length]
   const rounds = Math.max(1, round || 1)
   const placement = pos
-    ? { left: pos.left, top: pos.top }
+    ? { left: pos.left, top: `max(${pos.top}px, var(--site-bar-height, 0px))` }
     : { right: 232, bottom: 92 }  // bottom-right of the board, clear of the boss panel and log
 
   function startDrag(e) {

@@ -163,27 +163,30 @@ def test_life_tap():
 
 
 def test_arcane_blast_stacks():
+    # How stacks behave, not the damage and cost numbers, which are still being balanced
     s = make_session(['Arcanist'])
     ar, b = s._get_hero('Arcanist'), boss(s)
     never_blocks(b)
     move_next_to(s, ar.figure, b.position, 4)
     blast = ar.abilities[2]
     s.action_activate_hero('Arcanist')
-    assert blast.effective_cost() == 1
+    first_cost = blast.effective_cost()
     hp = b.current_health
     cast(s, 'Arcanist', 'Arcane Blast'); pick(s, b)
-    assert hp - b.current_health == 5
+    first_damage = hp - b.current_health
+    assert first_damage > 0
     assert ar.figure.get_effect('uncontrolled_power') == 1
-    assert blast.effective_cost() == 2
-    assert serialize_session(s)['heroes'][0]['abilities'][2]['effective_cost'] == 2
+    second_cost = blast.effective_cost()
+    assert second_cost > first_cost
+    assert serialize_session(s)['heroes'][0]['abilities'][2]['effective_cost'] == second_cost
 
     s.map.begin_hero_turn()
     ar.current_energy = 5
     s.action_activate_hero('Arcanist')
     hp = b.current_health
     cast(s, 'Arcanist', 'Arcane Blast'); pick(s, b)
-    assert hp - b.current_health == 7
-    assert ar.current_energy == 3 and blast.effective_cost() == 3
+    assert hp - b.current_health > first_damage
+    assert ar.current_energy == 5 - second_cost and blast.effective_cost() > second_cost
     # cancelling the target pick doesn't add a stack
     s.map.begin_hero_turn()
     s.action_activate_hero('Arcanist')
@@ -196,7 +199,7 @@ def test_arcane_blast_stacks():
     # a basic attack clears the stacks
     s.action_basic_attack('Arcanist'); pick(s, b)
     assert ar.figure.get_effect('uncontrolled_power', 0) == 0
-    assert blast.effective_cost() == 1
+    assert blast.effective_cost() == first_cost
     print("✓ test_arcane_blast_stacks")
 
 
