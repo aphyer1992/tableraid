@@ -16,6 +16,7 @@ const EMPTY = new Set()
 
 export default function ReplayScreen({ onBack }) {
   const [logs, setLogs] = useState(null)
+  const [perPlayer, setPerPlayer] = useState(0)
   const [meta, setMeta] = useState(null)
   const [frame, setFrame] = useState(null)
   const [playing, setPlaying] = useState(false)
@@ -26,7 +27,7 @@ export default function ReplayScreen({ onBack }) {
   const playback = usePlayback(1 / speed)
 
   useEffect(() => {
-    api.replayLogs().then(r => setLogs(r.logs)).catch(e => setError(e.message))
+    api.replayLogs().then(r => { setLogs(r.logs); setPerPlayer(r.per_player) }).catch(e => setError(e.message))
   }, [])
 
   const call = useCallback(async (fn, animate) => {
@@ -100,12 +101,14 @@ export default function ReplayScreen({ onBack }) {
           <button onClick={onBack} style={{ background: '#333', color: '#ccc', marginBottom: 16 }}>← Back</button>
           <h2 style={{ marginBottom: 6 }}>Watch a replay</h2>
           <p style={{ color: '#888', fontSize: 13, marginBottom: 16 }}>
-            Fights from <code>logs/</code> and playtester games from <code>playtest_runs/</code>.
-            Logs recorded before replays were added have no dice seed and can't be replayed.
+            {perPlayer ? `The last ${perPlayer} fights played in this browser.` : <>
+              Fights from <code>logs/</code> and playtester games from <code>playtest_runs/</code>.
+              Logs recorded before replays were added have no dice seed and can't be replayed.
+            </>}
           </p>
           {error && <div style={{ color: '#f66', marginBottom: 12 }}>{error}</div>}
           {busy && <div style={{ color: '#aaa', marginBottom: 12 }}>Loading…</div>}
-          {!logs ? <div>Loading logs…</div> : logs.length === 0 ? <div>No logs found.</div> : (
+          {!logs ? <div>Loading logs…</div> : logs.length === 0 ? <div>No fights recorded yet.</div> : (
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
               <thead>
                 <tr style={{ color: '#888', textAlign: 'left' }}>

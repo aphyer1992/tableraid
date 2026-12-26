@@ -12,7 +12,7 @@ import threading
 import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -21,17 +21,22 @@ from typing import Optional
 from api.game_session import GameSession
 import api.game_session as _game_session_module
 
-# The web app logs every fight to logs/<time>_<encounter>.jsonl (see game_log.py / review_log.py)
-if _game_session_module.DEFAULT_LOG_DIR is None:
-    _game_session_module.DEFAULT_LOG_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'logs')
 import combat_trace
+import game_log
 from api.serializers import serialize_session, TraceStepRecorder
 from api.campaign_session import CampaignSession
 from api.campaign_serializer import serialize_campaign_response
 from api import replay as replay_mod
+from api.player_logs import PlayerLogs, player_id
 from api.session_store import SessionStore, RESTARTED_NOTE
 
-app = FastAPI(title="Tableraid API")
+
+async def identify_player(x_player_id: Optional[str] = Header(None)):
+    # async on purpose: a plain function would run on another thread and set only its copy
+    player_id.set(x_player_id)
+
+
+app = FastAPI(title="Tableraid API", dependencies=[Depends(identify_player)])
 
 app.add_middleware(
     CORSMiddleware,
@@ -46,6 +51,10 @@ app.add_middleware(
 sessions: dict[str, GameSession] = {}
 campaign_sessions: dict[str, CampaignSession] = {}
 store = SessionStore.from_env()
+
+# Every fight is logged to <time>_<encounter>.jsonl (see game_log.py / review_log.py)
+player_logs = PlayerLogs.from_env()
+game_log.REPLAY_ONLY_FILES = player_logs.per_player > 0
 
 # Tabs nobody has used for a while are dropped from memory: games after IDLE_SECONDS (they stay
 # on disk; if saving is off they're kept), replays, which aren't saved, after a day.
@@ -72,6 +81,8 @@ def _locked(route, save):
         with _command_lock:
             if session_id is not None:
                 _last_used[session_id] = time.monotonic()
+            # Where a fight started by this request is logged; the lock makes this safe
+            _game_session_module.DEFAULT_LOG_DIR = player_logs.current_dir()
             sweep_idle_sessions()
             try:
                 return route(*args, **kwargs)
@@ -106,7 +117,7 @@ def _close_log(fight):
 
 
 def sweep_idle_sessions():
-    """Every SWEEP_SECONDS, drop idle tabs from memory and delete expired saves."""
+    """Every SWEEP_SECONDS, drop idle tabs from memory and delete expired saves and logs."""
     global _last_sweep
     now = time.monotonic()
     if now - _last_sweep < SWEEP_SECONDS:
@@ -122,6 +133,7 @@ def sweep_idle_sessions():
             if session_id not in sessions and session_id not in campaign_sessions:
                 del _last_used[session_id]
     store.purge()
+    player_logs.purge()
 
 
 def get_session(session_id: str) -> GameSession:
@@ -490,14 +502,15 @@ def get_replay(session_id: str):
 
 @app.get("/api/replay/logs")
 def replay_logs():
-    return {'logs': replay_mod.list_logs()}
+    # per_player: how many of this browser's fights are kept, or 0 if the list is everyone's
+    return {'logs': replay_mod.list_logs(player_logs.current_dir()), 'per_player': player_logs.per_player}
 
 
 @app.post("/api/replay/load")
 @one_at_a_time
 def replay_load(req: ReplayLoadRequest, session_id: str = Query(...)):
     try:
-        r = replay_mod.open_replay(req.file)
+        r = replay_mod.open_replay(req.file, player_logs.current_dir())
     except FileNotFoundError:
         raise HTTPException(404, f"No such log: {req.file}")
     except ValueError as e:
