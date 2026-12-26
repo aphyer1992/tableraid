@@ -8,6 +8,7 @@ Run with:  python test_player_logs.py
 
 import contextlib
 import io
+import json
 import os
 import sys
 import tempfile
@@ -55,6 +56,16 @@ def test_players_see_only_their_own():
     while not (frame := as_player('ann', server.replay_step, 'ann-tab'))['done']:
         pass
     assert frame['diverged_at'] is None
+    # the file holds only what the replay needed, and a changed board is still noticed
+    path = os.path.join(as_player('ann', server.player_logs.current_dir), load.file)
+    with open(path, encoding='utf-8') as f:
+        text = f.read()
+    assert '"state"' not in text and len(text) < 2000, len(text)
+    last = [json.loads(line) for line in text.splitlines()][-1]
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(text.replace(last['board'], 'different'))
+    as_player('ann', server.replay_load, load, 'ann-tab')
+    assert as_player('ann', server.replay_seek, server.ReplaySeekRequest(index=2), 'ann-tab')['diverged_at'] == 1
     for stranger in ('bob', None, '../ann'):
         try:
             as_player(stranger, server.replay_load, load, 'bob-tab')

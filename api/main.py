@@ -22,6 +22,7 @@ from api.game_session import GameSession
 import api.game_session as _game_session_module
 
 import combat_trace
+import game_log
 from api.serializers import serialize_session, TraceStepRecorder
 from api.campaign_session import CampaignSession
 from api.campaign_serializer import serialize_campaign_response
@@ -53,6 +54,7 @@ store = SessionStore.from_env()
 
 # Every fight is logged to <time>_<encounter>.jsonl (see game_log.py / review_log.py)
 player_logs = PlayerLogs.from_env()
+game_log.REPLAY_ONLY_FILES = player_logs.per_player > 0
 
 # Tabs nobody has used for a while are dropped from memory: games after IDLE_SECONDS (they stay
 # on disk; if saving is off they're kept), replays, which aren't saved, after a day.

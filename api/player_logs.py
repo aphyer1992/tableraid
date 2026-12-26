@@ -3,8 +3,8 @@ Where fight logs go, and whose they are. Watch Replay (api/replay.py) plays thes
 
 By default every fight is logged to one folder and Watch Replay lists all of it, which suits
 a copy running on your own computer. When hosted for other people, TABLERAID_LOGS_PER_PLAYER
-gives each browser its own subfolder, so players see only their own fights, and old logs are
-deleted. A browser is known by a random id it keeps and sends as X-Player-Id (frontend/src/
+gives each browser its own subfolder, so players see only their own fights. Old logs are
+deleted, and logs hold only what a replay needs (game_log.REPLAY_ONLY_FILES). A browser is known by a random id it keeps and sends as X-Player-Id (frontend/src/
 api.js); the folder is named after a hash of it, because it comes from the client.
 
 Settings (environment variables):

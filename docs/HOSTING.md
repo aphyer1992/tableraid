@@ -33,8 +33,8 @@ No secrets or API keys. Optional settings (environment variables):
 |---|---|---|
 | `TABLERAID_SAVE_DIR` | `/data/saves` | Where games in progress are saved; `off` keeps them in memory only. |
 | `TABLERAID_SAVE_DAYS` | 30 | Days an untouched game, or a fight's replay, is kept. |
-| `TABLERAID_LOG_DIR` | `/data/logs` | Where fight logs, which Watch Replay plays, are kept; `off` records none. About 100 KB for a 7-round fight. |
-| `TABLERAID_LOGS_PER_PLAYER` | 30 | Fights kept per browser, each listed only in the browser that played it. 0 gives one shared list that is never trimmed. |
+| `TABLERAID_LOG_DIR` | `/data/logs` | Where fight logs, which Watch Replay plays, are kept; `off` records none. About 35 KB for a 13-round fight. |
+| `TABLERAID_LOGS_PER_PLAYER` | 30 | Fights kept per browser, each listed only in the browser that played it. 0 gives one shared list that is never trimmed, of full logs (about 1 MB a fight) that `review_log.py` can read. |
 
 ## Running it
 

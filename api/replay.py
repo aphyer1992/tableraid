@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import combat_trace
 from api.game_session import GameSession
 from api.serializers import serialize_session, TraceStepRecorder
-from game_log import snapshot_state
+from game_log import board_check, snapshot_state
 from items import ITEM_REGISTRY
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -77,11 +77,6 @@ def list_logs(log_dir):
         except Exception:
             continue
     return out
-
-
-def _board_signature(state):
-    return sorted((f.get('id'), tuple(f['pos']) if f.get('pos') else None, f.get('hp'))
-                  for f in state.get('figures', []))
 
 
 def _action_label(a):
@@ -148,7 +143,7 @@ class Replay:
             if (expected['kind'] == 'action_rejected') != (error is not None):
                 self.diverged_at = self.position
             elif expected['kind'] == 'action_result' and \
-                    _board_signature(expected['state']) != _board_signature(snapshot_state(self.session)):
+                    (expected.get('board') or board_check(expected['state'])) != board_check(snapshot_state(self.session)):
                 self.diverged_at = self.position
         self.position += 1
         return a, recorder.steps, error
