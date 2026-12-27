@@ -8,6 +8,12 @@ from combat_helpers import aoe_attack_all_heroes, aoe_attack
 from encounters.enemy_ai import basic_action, choose_target_hero, make_enemy_move
 
 
+SHADOW_STRIKE_DAMAGE = 3    # Ash Walker at full health, Elemental
+LIFE_SIPHON_DAMAGE = 1      # Ash Walker once damaged, Elemental; heals it
+FLAMECALLER_THRESHOLD = 3   # power counters a Flamecaller needs to hit everyone
+FLAMECALLER_DAMAGE = 1      # Elemental, to all heroes
+
+
 def activate_blade_storms(encounter, map, minion_type_value):
     """Activate all Blade Storm minions - Bleed applied via listener when target drops below half HP"""
     for minion in map.get_figures_by_type(FigureType.MINION):
@@ -31,7 +37,7 @@ def activate_axe_fiends(encounter, map, minion_type_value):
             attack_range = minion.get_effect('extended_range', 1)
             
             # Attack all heroes within range
-            aoe_attack(minion, map, range=attack_range, physical_damage=2, target_type=FigureType.HERO)
+            aoe_attack(minion, map, range=attack_range, physical_damage=minion.physical_dmg, target_type=FigureType.HERO)
             
             if attack_range > 1:
                 print(f"{minion.name} whirls their axe, hitting all heroes within {attack_range} spaces!")
@@ -57,12 +63,12 @@ def activate_ash_walkers(encounter, map, minion_type_value):
                 if minion.current_health == minion.max_health:
                     # Full HP: Shadow Strike - 3 elemental damage
                     print(f"{minion.name} uses Shadow Strike!")
-                    damage_amount = 3
+                    damage_amount = SHADOW_STRIKE_DAMAGE
                     is_life_siphon = False
                 else:
                     # Damaged: Life Siphon - 1 elemental damage, heal for damage dealt
                     print(f"{minion.name} uses Life Siphon!")
-                    damage_amount = 1
+                    damage_amount = LIFE_SIPHON_DAMAGE
                     is_life_siphon = True
                 
                 # Deal damage to primary target
@@ -101,8 +107,8 @@ def activate_flamecallers(encounter, map, minion_type_value):
             print(f"{minion.name} gains a power counter (now at {current_counters})")
             
             # If at 3+ counters, deal 1 elemental damage to all heroes
-            if current_counters >= 3:
-                heroes = aoe_attack_all_heroes(minion, map, elemental_damage=1)
+            if current_counters >= FLAMECALLER_THRESHOLD:
+                heroes = aoe_attack_all_heroes(minion, map, elemental_damage=FLAMECALLER_DAMAGE)
                 if heroes:
                     print(f"{minion.name} unleashes flames at all heroes!")
 

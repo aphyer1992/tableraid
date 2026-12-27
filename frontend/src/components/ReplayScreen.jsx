@@ -194,6 +194,7 @@ export default function ReplayScreen({ onBack }) {
             {fight?.map && (
               <GameBoard
                 mapData={fight.map}
+                figureNotes={fight.figure_notes}
                 playback={playback}
                 validCoords={EMPTY}
                 pendingType={null}
@@ -209,7 +210,7 @@ export default function ReplayScreen({ onBack }) {
           </div>
         </div>
         <div style={{ width: 220, overflowY: 'auto', background: '#16213e', borderLeft: '1px solid #333' }}>
-          <BossPanel bossDisplay={fight?.boss_display} phase={fight?.phase} pending={null} dispatch={noop} loading={true} mapRound={currentRound} />
+          <BossPanel encounter={fight?.encounter} bossDisplay={fight?.boss_display} phase={fight?.phase} pending={null} dispatch={noop} loading={true} mapRound={currentRound} />
         </div>
       </div>
       {fight?.phase !== 'placement' && <DamageMeter meter={fight?.meter} round={currentRound} />}

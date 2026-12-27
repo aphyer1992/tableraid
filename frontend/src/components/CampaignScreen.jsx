@@ -1,14 +1,21 @@
 import { useState } from 'react'
 import { api } from '../api.js'
+import { tip } from './Tooltip.jsx'
+import { HeroClassInfo, ItemLines, SLOT_LABEL, itemsConflict } from './Info.jsx'
+import { HelpButton, EncyclopediaButton } from './Guide.jsx'
 
-export default function CampaignScreen({ campaignState, onAction, onFightStart, onHome, signedIn, availableHeroes, error, loading }) {
+export default function CampaignScreen({ campaignState, onAction, onFightStart, onHome, signedIn, availableHeroes, heroClasses, error, loading }) {
   const { campaign } = campaignState
   const { week, runs, phase, roster, week_party, log } = campaign
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 'calc(100vh - var(--site-bar-height, 0px))', gap: 16, padding: 24, background: '#0f0f1a', color: '#eee' }}>
       <h1 style={{ fontSize: 28, letterSpacing: 3, margin: 0 }}>TABLERAID — Campaign</h1>
-      <button onClick={onHome} style={{ background: 'none', color: '#888', fontSize: 12, padding: 0 }}>← Main menu</button>
+      <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
+        <button onClick={onHome} style={{ background: 'none', color: '#888', fontSize: 12, padding: 0 }}>← Main menu</button>
+        <HelpButton tab="campaign" label="How campaigns work" />
+        <EncyclopediaButton />
+      </div>
 
       {/* Week + boss progress */}
       <div style={{ fontSize: 14, color: '#aaa' }}>
@@ -27,6 +34,7 @@ export default function CampaignScreen({ campaignState, onAction, onFightStart, 
           onAction={onAction}
           onFightStart={onFightStart}
           availableHeroes={availableHeroes || []}
+          heroClasses={heroClasses || []}
           loading={loading}
         />
       )}
@@ -109,7 +117,7 @@ function RunTrack({ run }) {
   )
 }
 
-function HubPanel({ roster, weekParty, maxParty, runs, onAction, onFightStart, availableHeroes, loading }) {
+function HubPanel({ roster, weekParty, maxParty, runs, onAction, onFightStart, availableHeroes, heroClasses, loading }) {
   const [selectedIds, setSelectedIds] = useState(new Set(weekParty))
   const [recruitArchetype, setRecruitArchetype] = useState(availableHeroes[0] || '')
 
@@ -135,17 +143,21 @@ function HubPanel({ roster, weekParty, maxParty, runs, onAction, onFightStart, a
               key={r.hero_id}
               onClick={() => toggle(r.hero_id)}
               style={{
-                display: 'flex', alignItems: 'center', gap: 12, padding: '7px 12px',
+                padding: '7px 12px',
                 background: selected ? '#1a3a5c' : '#0f1a2e',
                 border: selected ? '1px solid #f1c40f' : '1px solid #2c3e50',
                 borderRadius: 4, cursor: 'pointer',
               }}
             >
-              <span style={{ fontWeight: 700, minWidth: 90, color: selected ? '#f1c40f' : '#eee' }}>{r.display_name}</span>
-              <span style={{ fontSize: 11, color: '#666' }}>({r.archetype})</span>
-              <span style={{ fontSize: 11, color: '#c0392b', marginLeft: 'auto' }}>
-                {r.loot.length > 0 ? `${r.loot.length} item${r.loot.length > 1 ? 's' : ''}` : ''}
-              </span>            </div>
+              <div
+                {...tip(() => <HeroClassInfo heroClass={heroClasses.find(h => h.name === r.archetype)} items={r.loot.filter(it => it.active)} />)}
+                style={{ display: 'flex', alignItems: 'center', gap: 12 }}
+              >
+                <span style={{ fontWeight: 700, minWidth: 90, color: selected ? '#f1c40f' : '#eee' }}>{r.display_name}</span>
+                <span style={{ fontSize: 11, color: '#666' }}>({r.archetype})</span>
+              </div>
+              <HeroItems hero={r} loading={loading} onEquip={(item) => onAction('equip', { hero_id: r.hero_id, item_id: item.id })} />
+            </div>
           )
         })}
       </div>
@@ -157,6 +169,7 @@ function HubPanel({ roster, weekParty, maxParty, runs, onAction, onFightStart, a
             value={recruitArchetype}
             onChange={e => setRecruitArchetype(e.target.value)}
             disabled={loading}
+            {...tip(() => <HeroClassInfo heroClass={heroClasses.find(h => h.name === recruitArchetype)} />)}
             style={{ flex: 1, padding: '5px 8px', background: '#0f3460', color: '#eee', border: '1px solid #333', borderRadius: 4, fontSize: 13 }}
           >
             {availableHeroes.map(h => <option key={h} value={h}>{h}</option>)}
@@ -250,6 +263,56 @@ function HubPanel({ roster, weekParty, maxParty, runs, onAction, onFightStart, a
   )
 }
 
+// What a hero is using (gold), and the spare items in their pack, which can be switched to
+function HeroItems({ hero, loading, onEquip }) {
+  const used = hero.loot.filter(it => it.active)
+  const spare = hero.loot.filter((it, i) => !it.active
+    && !used.some(u => u.id === it.id) && hero.loot.findIndex(o => o.id === it.id) === i) // extra copies do nothing
+  if (!hero.loot.length) return null
+  const chip = { fontSize: 11, borderRadius: 3, padding: '1px 6px' }
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4, marginTop: 5 }}>
+      {used.map(it => (
+        <span key={it.id} {...tip(<ItemLines items={[it]} />)}
+          style={{ ...chip, background: '#2c1a0e', color: '#f1c40f', border: '1px solid #6e4b1f' }}>{it.name}</span>
+      ))}
+      {spare.map(it => (
+        <span key={it.id} {...tip(<><ItemLines items={[it]} /><SwapNote item={it} used={used} /></>)}>
+          <button
+            onClick={e => { e.stopPropagation(); onEquip(it) }}
+            disabled={loading}
+            style={{ ...chip, background: 'none', color: '#999', border: '1px dashed #666' }}
+          >⇄ {it.name}</button>
+        </span>
+      ))}
+    </div>
+  )
+}
+
+const names = (items) => items.map(it => it.name).join(' and ')
+
+function SwapNote({ item, used }) {
+  return (
+    <div style={{ marginTop: 6, color: '#999' }}>
+      In their pack, not in use. Click to use it instead of {names(used.filter(u => itemsConflict(u, item)))}.
+    </div>
+  )
+}
+
+// What giving this hero the item means for what they're using now. alsoNew: the other items
+// they're being given on this screen, in order
+function LootNote({ item, hero, alsoNew }) {
+  if (!hero) return null
+  const later = alsoNew.filter(it => itemsConflict(it, item))
+  const replaced = hero.loot.filter(it => it.active && itemsConflict(it, item))
+  let text
+  if (hero.loot.some(it => it.id === item.id)) text = `${hero.display_name} already has one. A second copy adds nothing.`
+  else if (later.length) text = `Goes in ${hero.display_name}'s pack: ${names(later)}, also new, uses the same slot.`
+  else if (replaced.length) text = `Replaces ${names(replaced)}, which stays in ${hero.display_name}'s pack. You can swap them on the campaign screen.`
+  else return null
+  return <div style={{ fontSize: 11, color: '#e67e22', marginTop: 6 }}>{text}</div>
+}
+
 function LootPanel({ roster, weekParty, pendingLoot, crafted, onAssign, loading }) {
   // Boss loot goes to the party that won it; the weekly crafted item to anyone on the roster
   const partyRoster = crafted ? roster : roster.filter(r => weekParty.includes(r.hero_id))
@@ -269,12 +332,6 @@ function LootPanel({ roster, weekParty, pendingLoot, crafted, onAssign, loading 
     onAssign(payload)
   }
 
-  const SLOT_LABEL = {
-    head: 'Head', armor: 'Armor', gloves: 'Gloves', boots: 'Boots',
-    main_hand: 'Main Hand', off_hand: 'Off Hand', both_hands: 'Both Hands',
-    amulet: 'Amulet', ring: 'Ring', cloak: 'Cloak', potion: 'Potion',
-  }
-
   return (
     <div style={{ background: '#16213e', padding: 24, borderRadius: 8, width: 520 }}>
       <h3 style={{ margin: '0 0 4px', fontSize: 15, color: '#f1c40f' }}>
@@ -292,9 +349,11 @@ function LootPanel({ roster, weekParty, pendingLoot, crafted, onAssign, loading 
             <span style={{ fontWeight: 700, minWidth: 90, color: '#eee' }}>{r.display_name}</span>
             <span style={{ color: r.loot.length ? '#ccc' : '#555' }}>
               {r.loot.length === 0 ? 'No items' : r.loot.map((it, i) => (
-                <span key={i} title={it.description}>
+                <span key={i} {...tip(<ItemLines items={[it]} />)}>
                   {i > 0 && ', '}
-                  <span style={{ color: pendingIds.has(it.id) ? '#f1c40f' : '#ccc' }}>{it.name}</span>
+                  <span style={{ color: pendingIds.has(it.id) ? '#f1c40f' : it.active ? '#ccc' : '#777' }}>
+                    {it.name}{it.active ? '' : ' (in pack)'}
+                  </span>
                 </span>
               ))}
             </span>
@@ -302,7 +361,7 @@ function LootPanel({ roster, weekParty, pendingLoot, crafted, onAssign, loading 
         ))}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 20 }}>
-        {pendingLoot.map(item => (
+        {pendingLoot.map((item, i) => (
           <div key={item.id} style={{ background: '#0f1a2e', borderRadius: 4, border: '1px solid #2c3e50', padding: '10px 14px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
               <span style={{ fontWeight: 700, color: '#f1c40f', fontSize: 14 }}>{item.name}</span>
@@ -327,14 +386,11 @@ function LootPanel({ roster, weekParty, pendingLoot, crafted, onAssign, loading 
                 })}
               </select>
             </div>
-            {(() => {
-              const owned = countOwned(partyRoster.find(r => r.hero_id === assignments[item.id]), item.id)
-              return owned > 0 ? (
-                <div style={{ fontSize: 11, color: '#e67e22', marginTop: 6 }}>
-                  This hero already has {owned > 1 ? `${owned} copies of` : 'a'} {item.name}.
-                </div>
-              ) : null
-            })()}
+            <LootNote
+              item={item}
+              hero={partyRoster.find(r => r.hero_id === assignments[item.id])}
+              alsoNew={pendingLoot.slice(i + 1).filter(it => assignments[it.id] === assignments[item.id])}
+            />
           </div>
         ))}
       </div>

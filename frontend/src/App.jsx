@@ -156,6 +156,8 @@ export default function App() {
       let cs
       if (actionName === 'select_party') {
         cs = await api.campaignParty(payload.hero_ids)
+      } else if (actionName === 'equip') {
+        cs = await api.campaignEquip(payload.hero_id, payload.item_id)
       } else if (actionName === 'loot_assign') {
         cs = await api.campaignLootAssign(payload.assignments)
       } else if (actionName === 'add_hero') {
@@ -505,6 +507,7 @@ export default function App() {
         onHome={() => { setError(null); sessionStorage.removeItem(IN_CAMPAIGN_KEY); setMode('home') }}
         signedIn={account.playerName != null}
         availableHeroes={meta.heroes}
+        heroClasses={meta.hero_classes}
         error={error}
         loading={loading}
       />
@@ -632,6 +635,11 @@ export default function App() {
             )}
           </div>
         )}
+        {activeFight?.phase === 'hero_turn' && !pending && !xCostPrimed && !fightResult?.victory && (
+          <div style={{ background: '#14213a', color: '#9fb3cc', padding: '6px 12px', fontSize: 13 }}>
+            {turnHint(activeFight)}
+          </div>
+        )}
         {pending && (
           <div style={{ background: '#1e3a5f', padding: '6px 12px', fontSize: 13, display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ flex: 1 }}>{interactionLabel(pending)} — click a highlighted cell</span>
@@ -674,6 +682,7 @@ export default function App() {
           {activeFight?.map && (
             <GameBoard
               mapData={activeFight.map}
+              figureNotes={activeFight.figure_notes}
               playback={playback}
               validCoords={validCoords}
               pendingType={pending?.type || (activeFight.phase === 'placement' ? 'placement' : null)}
@@ -705,6 +714,7 @@ export default function App() {
       {/* Right: boss panel */}
       <div style={{ width: 220, overflowY: 'auto', background: '#16213e', borderLeft: '1px solid #333' }}>
         <BossPanel
+          encounter={activeFight?.encounter}
           bossDisplay={activeFight?.boss_display}
           phase={activeFight?.phase}
           pending={pending}
@@ -723,6 +733,17 @@ function heroNeedsAction(h) {
   if (!h.position) return false
   if (!h.activated) return h.can_activate
   return h.move_available || h.attack_available || h.abilities.some(a => a.is_castable)
+}
+
+// One line telling a new player what they can do now
+function turnHint(fight) {
+  const waiting = fight.heroes.filter(h => !h.owner && canActivateHero(h))
+  const acting = fight.heroes.some(h => h.activated && heroNeedsAction(h))
+  const n = fight.map.heroes_activated
+  const next = !waiting.length ? 'No one else can activate this turn.'
+    : n === 0 ? 'Your turn: the first hero you activate is free.'
+      : `Activating another hero costs ${n} energy.`
+  return `${next} ${acting ? 'Heroes with a gold border can still act.' : 'End Turn when you’re done.'}`
 }
 
 function interactionLabel(pending) {

@@ -54,6 +54,9 @@ export const api = {
     request('/campaign/open', { method: 'POST', body: JSON.stringify({ use_tab_campaign }) }),
   campaignParty: (hero_ids) =>
     request('/campaign/party', { method: 'POST', body: JSON.stringify({ hero_ids }) }),
+  // Switch a hero to another item they own
+  campaignEquip: (hero_id, item_id) =>
+    request('/campaign/equip', { method: 'POST', body: JSON.stringify({ hero_id, item_id }) }),
   campaignFightStart: (mode = 'normal') =>
     request('/campaign/fight/start', { method: 'POST', body: JSON.stringify({ mode }) }),
   campaignFightFarm: (mode = 'normal') =>

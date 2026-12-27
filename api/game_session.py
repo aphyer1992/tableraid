@@ -167,6 +167,7 @@ class GameSession:
         if mode not in encounter_class.MODES:
             raise ValueError(f"{get_encounter_display_name(encounter_name)} has no {mode} mode")
         self.mode = mode
+        self.encounter_id = encounter_name
         encounter = encounter_class(mode=mode)
         self.map = Map(encounter)
         self.heroes = _with_pets([Hero(arch, name_override=disp) for arch, disp in selected_specs])
@@ -293,19 +294,26 @@ class GameSession:
     def start_simple(self, encounter_name: str, hero_names: list[str], mode: str = 'normal',
                      items: list[list[str]] = None):
         """Convenience wrapper: accepts a plain list of archetype names, auto-numbers duplicates.
-        items, if given, is one list of item ids per hero (same order as hero_names)."""
+        items, if given, is one list of item ids per hero (same order as hero_names); a hero
+        uses one per slot, the last one listed."""
+        from items import active_item_ids
         specs = _resolve_display_names(hero_names)
         if items is not None and len(items) != len(specs):
             raise ValueError("Need one item list per hero")
         self.start(encounter_name, specs, mode=mode)
         for (_, display_name), item_ids in zip(specs, items or []):
             if item_ids:
-                self.equip_items(display_name, item_ids)
+                try:
+                    active = active_item_ids(item_ids)
+                except KeyError as e:
+                    raise ValueError(str(e))
+                self.equip_items(display_name, active)
 
     def equip_items(self, hero_name: str, item_ids: list[str]):
         """Apply items to a hero at the start of a fight (before placement), give the
         item actives (e.g. Storm's Eye) number hotkeys 1, 2, 3... in item order, and
-        log them so a replay can re-equip the same items."""
+        log them so a replay can re-equip the same items. Doesn't enforce one item per slot:
+        callers do, so fights logged before that rule still replay."""
         from items import get_item
         try:
             items = [get_item(i) for i in item_ids]
@@ -315,6 +323,7 @@ class GameSession:
         n_base_abilities = len(hero_obj.abilities)
         for item in items:
             item.apply(hero_obj, self.map)
+            hero_obj.items.append(item)
         item_actives = [a for a in hero_obj.abilities[n_base_abilities:] if not a.passive and not a.hotkey]
         for number, ability in enumerate(item_actives, start=1):
             ability.hotkey = str(number)

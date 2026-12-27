@@ -27,6 +27,7 @@ from api.serializers import serialize_session, TraceStepRecorder
 from api.campaign_session import CampaignSession
 from api.campaign_serializer import serialize_campaign_response
 from api import replay as replay_mod
+from api.reference import game_reference
 from api.player_logs import PlayerLogs, player_id
 from api.session_store import SessionStore, PLAYER_PREFIX, RESTARTED_NOTE
 from player import COOKIE_NAME, Player, player_from_cookie
@@ -234,6 +235,11 @@ class CampaignPartyRequest(BaseModel):
     hero_ids: list[str]
 
 
+class CampaignEquipRequest(BaseModel):
+    hero_id: str
+    item_id: str
+
+
 class CampaignFightStartRequest(BaseModel):
     mode: str = 'normal'
 
@@ -263,13 +269,15 @@ def health():
 @app.get("/api/meta")
 @one_at_a_time
 def get_meta():
-    """Return available encounters, hero names and items (not session-specific)."""
+    """Return available encounters, hero names and items, and the rules' numbers for the
+    How to Play guide (not session-specific)."""
     from items import ITEM_REGISTRY
     tmp = GameSession()
     return {
         'encounters': tmp.get_encounters(),
         'heroes': tmp.get_hero_archetypes(),
         'items': [item.to_dict() for item in ITEM_REGISTRY.values()],
+        **game_reference(),
     }
 
 
@@ -416,6 +424,20 @@ def campaign_party(req: CampaignPartyRequest, session_id: str = Depends(campaign
         raise HTTPException(404, NO_CAMPAIGN)
     try:
         cs.select_party(req.hero_ids)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return serialize_campaign_response(cs)
+
+
+@app.post("/api/campaign/equip")
+@command
+def campaign_equip(req: CampaignEquipRequest, session_id: str = Depends(campaign_id)):
+    """Switch a hero to another item they own."""
+    cs = find_campaign(session_id)
+    if cs is None:
+        raise HTTPException(404, NO_CAMPAIGN)
+    try:
+        cs.equip_item(req.hero_id, req.item_id)
     except ValueError as e:
         raise HTTPException(400, str(e))
     return serialize_campaign_response(cs)

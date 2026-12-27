@@ -55,55 +55,41 @@ Current heroic tuning. Heroic is meant to be much harder: heroic Sa'el may be ha
 Gauntlet-style encounter resembling Across the Wall: fight your way through
 various cultists while being strafed by Vari'el (Sa'el's fire-themed sister).
 
-Andrew's notes (fights.txt): the bottom row catches fire every round (heavy
-Elemental to heroes in it), so the party must keep advancing. Vari'el is
-untargetable, a 2x2 figure that hangs just off the top or bottom edge and
-Deep Breaths down the two columns under her (6 Elemental under her, 3 one
-column over, 1 two over), then lines up on the other edge. Ssevatis, Dragon
-Cult Gatekeeper (~150 HP) is the tank-and-spank target: three gates cross the
-map; at 100 HP the first opens and he teleports to the second, at 50 the
-second, at 0 the last opens and the party wins. One gate per 8-10 rows gives
-a 24-30 round enrage and forces damage on him rather than just clearing adds.
-Dragon Cult adds: low threat, at least one physical-resistant/elemental-weak
-and one the reverse; ideas include an archer shooting 1 Physical at the
-nearest hero and a mage aiming a next-round fireball at a random hero.
+The full design is in `ramparts.txt` (it replaces the earlier fights.txt notes).
 
-**Placeholder build (`encounters/encounter_ramparts.py`).** 11x30 board:
-three 9-row sections, each closed off at the top by a row of Rampart Gate
-obstacles (rows 10, 20 and 30). Fire starts after 2 rounds and rises one row
-a round, dealing 4 Elemental (6 heroic) at the start of the enemy turn.
-Ssevatis (150 / 225 HP, basic attack only) stands in front of the next gate;
-when a hit takes him to or past the next third (overflow counts: 52 hit for 8
--> 44), that gate opens and he teleports to the next. The screen shows 11 rows
-(`get_view_window`): by default the bottom row shown is the next to catch
-fire, and the player can scroll. Vari'el is not a figure: the encounter tracks
-her edge and columns and draws her as a 2x2 `sprite` highlight with
-`edge: top|bottom`, in a band just outside the visible window. Adds: Cult Ironscale (physical-resistant), Cult Emberguard
-(elemental-resistant), Cult Archer (1 Physical to the nearest hero in range 6
-with a clear shot; gates block it) and Cult Pyromancer (aims a fireball, 3 on
-the square + 1 adjacent next round), spawned per section as each opens.
+**Build (`encounters/encounter_ramparts.py`), from ramparts.txt and Andrew's answers.**
+11x22 board, 11 rows on screen at a time, scrolling with the fire. The outer
+three columns on each side follow the wall pattern (W gray wall, walkable; X
+blue drop, impassable). Gates are impassable rows 11 and 17 and open at 80 and
+40 HP of 120; killing Ssevatis wins. He doesn't move when a gate opens: the
+party pulls him up (`TELEPORT_ON_GATE`). Each gate that opens brings 4 adds:
+melee at the far edges just past the gate, ranged 4 rows further in. Fire takes
+row 1 in the first enemy turn and one more row each enemy turn; fireballs leave
+fire on their square; 3 Elemental to a hero in fire at the end of the enemy
+turn. Adds are immune to every fight effect. Round 1: Sound the Horns. Even
+rounds: a card from his shuffled 4-card deck, and Vari'el lines up (top edge
+first, then alternating) over a random hero. Odd rounds from 3: Deep Breath
+down her columns, every row, heroes only. He basic-attacks every round.
+Crumbled squares become drops; heroes on them die, enemies move to the nearest
+free square. Summoned adds appear on a random free square of the row just below
+the next closed gate (Assassins: one row above the fire, far left or right) and
+don't act that turn.
 
-### Blazing Ramparts - open questions
+### Blazing Ramparts - remaining assumptions and gaps
 
-1. ~~Board size and camera~~ Decided: scrollable, following the fire (built).
-2. **Fire.** Damage (placeholder 4, 6 heroic), when it hits (start of the
-   enemy turn?), grace rounds before it starts (placeholder 2), and whether it
-   hurts cultists too.
-3. ~~Overflow damage at a gate~~ Decided: the whole hit counts (built).
-4. **Ssevatis's kit.** Stats and his deck (he only basic-attacks now). Does he
-   do anything when he teleports, e.g. heal or summon adds?
-5. **Vari'el's Deep Breath.** Does it hit cultists? Does it use defense rolls
-   (placeholder: yes)? How does she pick her next lane (placeholder: over a
-   random hero)? She's drawn at the edge of the visible window, but her breath
-   currently covers the whole column above the fire: should it only cover the
-   rows on screen? Does she breathe on round 1? Is there a heroic twist?
-6. **Adds.** Stats, numbers and spawn positions per section are all
-   placeholders. Do new adds keep spawning over time (Across the Wall style) or
-   only when a section opens? Does a dead pyromancer's fireball still land
-   (placeholder: it fizzles)?
-7. ~~**Art.**~~ Done: Vari'el (`variel.png`, a 2x2 token), Ssevatis, the four cultists, gates,
-   the fireball marker and a burning-row overlay all have images (`process_images.py`).
-8. **Heroic** differs only by HP and fire damage so far. Loot table is empty.
+1. **Wall pattern orientation.** Read inner -> outer, so the outermost column
+   is always a drop and the crenellations alternate in the next one
+   (`EDGE_PATTERN`). If X should be on the inside, reverse each string.
+2. **Fireballs** still land if their Pyromancer dies first, and Flame stacks
+   add to both the direct hit and the splash.
+3. **Crushing Smash** only happens if he reaches his target (otherwise no cone,
+   no crumbling, but he still summons the Sniper). The target's own square
+   crumbles too. Gate and drop squares never crumble.
+4. **Mortal Cleave** hits every hero adjacent to him after he moves, even if he
+   didn't reach his target.
+5. **From the Shadows** picks among free squares only; if none is free he stays.
+6. **Heroic** is still just +50% HP. No loot table yet. The Assassin and
+   Legionnaire reuse the old Emberguard / Ironscale art.
 
 ## Aveliss the Seducer
 

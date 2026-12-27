@@ -30,7 +30,31 @@ class EncounterBase:
         Default implementation shows only the next card.
         """
         if hasattr(self, 'next_card'):
-            return [self.next_card]
+            return [{**self.next_card, 'when': 'Next enemy turn'}]
+        return []
+
+    def get_card_reference(self):
+        """The boss's cards for the encyclopedia: a list of sections, each
+        {'title', 'note' (or None), 'cards': [{'name', 'text'}, ...]}. Called on a freshly
+        built encounter (no map), once per mode. Override if there is more to it than one
+        shuffled deck, e.g. a card with a fixed place, or rules the cards refer to."""
+        cards = getattr(self, 'card_list', [])
+        return [{'title': 'Deck', 'note': 'Shuffled.', 'cards': cards}] if cards else []
+
+    def get_figure_attack(self, figure):
+        """The attack a figure would make right now, for the player to read when they point
+        at it: {'physical', 'elemental', 'range', 'note'}, or None if it doesn't attack.
+        Override for enemies whose attack isn't just their stats."""
+        if not (figure.physical_dmg or figure.elemental_dmg):
+            return None
+        return {'physical': figure.physical_dmg, 'elemental': figure.elemental_dmg,
+                'range': figure.attack_range, 'note': None}
+
+    def get_figure_notes(self, figure):
+        """Sentences explaining what a figure does or what is happening to it, shown when the
+        player points at it. Its health, defenses, move, attack and conditions are shown
+        anyway. Take numbers from self.tuning or the constants the effect itself uses,
+        so the text can't go stale."""
         return []
     
     def get_deployment_zone(self):
@@ -62,6 +86,8 @@ class EncounterBase:
               Translucent overlay, e.g. a hazard's current danger area.
           {'kind': 'icon', 'coords': [Coords, ...], 'image': <name>, 'opacity': <0-1>}
               Preview icon overlay, e.g. a hazard's next-move warning.
+        Any of them can carry a 'tip': a sentence shown when the player points at one of
+        those squares.
         See api/serializers.serialize_map for how these are turned into JSON.
 
         Default implementation turns self.special_tiles (if the subclass set
@@ -71,6 +97,7 @@ class EncounterBase:
         tiles) to add zones/icons for anything state-dependent.
         """
         return [
-            {'kind': 'ground', 'coords': tile_data['coords'], 'color': tile_data['color']}
+            {'kind': 'ground', 'coords': tile_data['coords'], 'color': tile_data['color'],
+             **({'tip': tile_data['tip']} if 'tip' in tile_data else {})}
             for tile_data in getattr(self, 'special_tiles', {}).values()
         ]

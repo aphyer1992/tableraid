@@ -2,15 +2,16 @@
 
 from api.campaign_session import CAMPAIGN_MODES, MAX_PARTY_SIZE, fights_for_mode, fight_is_built, loot_rolls_for_milestone
 from api.serializers import serialize_session
-from items import get_item
+from items import active_item_positions, get_item
 
 
 def _serialize_roster_entry(r):
+    active = active_item_positions(r['loot'])
     return {
         'hero_id': r['hero_id'],
         'archetype': r['archetype'],
         'display_name': r['display_name'],
-        'loot': [get_item(iid).to_dict() for iid in r['loot']],
+        'loot': [{**get_item(iid).to_dict(), 'active': i in active} for i, iid in enumerate(r['loot'])],
     }
 
 

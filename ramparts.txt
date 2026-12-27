@@ -1,0 +1,46 @@
+Map: try to have some rampart-y-looking things around the edges.  Might just be this:
+
+WXX
+WWX
+WWX
+WXX
+WWX
+
+with W in gray and X in blue?
+
+Any hero who falls off the wall dies.  Any enemy that falls off the wall moves to the closest free space.
+
+The map should be 22 tiles high.  One gate at the top of row 10, one row 16, one row 22.  They open when the boss reaches 80/120, then 40/120, then 0/120.
+
+Each round, advancing fire covers the bottom row.  Any hero in fire at the end of the turn takes 3 elemental damage.
+
+Boss has 120HP, attack 5 Physical.  Types of add:
+
+Dragon Cult Assassin: 5HP, 4+/4+, Move 2, Attack 3 Physical
+'' Legionnaire: 10HP, 5+/3+, Move 1, Attack 2 Physical
+'' Sniper: 5HP, 4+/4+, Move 0, attack a random hero for 1 Physical.
+'' Pyromancer: 5HP, 3+/5+, Move 0, instead of attacking target a random hero with a fireball, landing next round for 3 elemental damage in that square and 1 in all adjacent and leaving fire in that square (works the same as the advancing fire).
+
+We start with the boss at the back center (just in front of the first gate).
+Sniper/Magus back right/left (2 spaces to the side of the boss)
+Assassin/Legionnaire front right/left (5 spaces to the side, at the far edge, and 4 spaces in front of the boss)
+
+Whenever a new gate opens, another set of four adds spawns: the melee adds just inside the gate, the ranged adds 4 spaces back.
+
+
+Round 1 the card is 'Sound the Horns', which does nothing but calls Variel.  
+
+In future rounds, Vari'el and the boss will alternate doing things.  In even-numbered rounds, the boss will resolve a card and Vari'el will position herself on the top/bottom of the map.  Choose her positioning by choosing a random hero to line her up with.  Since Vari'el is 2 spaces wide and the hero is 1 they won't line up precisely, so: if that hero is in the left/right 2 columns, put her offset towards the middle - if they're in the middle, put her offset at random.
+
+In odd-numbered rounds, Vari'el flies through the map dealing fire damage: 6 elemental damage directly under her, 3 if adjacent, 1 if 2 away.  The boss will not resolve a card on these turns.
+
+The boss's deck (remember he only gets a card half of rounds, the other half the active effect is Vari'el resolving Deep Breath)
+
+From the Shadows: After attacking, the boss chooses a random hero other than their target and teleports behind them (to the spot adjacent to them that is furthest from his current position).  Summon an Assassin.
+Crushing Smash: The boss's attack deals +2 Physical Damage to the target and all other heroes in a Range 3 frontal cone.  All squares in that cone begin Crumbling - at the start of the next boss turn, they collapse and any hero in them dies.  Summon a Sniper.
+Fires of the Dragonqueen: The boss and all living adds are enchanted with Flame.  Their attacks permanently deal +1 Elemental damage until they die. (In the case of the Sniper/Magus adds, this buffs their damaging abilities). This can stack indefinitely.  Summon a Pyromancer.
+Mortal Cleave: The boss's attack this round hits all adjacent heroes.  Summon a Legionnaire.
+
+
+When cards in his deck summon adds, the adds will not act in the turn they are summoned.  They will appear in a random square adjacent to the next gate, except assassins, which appear in a space one row above the advancing flame, on the far left/right (they climbed up the wall to ambush you).
+

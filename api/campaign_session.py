@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from api.game_session import GameSession, _resolve_display_names, ENCOUNTER_REGISTRY, OVERTIME_MILESTONE_STEP, MAX_PARTY_SIZE
 from figure import FigureType
+from items import active_item_ids
 from items.sael_items import ALL_ITEMS as SAEL_ITEMS
 from items.como_items import ALL_ITEMS as COMO_ITEMS
 from items.crafted_items import ALL_ITEMS as CRAFTED_ITEMS
@@ -99,7 +100,9 @@ class CampaignSession:
         # phase: 'hub' | 'fight' | 'loot' | 'finished'
         self.phase = 'hub'
         self.fight_mode = None  # mode of the fight in progress / being looted
-        self.roster = []       # list of {hero_id, archetype, display_name, loot: [item_id]}
+        # list of {hero_id, archetype, display_name, loot: [item_id]}. loot is everything the
+        # hero owns; they use one item per slot, the latest in the list (items.active_item_ids)
+        self.roster = []
         self.week_party = []   # hero_ids selected for this week's fights
         self.pending_loot = [] # item_ids awaiting player assignment (during 'loot' phase)
         # 'boss' (dropped by the fight just won: goes to that fight's party) or
@@ -186,6 +189,21 @@ class CampaignSession:
             raise ValueError("Duplicate hero ids in selection")
         self.week_party = hero_ids
 
+    def equip_item(self, hero_id: str, item_id: str):
+        """Switch a hero to an item they own; whatever was in its slot stays in their pack."""
+        if self.phase != 'hub':
+            raise ValueError("Items can only be swapped at the hub")
+        entry = next((r for r in self.roster if r['hero_id'] == hero_id), None)
+        if entry is None:
+            raise ValueError(f"Unknown hero id: {hero_id}")
+        loot = entry['loot']
+        if item_id not in loot:
+            raise ValueError(f"{entry['display_name']} doesn't have that item")
+        if item_id in active_item_ids(loot):
+            return
+        loot.remove(item_id)
+        loot.append(item_id)
+
     def start_fight(self, mode: str = NORMAL):
         """Start the next fight of this week's normal or heroic run with the selected party."""
         if self.phase != 'hub':
@@ -209,7 +227,7 @@ class CampaignSession:
         new_fight = GameSession(allow_overtime=True)
         new_fight.start(fight['id'], hero_specs, mode=mode)
         for entry in party:
-            new_fight.equip_items(entry['display_name'], entry['loot'])
+            new_fight.equip_items(entry['display_name'], active_item_ids(entry['loot']))
 
         self.current_fight = new_fight
         self.fight_mode = mode

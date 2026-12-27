@@ -145,6 +145,15 @@ class EncounterAveliss(EncounterBase):
             self.shuffle_deck()
         self.next_card = self.deck.pop(0)
 
+    def get_card_reference(self):
+        cards = []
+        for card in aveliss_cards:  # copies of a card are listed once
+            if card['name'] not in [c['name'] for c in cards]:
+                copies = sum(c['name'] == card['name'] for c in aveliss_cards)
+                cards.append({**card, 'copies': copies})
+        return [{'title': 'Deck', 'cards': cards + [enrage_card],
+                 'note': f"Shuffled, except that {enrage_card['name']} is always at the bottom."}]
+
     # ------------------------------------------------------------------ setup
 
     def get_deployment_zone(self):
@@ -256,8 +265,18 @@ class EncounterAveliss(EncounterBase):
 
     # ------------------------------------------------------------------ display
 
+    def get_figure_notes(self, figure):
+        if figure.figure_type == FigureType.BOSS:
+            attacks = 1 + (self.tuning['enrage_extra_attacks'] if self.enraged else 0)
+            return [f"Each enemy turn: her Death Bolt lands, the Consorts act, she plays the card shown on the right, moves "
+                    f"toward the nearest hero and attacks{f' {attacks} times' if attacks > 1 else ''}, then aims another Death Bolt."]
+        if figure.name == CONSORT_NAME:
+            return ["Moves toward the nearest hero and attacks. Aveliss's own damage to it ignores its defenses, and it can "
+                    "block her Death Bolt.", "Killing one ends her Enrage."]
+        return []
+
     def get_boss_display_info(self):
-        items = [self.next_card]
+        items = super().get_boss_display_info()
         target = self.death_bolt_target
         if target is not None and target.position is not None:
             hit = self.death_bolt_hit()
@@ -280,5 +299,6 @@ class EncounterAveliss(EncounterBase):
             hit = self.death_bolt_hit()
             if hit is not None and hit.position in line:
                 line = line[:line.index(hit.position) + 1]  # the bolt stops at whatever it hits
-            highlights.append({'kind': 'zone', 'coords': line, 'color': 'rgba(91,107,31,0.45)'})
+            highlights.append({'kind': 'zone', 'coords': line, 'color': 'rgba(91,107,31,0.45)',
+                               'tip': "Death Bolt's path: it hits the first figure in the way next enemy turn."})
         return highlights

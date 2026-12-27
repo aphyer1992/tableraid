@@ -14,6 +14,9 @@ from encounters.card_effects_sael import (
     sael_eye_of_the_storm,
     sael_biting_cold_listener,
     sael_biting_cold_damage_listener,
+    FROST_TOMB_DAMAGE,
+    ICE_COLLAPSE_DIRECT,
+    ICE_COLLAPSE_ADJACENT,
 )
 from figure import Figure, FigureType
 import random
@@ -21,6 +24,9 @@ from coords import Coords
 from encounters.enemy_ai import basic_action
 from game_targeting import TargetingContext
 from game_events import GameEvent
+
+BLIZZARD_RADIUS = 2
+BLIZZARD_DAMAGE = 1  # Elemental, to every hero in the radius each time a blizzard moves
 
 sael_cards = [
     {   
@@ -144,6 +150,47 @@ class EncounterSael(EncounterBase):
             items = items + [{'name': f"Biting Cold: {self.biting_cold_counters}", 'text': text}]
         return items
 
+    def get_card_reference(self):
+        t = self.tuning
+        last = self.deck[-1]['name']
+        cold = ("Each time a hero rolls an Elemental defense roll equal to or below her number of Biting Cold counters, "
+                "they are Slowed for 1 turn and take 1 Elemental damage (which can't set it off again).")
+        if t['cold_physical_bonus']:
+            cold += f" Each counter also gives her attacks +{t['cold_physical_bonus']} Physical damage."
+        cold += f" She starts with {t['starting_biting_cold'] or 'no'} counter{'' if t['starting_biting_cold'] == 1 else 's'}."
+        count = t['num_blizzards']
+        blizzard = (f"{'A blizzard circles' if count == 1 else f'{count} blizzards circle'} the board clockwise, moving one square "
+                    f"before Sa'el acts and one after. Each move deals {BLIZZARD_DAMAGE} Elemental damage to heroes "
+                    f"within Range {BLIZZARD_RADIUS}.")
+        return [
+            {'title': 'Deck', 'note': f"Shuffled, except that {last} is always at the bottom.", 'cards': self.card_list},
+            {'title': 'Always in play', 'note': None, 'cards': [
+                {'name': 'Biting Cold', 'text': cold}, {'name': 'Blizzard', 'text': blizzard}]},
+        ]
+
+    def get_figure_notes(self, figure):
+        if figure.figure_type == FigureType.BOSS:
+            return ["Each enemy turn: the blizzard moves, Frost Elementals act, Sa'el plays the card shown "
+                    "on the right, and the blizzard moves again.",
+                    "Unless her card changes it, her basic action is part of it: she moves toward the nearest hero and attacks."]
+        if figure.name == 'Blizzard':
+            return [f"Moves one square clockwise twice each enemy turn, before and after Sa'el acts. Each time, it deals "
+                    f"{BLIZZARD_DAMAGE} Elemental damage to every hero within Range {BLIZZARD_RADIUS}."]
+        if figure.name == 'Frost Elemental':
+            return ["Acts before Sa'el each enemy turn: moves toward the nearest hero and attacks."]
+        if figure.name == 'Frost Tomb':
+            return [f"There's a hero trapped inside. Destroy the tomb to free them. Until then they take {FROST_TOMB_DAMAGE} "
+                    f"Elemental damage at the start of every hero turn and enemy turn."]
+        if figure.name == 'Incoming Ice':
+            (p, e), (adj_p, adj_e) = ICE_COLLAPSE_DIRECT, ICE_COLLAPSE_ADJACENT
+            return [f"Ice falls here at the start of the next enemy turn: {p} Physical + {e} Elemental damage to a hero on this "
+                    f"square, {adj_p} Physical + {adj_e} Elemental to heroes next to it. Then the square is blocked. Move away!"]
+        if figure.name == 'ICEFALL':
+            return ["Fallen ice. Nobody can move through it."]
+        if figure.get_effect('entombed'):
+            return ["Trapped in a Frost Tomb: can't activate. Can be healed, but enemies can't target them."]
+        return []
+
     def setup_blizzard_path(self):
         blizzard_tiles = []
         for x in range(2, 9):
@@ -151,7 +198,8 @@ class EncounterSael(EncounterBase):
                 if x in [2,8] or y in [2,8]: # only the border tiles
                     blizzard_tiles.append(Coords(x, y))
         self.special_tiles = {
-            "blizzard_path": {'coords': blizzard_tiles, 'color' : "#aae9f7"}
+            "blizzard_path": {'coords': blizzard_tiles, 'color' : "#aae9f7",
+                              'tip': "The blizzard's path: it moves clockwise along these squares."}
         }
         # The same border tiles, ordered into a single clockwise loop starting
         # at the top-left corner. A blizzard's position is just an index into
@@ -218,10 +266,11 @@ class EncounterSael(EncounterBase):
         self.map.move_figure(blizzard, self._next_blizzard_position(blizzard.position))
 
         with combat_trace.simultaneous():
-            combat_trace.record('aoe', source=blizzard, origin=blizzard.position, radius=2, physical=0, elemental=1)
+            combat_trace.record('aoe', source=blizzard, origin=blizzard.position, radius=BLIZZARD_RADIUS, physical=0,
+                                elemental=BLIZZARD_DAMAGE)
             for hero in self.map.get_figures_by_type(FigureType.HERO, {TargetingContext.AOE_ABILITY_HITTABLE: True}):
-                if self.map.distance_between(blizzard.position, hero.position) <= 2:
-                    self.map.deal_damage(blizzard, hero, physical_damage=0, elemental_damage=1)
+                if self.map.distance_between(blizzard.position, hero.position) <= BLIZZARD_RADIUS:
+                    self.map.deal_damage(blizzard, hero, physical_damage=0, elemental_damage=BLIZZARD_DAMAGE)
 
     def activate_blizzards(self):
         for blizzard in self.map.get_figures_by_name("Blizzard"):
@@ -232,18 +281,21 @@ class EncounterSael(EncounterBase):
         for blizzard in self.map.get_figures_by_name("Blizzard"):
             highlights.append({
                 'kind': 'zone',
-                'coords': self.map.get_squares_within_distance(blizzard.position, 2),
+                'coords': self.map.get_squares_within_distance(blizzard.position, BLIZZARD_RADIUS),
                 'color': 'rgba(130,210,240,0.18)',
+                'tip': "Within the blizzard's reach where it is now. It moves before it hits.",
             })
 
             preview_pos = blizzard.position
-            for opacity in (0.55, 0.35):
+            for opacity, tip in ((0.55, "A blizzard moves here before Sa'el acts, and hits around it."),
+                                 (0.35, "A blizzard moves here after Sa'el acts, and hits around it again.")):
                 preview_pos = self._next_blizzard_position(preview_pos)
                 highlights.append({
                     'kind': 'icon',
                     'coords': [preview_pos],
                     'image': 'blizzard',
                     'opacity': opacity,
+                    'tip': tip,
                 })
         return highlights
 

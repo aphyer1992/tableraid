@@ -1,12 +1,9 @@
 import { useState } from 'react'
+import { tip } from './Tooltip.jsx'
+import { HeroClassInfo, ItemLines, SLOT_LABEL, itemsConflict } from './Info.jsx'
+import { HelpButton, EncyclopediaButton } from './Guide.jsx'
 
 const PARTY_SIZE = 6
-
-const SLOT_LABEL = {
-  head: 'Head', armor: 'Armor', gloves: 'Gloves', boots: 'Boots',
-  main_hand: 'Main Hand', off_hand: 'Off Hand', both_hands: 'Both Hands',
-  amulet: 'Amulet', ring: 'Ring', cloak: 'Cloak', potion: 'Potion',
-}
 
 const selectStyle = {
   padding: '4px 8px', background: '#0f3460', color: '#eee',
@@ -39,9 +36,11 @@ export default function SetupScreen({ meta, onStart, onBack, error, loading }) {
     setParty(next)
   }
 
+  // One item per slot: a new one replaces whatever it conflicts with
   const addItem = (idx, itemId) => {
     if (!itemId) return
-    setLoadout(prev => prev.map((ids, i) => (i === idx ? [...ids, itemId] : ids)))
+    setLoadout(prev => prev.map((ids, i) => (
+      i === idx ? [...ids.filter(id => !itemsConflict(itemById[id], itemById[itemId])), itemId] : ids)))
   }
 
   const removeItem = (idx, pos) => {
@@ -64,7 +63,13 @@ export default function SetupScreen({ meta, onStart, onBack, error, loading }) {
             ← Back
           </button>
         )}
-        <h2 style={{ marginBottom: 16, fontSize: 18 }}>New Game</h2>
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
+          <h2 style={{ fontSize: 18 }}>New Game</h2>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <HelpButton tab="heroes" label="Meet the heroes" />
+            <EncyclopediaButton boss={encounter} mode={encounterMode} />
+          </div>
+        </div>
 
         {/* Encounter picker */}
         <label style={{ display: 'block', marginBottom: 16 }}>
@@ -115,7 +120,8 @@ export default function SetupScreen({ meta, onStart, onBack, error, loading }) {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {party.map((heroName, idx) => (
               <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div {...tip(() => <HeroClassInfo heroClass={meta.hero_classes?.find(h => h.name === heroName)} />)}
+                  style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span style={{ fontSize: 12, color: '#666', width: 16, textAlign: 'right' }}>{idx + 1}</span>
                   <select
                     value={heroName}
@@ -146,7 +152,7 @@ export default function SetupScreen({ meta, onStart, onBack, error, loading }) {
                     {loadout[idx].map((itemId, pos) => (
                       <span
                         key={pos}
-                        title={itemById[itemId]?.description}
+                        {...tip(itemById[itemId] && <ItemLines items={[itemById[itemId]]} />)}
                         style={{ fontSize: 11, background: '#2c1a0e', color: '#f1c40f', border: '1px solid #6e4b1f', borderRadius: 3, padding: '1px 6px' }}
                       >
                         {itemById[itemId]?.name || itemId}

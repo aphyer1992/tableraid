@@ -6,6 +6,9 @@ from game_conditions import Condition
 from encounters.enemy_ai import choose_target_hero, make_enemy_move
 import random
 
+HELLFIRE_THRESHOLD = 3  # Elemental damage in one hit that sets off Hellfire
+HELLFIRE_BURN = 3
+
 def como_hellfire_listener(figure, damage_dealt, **kwargs):
     """Hellfire passive: a hero hit by 3+ Elemental damage in one go suffers Burning 3.
     It counts the damage dealt, before defense rolls and Shielded: a big hit (a meteor,
@@ -19,8 +22,8 @@ def como_hellfire_listener(figure, damage_dealt, **kwargs):
     encounter = figure.map.encounter
     if getattr(encounter, 'hellfire_suppressed', False):
         return  # Hellfire explosions don't proc Hellfire
-    if figure.figure_type == FigureType.HERO and damage_dealt['elemental'] >= 3:
-        figure.add_condition(Condition.BURN, 3, incremental=True)
+    if figure.figure_type == FigureType.HERO and damage_dealt['elemental'] >= HELLFIRE_THRESHOLD:
+        figure.add_condition(Condition.BURN, HELLFIRE_BURN, incremental=True)
         print(f"{figure.name} suffers Burning 3 from Hellfire!")
         threshold = getattr(encounter, 'tuning', {}).get('hellfire_explosion_burning')
         if threshold and (figure.get_condition(Condition.BURN) or 0) >= threshold:

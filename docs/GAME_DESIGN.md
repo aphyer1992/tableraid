@@ -73,7 +73,7 @@ Defined in `game_conditions.py`, ticked by listeners in `conditions.py`:
 | Regen | heal 1 | start of turn |
 | Slowed | move capped at 1 | end of turn |
 | Stunned | no move/attack/abilities | end of turn |
-| Shielded | absorbs incoming damage 1-for-1 (physical first, then elemental) | consumed by damage, not time |
+| Shielded | absorbs incoming damage 1-for-1 (physical first, then elemental) | consumed by damage; a hero's also drops by 1 at the start of each hero turn |
 
 Note heroes and bosses/minions tick `Regen`/`Shielded` at slightly different
 points (`tick_down_at_start_hero` vs `tick_down_at_start` in
@@ -104,7 +104,9 @@ Gear is boss-specific (each boss has its own loot table + item set, e.g.
 `items/sael_items.py`) and slot-based (`ItemSlot` in `items/item_base.py`:
 `head`, `armor`, `gloves`, `boots`, `main_hand`, `off_hand`, `both_hands`,
 `amulet`, `ring`, `cloak`, `potion` — `both_hands` occupies Main Hand and
-Off Hand at once). An `Item.apply(hero, fight_map)` hook runs
+Off Hand at once). A hero uses one item per slot: a new item replaces the one
+in its slot, which stays in their pack and can be swapped back between fights.
+Potions are a slot like any other. An `Item.apply(hero, fight_map)` hook runs
 once at fight start per equipped item, typically registering an event
 listener or adjusting a stat — the same event system abilities use. See
 [CONTENT_STATUS.md](CONTENT_STATUS.md) for how loot assignment currently

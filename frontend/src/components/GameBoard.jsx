@@ -13,7 +13,7 @@ const TYPE_COLORS = {
   marker: 'transparent',
 }
 
-export default function GameBoard({ mapData, validCoords, pendingType, onCellClick, onCellMouseDown, onCellMouseUp, cursorPos, heroAttackMap, onCellAttack, heroMoveMap, onCellMove, movePaths, playback }) {
+export default function GameBoard({ mapData, validCoords, pendingType, onCellClick, onCellMouseDown, onCellMouseUp, cursorPos, heroAttackMap, onCellAttack, heroMoveMap, onCellMove, movePaths, playback, figureNotes }) {
   const { width, height, cells, cell_highlights = [], view_window: viewWindow } = mapData
 
   // Boards taller than the screen (Blazing Ramparts) send a view_window: show
@@ -32,9 +32,11 @@ export default function GameBoard({ mapData, validCoords, pendingType, onCellCli
   const groundColors = {}
   const zoneColors = {}
   const cellIcons = {}
+  const cellTips = {} // what the encounter says about a square, shown when pointing at it
   for (const highlight of cell_highlights) {
     for (const coord of highlight.coords) {
       const key = `${coord.x},${coord.y}`
+      if (highlight.tip && !cellTips[key]?.includes(highlight.tip)) (cellTips[key] ??= []).push(highlight.tip)
       if (highlight.kind === 'ground') {
         groundColors[key] = highlight.color
       } else if (highlight.kind === 'zone') {
@@ -135,6 +137,8 @@ export default function GameBoard({ mapData, validCoords, pendingType, onCellCli
           onCellMove={() => onCellMove?.(x, y)}
           zoneColor={zoneColor}
           icons={icons}
+          figureNotes={figureNotes}
+          tips={cellTips[key]}
         />
       )
     }

@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { tip } from './Tooltip.jsx'
+import { CellInfo } from './Info.jsx'
 
 // Hero classes are core engine content (not encounter-specific), so it's fine
 // for their icon to be a static lookup here. Everything encounter-owned
@@ -37,7 +39,7 @@ const VALID_COLORS = {
   default: 'rgba(100,180,255,0.45)',
 }
 
-export default function Cell({ x, y, figures, isValid, pendingType, specialColor, cellSize, onClick, onMouseDown, onMouseUp, isCursor, attackHeroName, onCellAttack, moveHeroName, onCellMove, zoneColor, icons, moveCostInfo }) {
+export default function Cell({ x, y, figures, isValid, pendingType, specialColor, cellSize, onClick, onMouseDown, onMouseUp, isCursor, attackHeroName, onCellAttack, moveHeroName, onCellMove, zoneColor, icons, moveCostInfo, figureNotes, tips = [] }) {
   // Determine background
   let bg = '#222'
   if (specialColor) bg = specialColor
@@ -85,7 +87,8 @@ export default function Cell({ x, y, figures, isValid, pendingType, specialColor
   }
 
   return (
-    <div style={style} onClick={isValid ? onClick : undefined} onMouseDown={onMouseDown} onMouseUp={onMouseUp}>
+    <div {...tip((figures.length > 0 || tips.length > 0) && (() => <CellInfo figures={figures} figureNotes={figureNotes} tips={tips} />))}
+      style={style} onClick={isValid ? onClick : undefined} onMouseDown={onMouseDown} onMouseUp={onMouseUp}>
       {/* Encounter-provided danger zone — faint tint on all hit squares */}
       {zoneColor && (
         <div style={{
