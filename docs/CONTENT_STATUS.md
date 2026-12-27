@@ -10,7 +10,7 @@ and actual encounter code as the source of truth if this disagrees.
 |---|---|---|
 | Sa'el, Frozen Queen | `encounter_sael.py` | **Balanced, complete.** Reference implementation for what a finished fight looks like. |
 | Comorragh, Hellfire Sentinel | `encounter_como.py` | **Balanced, complete.** |
-| Blazing Ramparts | `encounter_ramparts.py` | **Built to ramparts.txt, not playtested.** Heroic is +50% HP only and there's no loot, so it's still kept out of campaign runs (`PLACEHOLDER = True`). |
+| Blazing Ramparts | `encounter_ramparts.py` | **Built to ramparts.txt, not playtested.** In the campaign; heroic is +50% HP only and it has no loot table yet (`IN_PROGRESS = True`). |
 | Aveliss the Seducer | `encounter_aveliss.py` | **Placeholder.** Consorts, Death Bolt (line of sight), Enrage and Chain of Demise run; 3 deck cards are TBD fillers. Not in campaign runs yet. |
 | Across the Wall | `encounter_across.py` | **In design, not balanced/complete.** A two-phase gauntlet-then-boss fight (12-card gauntlet of Charr minions, then Bonfazz Burntfur spawns). More content/tuning expected here. |
 

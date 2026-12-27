@@ -81,8 +81,8 @@ def test_first_figure_on_line():
 def test_placeholders_registered_but_not_in_campaign():
     for fid in ('ramparts', 'aveliss'):
         assert fid in ENCOUNTER_REGISTRY
-        fight = next(f for f in CAMPAIGN_FIGHTS if f['id'] == fid)
-        assert not fight_is_built(fight), fid
+    assert fight_is_built(next(f for f in CAMPAIGN_FIGHTS if f['id'] == 'ramparts'))
+    assert not fight_is_built(next(f for f in CAMPAIGN_FIGHTS if f['id'] == 'aveliss'))
     assert fight_is_built(next(f for f in CAMPAIGN_FIGHTS if f['id'] == 'como'))
     print("✓ test_placeholders_registered_but_not_in_campaign")
 

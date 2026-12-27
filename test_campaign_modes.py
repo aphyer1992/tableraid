@@ -157,10 +157,14 @@ def test_two_runs_per_week():
     assert win_and_next == 'como'
     cs.start_fight(NORMAL)
     win(cs)
-    # Blazing Ramparts isn't built: the normal run waits there
+    # Blazing Ramparts is in the campaign (no loot yet): win it, then the run waits at Aveliss
+    assert cs.next_fight(NORMAL)['id'] == 'ramparts' and cs.run_status(NORMAL) == 'open'
+    cs.start_fight(NORMAL)
+    win(cs)
+    assert cs.phase != 'loot' and cs.pending_loot == []
     assert cs.run_status(NORMAL) == 'unbuilt'
     s = serialize_campaign(cs)
-    assert [f['state'] for f in s['runs'][0]['fights']][:3] == ['done', 'done', 'next']
+    assert [f['state'] for f in s['runs'][0]['fights']][:4] == ['done', 'done', 'done', 'next']
     assert len(s['runs'][1]['fights']) == 6 and s['runs'][1]['fights'][-1]['final']
     cs.end_week()
     assert cs.phase == 'loot' and cs.loot_source == 'crafted'

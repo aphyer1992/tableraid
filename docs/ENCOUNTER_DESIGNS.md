@@ -7,7 +7,7 @@ The campaign is one dungeon, run in this order (`CAMPAIGN_FIGHTS` in
 |---|---|---|---|
 | 1 | Sa'el, Frozen Queen | Normal, Heroic | Built (`encounter_sael.py`) |
 | 2 | Comorragh, Hellfire Sentinel | Normal, Heroic | Built (`encounter_como.py`) |
-| 3 | Blazing Ramparts | Normal, Heroic | Placeholder (`encounter_ramparts.py`) |
+| 3 | Blazing Ramparts | Normal, Heroic | Built, no loot yet (`encounter_ramparts.py`) |
 | 4 | Aveliss the Seducer | Normal, Heroic | Placeholder (`encounter_aveliss.py`) |
 | 5 | Twin Dragons | Normal, Heroic | Design only |
 | 6 | Heart of Corruption | Heroic only | Not designed yet |
@@ -35,9 +35,10 @@ reaches it stops there, and the hub shows it as not built yet.
 
 **Placeholders.** An encounter class with `PLACEHOLDER = True` is registered
 (so it shows up and plays in single-encounter mode) but `fight_is_built`
-still treats it as not built, so campaign runs stop in front of it. Blazing
-Ramparts and Aveliss are placeholders right now: remove the flag (and add
-loot) when they're ready for the campaign.
+still treats it as not built, so campaign runs stop in front of it. Aveliss is a placeholder right now: remove the flag (and add loot) when it's
+ready for the campaign. Blazing Ramparts is in the campaign with
+`IN_PROGRESS = True` instead, which only marks it as still being made in the
+encyclopedia.
 
 ## Normal vs heroic
 
@@ -88,7 +89,8 @@ don't act that turn.
 4. **Mortal Cleave** hits every hero adjacent to him after he moves, even if he
    didn't reach his target.
 5. **From the Shadows** picks among free squares only; if none is free he stays.
-6. **Heroic** is still just +50% HP. No loot table yet. The Assassin and
+6. **Heroic** is still just +50% HP (180, gates at 120 / 60). It's in the
+   campaign but drops nothing until it has a loot table. The Assassin and
    Legionnaire reuse the old Emberguard / Ironscale art.
 
 ## Aveliss the Seducer

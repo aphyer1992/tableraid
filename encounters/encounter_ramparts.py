@@ -81,12 +81,12 @@ class GatekeeperFigure(Figure):
 
 ADD_CONFIGS = {
     'assassin': {
-        'name': 'Dragon Cult Assassin', 'prefix': 'As', 'icon': 'cult_emberguard',
+        'name': 'Dragon Cult Assassin', 'prefix': 'As', 'icon': 'cult_assassin',
         'description': 'Moves toward the nearest hero and attacks.',
         'stats': dict(health=5, physical_def=4, elemental_def=4, move=2, physical_dmg=3, elemental_dmg=0, attack_range=1),
     },
     'legionnaire': {
-        'name': 'Dragon Cult Legionnaire', 'prefix': 'Lg', 'icon': 'cult_ironscale',
+        'name': 'Dragon Cult Legionnaire', 'prefix': 'Lg', 'icon': 'cult_legionnaire',
         'description': 'Moves toward the nearest hero and attacks. Resists Elemental, weak to Physical.',
         'stats': dict(health=10, physical_def=5, elemental_def=3, move=1, physical_dmg=2, elemental_dmg=0, attack_range=1),
     },
@@ -156,10 +156,10 @@ DEEP_BREATH_CARD = {'id': 100, 'name': "Vari'el: Deep Breath",
 
 class EncounterRamparts(EncounterBase):
     MODES = (NORMAL, HEROIC)
-    # Not in campaign runs yet (api/campaign_session.fight_is_built): no loot, not
-    # balanced. Remove this flag to put it in the campaign.
-    PLACEHOLDER = True
-    # Heroic is still a placeholder: +50% HP only.
+    # In the campaign, but no loot table yet and not balanced: the encyclopedia
+    # says it's still being made (api/reference.py). Remove when it's done.
+    IN_PROGRESS = True
+    # Heroic is still a stand-in: +50% HP (and gate thresholds scaled to match), nothing else.
     #   gate_thresholds: Ssevatis's HP at which gate 1, then gate 2, opens.
     #   fire_damage: Elemental damage to a hero in fire at the end of the enemy turn.
     #   breath_damage: Deep Breath damage by column distance from Vari'el's two columns.
