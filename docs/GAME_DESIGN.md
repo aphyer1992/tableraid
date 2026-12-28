@@ -61,6 +61,13 @@ explicitly since it isn't obvious just from reading the code:
 - There's no "to-hit" separate from this — defenses double as both.
 - Trade-off: raising a defense stat is a flat, roll-independent reduction in
   expected damage taken, per damage type.
+- The combat meter's damage dice and expected damage count damaging defense
+  rolls, including conditions and hazards. Expected damage uses the defense
+  thresholds at the start of each event, before shields, overkill, and effects
+  that alter rolls; it is not expected HP loss. Attacks taken counts each such
+  event once, and physical/elemental dice taken show its size. Non-damaging
+  defense rolls (such as Eye of the Storm's knockback) are excluded. Direct HP
+  loss without defense rolls appears only in damage done/taken.
 
 ## Conditions (status effects)
 

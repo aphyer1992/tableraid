@@ -16,6 +16,10 @@ Attribution rules:
     the part of a heal that hit full health. Regen ticks count for whoever
     applied the Regen.
   - Damage taken: HP any hero loses, broken down by what dealt it.
+  - Damage dice / expected damage: damaging defense dice before rolls, and their
+    expected unblocked damage from the target's defense thresholds alone.
+  - Attacks taken: damaging events against a hero (including conditions and
+    hazards), with physical and elemental dice also counted separately.
   - Activations / activation energy: each time a hero activates (Hero.activate),
     broken down by the cost paid. Pets activating with their owner don't count.
   - Ability energy: energy paid to cast abilities, broken down by ability.
@@ -35,7 +39,16 @@ CONDITION_TICK_SOURCES = {
 }
 
 STATS = ('damage_done', 'healing_done', 'overhealing', 'damage_taken',
-         'activations', 'activation_energy', 'ability_energy')
+         'activations', 'activation_energy', 'ability_energy',
+         'damage_dice_rolled', 'expected_damage', 'attacks_taken',
+         'physical_dice_taken', 'elemental_dice_taken', 'expected_damage_taken')
+
+INCOMING_STATS = {'damage_taken', 'attacks_taken', 'physical_dice_taken',
+                  'elemental_dice_taken', 'expected_damage_taken'}
+
+
+def _pass_chance(defense):
+    return min(max(defense - 1, 0), 6) / 6
 
 
 def _name(obj):
@@ -82,7 +95,7 @@ class CombatMeter:
     def _add(self, hero, stat, other, amount):
         owner = _pet_owner(hero)
         if owner is not None:   # a pet's numbers roll up to its owner
-            other = f"{other or 'Unknown'} ({'on' if stat == 'damage_taken' else 'via'} {_name(hero)})"
+            other = f"{other or 'Unknown'} ({'on' if stat in INCOMING_STATS else 'via'} {_name(hero)})"
             hero = owner
         entry = self._entry(hero)
         entry[stat] += amount
@@ -104,6 +117,30 @@ class CombatMeter:
     def note_condition(self, target, condition, source):
         if _is_hero(source):
             self._condition_sources[(_name(target), condition)] = source
+
+    def record_damage_rolls(self, target, source, physical, elemental):
+        dice = physical + elemental
+        if dice <= 0:
+            return
+        expected = (physical * _pass_chance(target.physical_def)
+                    + elemental * _pass_chance(target.elemental_def))
+        if _is_hero(target):
+            label = _name(source) or 'Unknown'
+            if isinstance(source, str) and source in CONDITION_TICK_SOURCES:
+                label = source.replace(' condition', '')
+            self._add(target, 'attacks_taken', label, 1)
+            if physical:
+                self._add(target, 'physical_dice_taken', label, physical)
+            if elemental:
+                self._add(target, 'elemental_dice_taken', label, elemental)
+            if expected:
+                self._add(target, 'expected_damage_taken', label, expected)
+        else:
+            source_hero = source if _is_hero(source) else self._resolve_tick_source(source, target)
+            if source_hero is not None:
+                self._add(source_hero, 'damage_dice_rolled', _name(target), dice)
+                if expected:
+                    self._add(source_hero, 'expected_damage', _name(target), expected)
 
     def record_hp_loss(self, target, amount, source):
         if amount <= 0:

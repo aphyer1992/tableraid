@@ -89,6 +89,9 @@ class Figure:
         return blocked
     
     def take_damage(self, physical_damage, elemental_damage, damage_source=None, reduce_health=True):
+        meter = getattr(self.map, 'combat_meter', None)
+        if reduce_health and meter is not None:
+            meter.record_damage_rolls(self, damage_source, physical_damage, elemental_damage)
         self._trace_rolls = trace_rolls = []
         physical_rolls = [self.roll_defense('Physical', damage_source) for _ in range(physical_damage)]
         elemental_rolls = [self.roll_defense('Elemental', damage_source) for _ in range(elemental_damage)]

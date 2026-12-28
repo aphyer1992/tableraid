@@ -11,6 +11,15 @@ const MODES = [
   { key: 'activations', label: 'Activations', byLabel: 'Activations by cost' },
   { key: 'activation_energy', label: 'Energy: Activating', byLabel: 'Activation energy by cost' },
   { key: 'ability_energy', label: 'Energy: Abilities', byLabel: 'Energy per ability' },
+  { key: 'damage_dice_rolled', label: 'Damage Dice Rolled', byLabel: 'Dice against' },
+  { key: 'expected_damage', label: 'Expected Damage', byLabel: 'Expected damage to',
+    description: 'Based on defense thresholds before rolls; excludes shields, overkill and roll-changing effects.' },
+  { key: 'attacks_taken', label: 'Attacks Taken', byLabel: 'Attacks from',
+    description: 'Each damaging event counts once, including conditions and hazards.' },
+  { key: 'physical_dice_taken', label: 'Physical Dice Taken', byLabel: 'Physical dice from' },
+  { key: 'elemental_dice_taken', label: 'Elemental Dice Taken', byLabel: 'Elemental dice from' },
+  { key: 'expected_damage_taken', label: 'Expected Damage Taken', byLabel: 'Expected damage from',
+    description: 'Based on defense thresholds before rolls; excludes shields, overkill and roll-changing effects.' },
 ]
 
 // WoW-ish class colours, by hero archetype name; anything else gets a fallback by position.
@@ -42,6 +51,10 @@ function heroColor(hero, index) {
   return CLASS_COLORS[hero.class] || FALLBACK_COLORS[index % FALLBACK_COLORS.length]
 }
 
+function formatValue(value) {
+  return Number(value.toFixed(2)).toString()
+}
+
 function Bar({ label, value, max, total, color, rounds, onClick }) {
   const pct = total > 0 ? Math.round((100 * value) / total) : 0
   const perRound = rounds > 0 ? (value / rounds).toFixed(1) : '0.0'
@@ -64,7 +77,7 @@ function Bar({ label, value, max, total, color, rounds, onClick }) {
         gap: 4, whiteSpace: 'nowrap',
       }}>
         <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
-        <span>{value} ({perRound}/rd, {pct}%)</span>
+        <span>{formatValue(value)} ({perRound}/rd, {pct}%)</span>
       </div>
     </div>
   )
@@ -170,7 +183,7 @@ export default function DamageMeter({ meter, round }) {
         {detailHero
           ? <button onClick={() => setDetail(null)} style={headerBtn} title="Back to all heroes">↩</button>
           : <button onClick={() => cycle(-1)} style={headerBtn} title="Previous view">◀</button>}
-        <span style={{ flex: 1, textAlign: 'center', fontWeight: 600, color: '#eee' }}>
+        <span title={mode.description} style={{ flex: 1, textAlign: 'center', fontWeight: 600, color: '#eee' }}>
           {detailHero ? `${detailHero.name}: ${mode.byLabel}` : mode.label}
         </span>
         {!detailHero && <button onClick={() => cycle(1)} style={headerBtn} title="Next view">▶</button>}
@@ -193,7 +206,7 @@ export default function DamageMeter({ meter, round }) {
             />
           ))}
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: '#888', padding: '2px 2px 0' }}>
-          <span>Total {total}</span>
+          <span>Total {formatValue(total)}</span>
           <span>{rounds} round{rounds === 1 ? '' : 's'}</span>
         </div>
       </div>
