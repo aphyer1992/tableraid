@@ -68,6 +68,10 @@ explicitly since it isn't obvious just from reading the code:
   event once, and physical/elemental dice taken show its size. Non-damaging
   defense rolls (such as Eye of the Storm's knockback) are excluded. Direct HP
   loss without defense rolls appears only in damage done/taken.
+- The damage done/taken views also show the percentage difference from expected
+  damage: `(actual - expected) / expected`. A dash means expected damage is
+  zero. This is not purely luck when shields, overkill, direct HP loss, or
+  roll-changing effects make actual damage differ from the defense-only baseline.
 
 ## Conditions (status effects)
 
