@@ -318,8 +318,12 @@ class TraceStepRecorder:
                 if len(group) == 1:
                     self._append(self.steps, group[0])
                 elif group:
+                    # The board once the whole group is over (e.g. after a hero
+                    # killed by the group's last hit is removed).
+                    game_map = self.session.map
                     self.steps.append({'kind': 'group', 'steps': group,
-                                       'map': group[-1]['map'], 'heroes': group[-1]['heroes']})
+                                       'map': serialize_map(game_map, self.session.heroes),
+                                       'heroes': [serialize_hero(h, game_map) for h in self.session.heroes]})
             return
         step = serialize_trace_step(kind, data, self.session)
         self._append(self._group if self._group_depth else self.steps, step)

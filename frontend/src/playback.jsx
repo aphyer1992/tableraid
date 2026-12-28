@@ -40,40 +40,106 @@ function beatDuration(beat, pace) {
 // dice, then every HP change, then any knockback moves, then anything else.
 const GROUP_RANK = { aoe: 0, line: 0, attack: 0, defense: 1, hp: 2, heal: 2, move: 3 }
 
+// Who a group part is about: the figure it changes, or an attack's target.
+const partFigureId = (p) => p.figure?.id ?? p.target?.id
+
+// Within a simultaneous group the engine resolves one target at a time (hero A
+// is hit, procs, is knocked back; then hero B ...), but we want to play every
+// target's step at once: all attacks, then all dice, then all HP changes, then
+// all slides, then whatever follows (a second set of dice, collision damage...).
+// Each part gets a slot = wave * 10 + rank, the earliest slot after the previous
+// part about the same figure, so each figure's own story stays in order.
+// Everyone's first slide (e.g. the knockbacks) also shares one slot, so a hero
+// without a Biting Cold proc isn't knocked back before the others' procs resolve.
+function slotParts(parts, firstMoveSlot = 0) {
+  const last = new Map()
+  const moved = new Set()
+  return parts.map(p => {
+    const rank = GROUP_RANK[p.kind] ?? 4
+    const id = partFigureId(p)
+    if (id == null) return rank
+    let slot = rank
+    while (last.has(id) && slot <= last.get(id)) slot += 10
+    if (p.kind === 'move' && !moved.has(id)) {
+      moved.add(id)
+      slot = Math.max(slot, firstMoveSlot)
+    }
+    last.set(id, slot)
+    return slot
+  })
+}
+
+function groupSlots(parts) {
+  const slots = slotParts(parts)
+  const seen = new Set()
+  let firstMoveSlot = 0
+  parts.forEach((p, i) => {
+    const id = partFigureId(p)
+    if (p.kind !== 'move' || id == null || seen.has(id)) return
+    seen.add(id)
+    firstMoveSlot = Math.max(firstMoveSlot, slots[i])
+  })
+  return slotParts(parts, firstMoveSlot)
+}
+
+// The board as it stands once every part up to `slot` has happened. The engine
+// snapshots don't give us that directly (it moved hero A before hitting hero B),
+// so each figure is taken from its own snapshot: the one of its part in this
+// slot if it has one, else the last one before its next part (so a hero killed
+// by its last part is gone afterwards), else the final board.
+function compositeBoard(subs, slots, slot, before, latest) {
+  const sourceFor = new Map() // figure id -> snapshot {map, heroes}
+  const nameToId = new Map()
+  subs.forEach((p, i) => {
+    const id = partFigureId(p)
+    if (id == null) return
+    const name = p.figure?.name ?? p.target?.name
+    if (name) nameToId.set(name, id)
+    if (slots[i] === slot) sourceFor.set(id, p)
+    else if (slots[i] > slot && !sourceFor.has(id)) sourceFor.set(id, i > 0 ? subs[i - 1] : before)
+  })
+  const snapFor = (id) => sourceFor.get(id) ?? latest
+  const cells = latest.map.cells.map(row => row.map(cell => ({ ...cell, figures: [] })))
+  const seen = new Set([latest.map, ...[...sourceFor.values()].map(s => s.map)])
+  for (const m of seen) {
+    for (const row of m.cells) for (const cell of row) for (const f of cell.figures) {
+      if (snapFor(f.id).map !== m) continue
+      const target = cells[cell.y]?.[cell.x]
+      if (target) target.figures.push(f)
+    }
+  }
+  const heroes = latest.heroes.map(h => {
+    const id = nameToId.get(h.name)
+    const src = id == null ? latest : snapFor(id)
+    return src.heroes.find(x => x.name === h.name) ?? h
+  })
+  return { map: { ...latest.map, cells }, heroes }
+}
+
 function toBeats(steps) {
   const beats = []
+  let before = null // the board just before the current step
   for (const st of steps) {
     if (st.kind !== 'group') {
       beats.push({ parts: [st], map: st.map, heroes: st.heroes })
+      before = st
       continue
     }
-    // A figure rolling a second set of dice in the group (e.g. a Biting Cold proc)
-    // starts a new wave, so its dice don't land on top of the first set.
-    const waves = new Map()
-    const clusters = new Map()
-    for (const sub of st.steps) {
-      const id = sub.figure?.id
-      if (sub.kind === 'defense') waves.set(id, waves.has(id) ? waves.get(id) + 1 : 0)
-      const r = (waves.get(id) ?? 0) * 10 + (GROUP_RANK[sub.kind] ?? 4)
-      if (!clusters.has(r)) clusters.set(r, [])
-      clusters.get(r).push(sub)
-    }
+    const subs = st.steps
+    const slots = groupSlots(subs)
+    const start = before ?? subs[0]
     // An area attack is drawn as one expanding ring (a line attack as one streak
     // to the line's far end), not a streak per target.
-    const aoeSources = new Set(st.steps.filter(p => (p.kind === 'aoe' || p.kind === 'line') && p.source).map(p => p.source.id))
-    let refIndex = 0
-    for (const r of [...clusters.keys()].sort((a, b) => a - b)) {
-      const parts = clusters.get(r)
+    const aoeSources = new Set(subs.filter(p => (p.kind === 'aoe' || p.kind === 'line') && p.source).map(p => p.source.id))
+    for (const slot of [...new Set(slots)].sort((a, b) => a - b)) {
+      const parts = subs
+        .filter((p, i) => slots[i] === slot)
         .filter(p => !(p.kind === 'attack' && p.source && aoeSources.has(p.source.id)))
         .map(p => (p.kind === 'heal' && p.source && aoeSources.has(p.source.id) ? { ...p, source: null } : p))
       if (!parts.length) continue
-      // Attacks and dice show the board before anyone's HP drops; HP changes
-      // and moves show it after the last of them. Never step back to an older board.
-      const shown = clusters.get(r)[r <= 1 ? 0 : clusters.get(r).length - 1]
-      refIndex = Math.max(refIndex, st.steps.indexOf(shown))
-      const ref = st.steps[refIndex]
-      beats.push({ parts, map: ref.map, heroes: ref.heroes })
+      beats.push({ parts, ...compositeBoard(subs, slots, slot, start, st) })
     }
+    before = st
   }
   return beats
 }

@@ -349,10 +349,11 @@ class Map:
             impassible_types = set()
         
         # Track ALL Pareto-optimal paths to each square
-        # Each square maps to a list of non-dominated (move_cost, hazard_damage, path) tuples
-        pareto_paths = {}  # coord -> [(cost, hazard, path), ...]
+        # Each square maps to a list of non-dominated (move_cost, hazard_damage, next_diag_expensive, path) tuples
+        pareto_paths = {}  # coord -> [(cost, hazard, next_diag_expensive, path), ...]
         
         # Priority queue: (hazard_damage, move_cost, counter, current_pos, path, next_diag_expensive)
+        # pareto_paths entries are (move_cost, hazard_damage, next_diag_expensive, path)
         import heapq
         counter = 0
         queue = [(0, 0, counter, start, [start], False)]
@@ -364,12 +365,15 @@ class Map:
             if max_distance is not None and current_cost > max_distance:
                 continue
             
-            # Check if this path is dominated by existing paths to this square
+            # Check if this path is dominated by existing paths to this square.
+            # A path's state is (cost, hazard, next_diag_expensive): an existing path only
+            # dominates if it is no worse in all three, since one whose next diagonal is
+            # cheap can still reach squares (or avoid lava) that this one can't.
             if current in pareto_paths:
-                # Skip if any existing path is strictly better in both metrics
                 dominated = False
-                for existing_cost, existing_hazard, _ in pareto_paths[current]:
-                    if existing_cost <= current_cost and existing_hazard <= current_hazard:
+                for existing_cost, existing_hazard, existing_expensive, _ in pareto_paths[current]:
+                    if (existing_cost <= current_cost and existing_hazard <= current_hazard
+                            and existing_expensive <= next_diag_expensive):
                         # This path is dominated, skip it
                         dominated = True
                         break
@@ -378,14 +382,14 @@ class Map:
                 
                 # Remove any existing paths that this path dominates
                 pareto_paths[current] = [
-                    (c, h, p) for c, h, p in pareto_paths[current]
-                    if not (current_cost <= c and current_hazard <= h)
+                    (c, h, e, p) for c, h, e, p in pareto_paths[current]
+                    if not (current_cost <= c and current_hazard <= h and next_diag_expensive <= e)
                 ]
             else:
                 pareto_paths[current] = []
             
             # Add this path to the Pareto set
-            pareto_paths[current].append((current_cost, current_hazard, path.copy()))
+            pareto_paths[current].append((current_cost, current_hazard, next_diag_expensive, path.copy()))
             
             # Don't expand further if we've hit max distance
             if max_distance is not None and current_cost >= max_distance:
@@ -431,13 +435,12 @@ class Map:
                     heapq.heappush(queue, (new_hazard, new_cost, counter, neighbor, new_path, not next_diag_expensive))
         
         # Convert Pareto paths to the expected return format
-        # For each square, choose the "best" path: prefer lowest cost, then lowest hazard
-        # This maximizes movement efficiency (leaves more movement for further actions)
+        # For each square, choose the "best" path: the least hazard damage among the paths
+        # that fit in max_distance (all of these do), then the lowest cost. A hero with the
+        # movement to walk around lava goes around it rather than through it.
         best_paths = {}
         for coord, paths in pareto_paths.items():
-            # Sort by (cost, hazard) to get the most efficient path
-            paths.sort(key=lambda p: (p[0], p[1]))  # (cost, hazard)
-            cost, hazard, path = paths[0]
+            cost, hazard, _, path = min(paths, key=lambda p: (p[1], p[0]))  # (hazard, cost)
             best_paths[coord] = {
                 'move_cost': cost,
                 'hazard_damage': hazard,
@@ -493,7 +496,7 @@ class Map:
         visited = self.bfs(pos1, impassible_types, target=pos2)
         return visited.get(pos2, float('inf'))
     
-    def move_away_squares(self, fleeing_figure, threat_figure):
+    def move_away_squares(self, fleeing_figure, threat_figure, max_distance=None):
         """
         Returns all squares where fleeing_figure can move while fleeing from threat_figure.
         
@@ -556,7 +559,7 @@ class Map:
         all_paths = self.bfs_with_hazards(
             start=flee_pos,
             impassible_types={FigureType.HERO, FigureType.BOSS, FigureType.MINION, FigureType.OBSTACLE},
-            max_distance=fleeing_figure.move,
+            max_distance=fleeing_figure.move if max_distance is None else max_distance,
             figure=fleeing_figure,
             valid_directions=set(valid_directions)
         )

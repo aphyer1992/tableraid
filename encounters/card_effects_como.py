@@ -173,14 +173,23 @@ def como_visage(map):
 
 def _visage_flee_options(map, hero, como):
     """Return (destinations, unspent_moves) for a fleeing hero: the squares that get
-    them as far as possible (up to 3 moves) away from Comorragh, with path info."""
-    flee_info = map.move_away_squares(hero, como) or {}
-    reachable = {c: info for c, info in flee_info.items()
-                 if 0 < info['move_cost'] <= min(hero.move, VISAGE_FLEE_DISTANCE)}
+    them as far as possible (up to 3 spaces) from where they stand, moving away from
+    Comorragh, with path info.
+
+    A flee may spend at most 3 move (less if the hero's own move is lower), so there is
+    no detouring round lava: routes are found within that budget, least lava first.
+    How far a square is counts as its distance on an empty board (diagonals 1, 2, 1...),
+    not the move spent reaching it, so a 2-away square reached by a 3-move detour is
+    still only a 2-space flee."""
+    budget = min(hero.move, VISAGE_FLEE_DISTANCE)
+    flee_info = map.move_away_squares(hero, como, max_distance=budget) or {}
+    start = hero.position
+    distance = {c: map.distance_between(start, c) for c in flee_info}
+    reachable = {c: info for c, info in flee_info.items() if 0 < distance[c] and info['move_cost'] <= budget}
     if not reachable:
         return {}, VISAGE_FLEE_DISTANCE
-    best = max(info['move_cost'] for info in reachable.values())
-    destinations = {c: info for c, info in reachable.items() if info['move_cost'] == best}
+    best = max(distance[c] for c in reachable)
+    destinations = {c: info for c, info in reachable.items() if distance[c] == best}
     return destinations, int(VISAGE_FLEE_DISTANCE - best)
 
 def _visage_finish(map):
