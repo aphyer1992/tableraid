@@ -69,6 +69,10 @@ function formatLuck(actual, expected) {
   return `${percent > 0 ? '+' : ''}${percent}%`
 }
 
+function isMeterControl(target) {
+  return !!target.closest('button')
+}
+
 function Bar({ label, value, expected, showLuck, max, total, color, rounds, onClick }) {
   const pct = total > 0 ? Math.round((100 * value) / total) : 0
   const perRound = rounds > 0 ? (value / rounds).toFixed(1) : '0.0'
@@ -141,7 +145,7 @@ export default function DamageMeter({ meter, round }) {
     : { right: 232, bottom: 92 }  // bottom-right of the board, clear of the boss panel and log
 
   function startDrag(e) {
-    if (e.button !== 0 || e.target.closest('button')) return
+    if (e.button !== 0 || isMeterControl(e.target)) return
     const rect = panelRef.current.getBoundingClientRect()
     drag.current = { dx: e.clientX - rect.left, dy: e.clientY - rect.top, w: rect.width, h: rect.height }
     e.preventDefault()
@@ -193,7 +197,7 @@ export default function DamageMeter({ meter, round }) {
     >
       <div
         onMouseDown={startDrag}
-        onDoubleClick={() => setPos(null)}
+        onDoubleClick={e => { if (!isMeterControl(e.target)) setPos(null) }}
         title="Drag to move · double-click to snap back to the corner"
         style={{
           display: 'flex', alignItems: 'center', gap: 2, padding: '3px 4px',

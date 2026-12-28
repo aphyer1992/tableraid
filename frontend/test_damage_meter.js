@@ -6,6 +6,7 @@ import { createServer } from 'vite'
 
 const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' })
 const { default: DamageMeter } = await server.ssrLoadModule('/src/components/DamageMeter.jsx')
+const { default: Cell } = await server.ssrLoadModule('/src/components/Cell.jsx')
 after(() => server.close())
 
 function render(modeKey, heroes) {
@@ -40,4 +41,36 @@ test('equal expected damage is zero percent and other views retain their format'
   html = render('healing_done', [{ name: 'Healer', healing_done: 5 }])
   assert.ok(html.includes('5 (2.5/rd, 100%)'))
   assert.ok(!html.includes('Difference from expected damage'))
+})
+
+test('double-clicking meter controls keeps its position; double-clicking the header resets it', () => {
+  const buttonTarget = { closest: selector => selector === 'button' ? {} : null }
+  const headerTarget = { closest: () => null }
+  function renderAfterDoubleClick(target) {
+    globalThis.localStorage = { getItem: () => JSON.stringify({ modeKey: 'damage_done', pos: { left: 123, top: 100 } }) }
+    let fired = false
+    function Probe() {
+      const meter = DamageMeter({
+        meter: { heroes: [{ name: 'Hero', damage_done: 1, expected_damage: 1 }] },
+        round: 1,
+      })
+      if (!fired) {
+        fired = true
+        meter.props.children[0].props.onDoubleClick({ target })
+      }
+      return meter
+    }
+    return renderToStaticMarkup(React.createElement(Probe))
+  }
+  assert.ok(renderAfterDoubleClick(buttonTarget).includes('left:123px'))
+  assert.ok(renderAfterDoubleClick(headerTarget).includes('right:232px'))
+})
+
+test('figure health bars respect the visibility flag without changing other figures', () => {
+  const figure = { name: 'Blizzard', type: 'marker', current_health: 1, max_health: 1, icon: 'blizzard' }
+  const cell = f => renderToStaticMarkup(React.createElement(Cell, { figures: [f], cellSize: 60 }))
+  assert.ok(!cell({ ...figure, show_health_bar: false }).includes('height:5px'))
+  assert.ok(!cell({ ...figure, name: 'ICEFALL', type: 'obstacle', icon: null, show_health_bar: false }).includes('height:5px'))
+  assert.ok(cell({ ...figure, name: 'Frost Tomb', type: 'minion', show_health_bar: true }).includes('height:5px'))
+  assert.ok(cell(figure).includes('height:5px'))
 })

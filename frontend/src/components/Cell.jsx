@@ -191,13 +191,13 @@ export default function Cell({ x, y, figures, isValid, pendingType, specialColor
                     }}
                   />
                 ))}
-                {mainFigure.max_health > 0 && (
+                {mainFigure.show_health_bar !== false && mainFigure.max_health > 0 && (
                   <HealthBar current={mainFigure.current_health} max={mainFigure.max_health} />
                 )}
               </>
             : <>
                 <span>{mainFigure.name.slice(0, 3)}</span>
-                {mainFigure.max_health > 0 && (
+                {mainFigure.show_health_bar !== false && mainFigure.max_health > 0 && (
                   <HealthBar current={mainFigure.current_health} max={mainFigure.max_health} />
                 )}
               </>

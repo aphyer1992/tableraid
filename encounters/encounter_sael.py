@@ -207,7 +207,8 @@ class EncounterSael(EncounterBase):
         spacing = track_length // num_blizzards
         for i in range(num_blizzards):
             position = self.blizzard_track[(start_index + i * spacing) % track_length]
-            map.add_figure(Figure("Blizzard", FigureType.MARKER, icon='blizzard', attack_color=ICE), position, on_occupied='displace')
+            map.add_figure(Figure("Blizzard", FigureType.MARKER, icon='blizzard', attack_color=ICE,
+                                  show_health_bar=False), position, on_occupied='displace')
 
     def _next_blizzard_position(self, position):
         index = self.blizzard_track.index(position)
