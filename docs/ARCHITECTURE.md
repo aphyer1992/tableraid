@@ -144,6 +144,8 @@ rather than becoming a formal base class.)
 
 ## Explaining the game to players
 
+- **`components/SidePanel.jsx`** — wraps the hero and boss panels (fight and replay): drag to resize, width
+  kept in localStorage. Sets `--right-panel-width`, which the combat meter's default corner uses.
 - **`components/Tooltip.jsx`** — `{...tip(content)}` on any element shows an explanation when the player
   points at it; one `<TipLayer />` in `main.jsx` draws it. **`Info.jsx`** has the contents (figure, square,
   hero, ability, item). Disabled buttons get no mouse events, so the tip goes on a wrapper.

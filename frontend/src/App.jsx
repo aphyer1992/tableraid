@@ -3,6 +3,7 @@ import { api } from './api.js'
 import GameBoard from './components/GameBoard.jsx'
 import HeroPanel from './components/HeroPanel.jsx'
 import BossPanel from './components/BossPanel.jsx'
+import SidePanel from './components/SidePanel.jsx'
 import DamageMeter from './components/DamageMeter.jsx'
 import SetupScreen from './components/SetupScreen.jsx'
 import HomeScreen from './components/HomeScreen.jsx'
@@ -587,7 +588,7 @@ export default function App() {
       {campaignFightHeader}
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
       {/* Left: hero panel */}
-      <div style={{ width: 220, overflowY: 'auto', background: '#16213e', borderRight: '1px solid #333' }}>
+      <SidePanel side="left">
         <HeroPanel
           heroes={activeFight?.heroes}
           phase={activeFight?.phase}
@@ -596,10 +597,10 @@ export default function App() {
           loading={loading || playback.active}
           undoAvailable={activeFight?.undo_available}
         />
-      </div>
+      </SidePanel>
 
       {/* Center: map + log */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         {error && (
           <div style={{ background: '#7f1d1d', padding: '6px 12px', fontSize: 13 }}>
             {error}
@@ -678,7 +679,7 @@ export default function App() {
           </div>
         )}
 
-        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', alignItems: 'safe center', justifyContent: 'center', padding: 16 }}>
+        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', alignItems: 'safe center', justifyContent: 'safe center', padding: 16 }}>
           {activeFight?.map && (
             <GameBoard
               mapData={activeFight.map}
@@ -712,7 +713,7 @@ export default function App() {
       )}
 
       {/* Right: boss panel */}
-      <div style={{ width: 220, overflowY: 'auto', background: '#16213e', borderLeft: '1px solid #333' }}>
+      <SidePanel side="right">
         <BossPanel
           encounter={activeFight?.encounter}
           bossDisplay={activeFight?.boss_display}
@@ -722,7 +723,7 @@ export default function App() {
           loading={loading || playback.active}
           mapRound={activeFight?.map?.current_round}
         />
-      </div>
+      </SidePanel>
       </div>
     </div>
   )

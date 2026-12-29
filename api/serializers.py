@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from figure import FigureType
 from game_targeting import TargetingContext
 from effects_display import EFFECTS_DISPLAY
-from attack_colors import attack_color, heal_color
+from attack_colors import attack_color, heal_color, FIRE
 
 
 def _sanitize_boss_display(items):
@@ -79,6 +79,9 @@ def serialize_figure(figure, game_map):
         'name': figure.name,
         'type': figure.figure_type.value,
         'stats': _stats(figure, game_map) if fights else None,
+        # Only things that fight get a health bar: markers, gates, drops, terrain
+        # have a nominal 1 HP that nothing can damage.
+        'show_health': fights,
         'hazard_damage': figure.hazard_damage,
         'position': {'x': pos.x, 'y': pos.y} if pos else None,
         'current_health': figure.current_health,
@@ -255,6 +258,11 @@ def serialize_trace_step(kind, data, session):
             step['half_angle'] = data.get('half_angle', 45)
         step['color'] = (heal_color(data.get('color')) if data.get('heal') else
                          attack_color(data['source'], data.get('physical', 0), data.get('elemental', 0), data.get('color')))
+    elif kind == 'flyover':  # a big off-board flyer crossing the board (Vari'el's Deep Breath)
+        for key in ('image', 'label', 'left', 'width', 'side', 'rows'):
+            step[key] = data.get(key)
+        step['columns'] = [{'x': x, 'damage': d} for x, d in sorted(data.get('columns', {}).items())]
+        step['color'] = data.get('color') or FIRE
     elif kind == 'line':
         step['source'] = _figure_ref(data['source'], game_map)
         step['to'] = _xy(data['to'])

@@ -313,6 +313,9 @@ function LootNote({ item, hero, alsoNew }) {
   return <div style={{ fontSize: 11, color: '#e67e22', marginTop: 6 }}>{text}</div>
 }
 
+// Sent as the hero_id of an item the player throws away (matches DISCARD in api/campaign_session.py)
+const DISCARD = 'discard'
+
 function LootPanel({ roster, weekParty, pendingLoot, crafted, onAssign, loading }) {
   // Boss loot goes to the party that won it; the weekly crafted item to anyone on the roster
   const partyRoster = crafted ? roster : roster.filter(r => weekParty.includes(r.hero_id))
@@ -384,6 +387,7 @@ function LootPanel({ roster, weekParty, pendingLoot, crafted, onAssign, loading 
                     </option>
                   )
                 })}
+                <option value={DISCARD}>Discard (nobody gets it)</option>
               </select>
             </div>
             <LootNote

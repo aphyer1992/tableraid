@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { canActivateHero } from '../heroRules.js'
 import { tip } from './Tooltip.jsx'
-import { AbilityInfo, HeroInfo, damageParts } from './Info.jsx'
+import { AbilityInfo, HeroInfo, ItemLines, damageParts } from './Info.jsx'
 
 export default function HeroPanel({ heroes, phase, pending, dispatch, loading, undoAvailable }) {
   const isHeroTurn = phase === 'hero_turn'
@@ -178,6 +178,15 @@ function HeroCard({ hero, isHeroTurn, pending, dispatch, loading }) {
           />
         ))}
       </div>
+
+      {/* Row 4: items in use */}
+      {hero.items?.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1px 8px', marginTop: 4, fontSize: 10, lineHeight: '14px', color: '#d9bd7c' }}>
+          {hero.items.map((item, i) => (
+            <span key={i} {...tip(<ItemLines items={[item]} />)} style={{ cursor: 'help' }}>◆ {item.name}</span>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

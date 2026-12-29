@@ -29,6 +29,7 @@ const FALLBACK_COLORS = ['#ff7c0a', '#a330c9', '#8788ee', '#00ff98', '#c41e3a', 
 const BREAKDOWN_COLOR = '#7a8aa6'
 
 const STORAGE_KEY = 'tableraid.damageMeter'
+const DEFAULT_RIGHT = 'calc(var(--right-panel-width, 220px) + 16px)' // set by SidePanel.jsx
 
 function loadPrefs() {
   try {
@@ -108,7 +109,7 @@ export default function DamageMeter({ meter, round }) {
   const rounds = Math.max(1, round || 1)
   const placement = pos
     ? { left: pos.left, top: `max(${pos.top}px, var(--site-bar-height, 0px))` }
-    : { right: 232, bottom: 92 }  // bottom-right of the board, clear of the boss panel and log
+    : { right: DEFAULT_RIGHT, bottom: 92 }  // bottom-right of the board, clear of the boss panel and log
 
   function startDrag(e) {
     if (e.button !== 0 || e.target.closest('button')) return
@@ -123,7 +124,7 @@ export default function DamageMeter({ meter, round }) {
         onClick={() => setMinimized(false)}
         title="Show combat meter"
         style={{
-          position: 'fixed', right: 232, bottom: 92, zIndex: 50,
+          position: 'fixed', right: DEFAULT_RIGHT, bottom: 92, zIndex: 50,
           background: '#2a2238', color: '#ddd', border: '1px solid #5a4a78',
           fontSize: 12, padding: '4px 10px', boxShadow: '0 2px 6px #0008',
         }}

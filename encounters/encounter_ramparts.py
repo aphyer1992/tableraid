@@ -87,8 +87,8 @@ ADD_CONFIGS = {
     },
     'legionnaire': {
         'name': 'Dragon Cult Legionnaire', 'prefix': 'Lg', 'icon': 'cult_legionnaire',
-        'description': 'Moves toward the nearest hero and attacks. Resists Elemental, weak to Physical.',
-        'stats': dict(health=10, physical_def=5, elemental_def=3, move=1, physical_dmg=2, elemental_dmg=0, attack_range=1),
+        'description': 'Moves toward the nearest hero and attacks. Resists Physical, weak to Elemental.',
+        'stats': dict(health=10, physical_def=3, elemental_def=5, move=1, physical_dmg=2, elemental_dmg=0, attack_range=1),
     },
     'sniper': {
         'name': 'Dragon Cult Sniper', 'prefix': 'Sn', 'icon': 'cult_archer',
@@ -98,8 +98,8 @@ ADD_CONFIGS = {
     'pyromancer': {
         'name': 'Dragon Cult Pyromancer', 'prefix': 'Py', 'icon': 'cult_pyromancer',
         'description': ("Doesn't move. Throws a fireball at a random hero's square; it lands next enemy turn "
-                        "and leaves fire there. Resists Physical, weak to Elemental."),
-        'stats': dict(health=5, physical_def=3, elemental_def=5, move=0, physical_dmg=0, elemental_dmg=0, attack_range=0),
+                        "and leaves fire there. Resists Elemental, weak to Physical."),
+        'stats': dict(health=5, physical_def=5, elemental_def=3, move=0, physical_dmg=0, elemental_dmg=0, attack_range=0),
     },
 }
 
@@ -462,12 +462,16 @@ class EncounterRamparts(EncounterBase):
         if not cols:
             return
         combat_trace.record('banner', text="Vari'el: Deep Breath")
+        left, side = self.variel_column, self.variel_side
+        self.variel_column = self.variel_side = None  # gone until she lines up again (and off the edge while she flies)
         with combat_trace.color(FIRE), combat_trace.simultaneous():
+            # Animation only: she flies the length of the board, fire bursting on every square of the breath.
+            combat_trace.record('flyover', image='variel', label="Vari'el", left=left, width=VARIEL_SIZE,
+                                side=side, rows=BOARD_HEIGHT, columns=cols)
             for hero in self._heroes(TargetingContext.AOE_ABILITY_HITTABLE):
                 dmg = cols.get(hero.position.x)
                 if dmg and hero.position is not None:
                     self.map.deal_damage("Vari'el", hero, physical_damage=0, elemental_damage=dmg)
-        self.variel_column = self.variel_side = None  # gone until she lines up again
 
     def line_up_variel(self):
         heroes = self._heroes()

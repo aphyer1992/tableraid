@@ -22,9 +22,14 @@ const STEP_MS = {
   aoe: 600,
 }
 const MOVE_MS_PER_SQUARE = 115
+// A flyover (Vari'el's Deep Breath) crosses one row in this long; each burst lasts BURST_MS.
+const FLY_MS_PER_ROW = 80
+const BURST_MS = 450
+const flyMs = (step) => (Math.min(step.rows ?? 0, step.map?.view_window?.rows ?? Infinity) + 2 * (step.width ?? 1)) * FLY_MS_PER_ROW
 
 function partDuration(step) {
   if (step.kind === 'move') return Math.max(1, step.path.length - 1) * MOVE_MS_PER_SQUARE + 80
+  if (step.kind === 'flyover') return flyMs(step) + BURST_MS
   if (step.kind === 'defense' && hasReroll(step.rolls)) return STEP_MS.defense_reroll
   return STEP_MS[step.kind] ?? 300
 }
@@ -38,7 +43,7 @@ function beatDuration(beat, pace) {
 
 // Within a simultaneous group, play every attack at once, then every set of
 // dice, then every HP change, then any knockback moves, then anything else.
-const GROUP_RANK = { aoe: 0, line: 0, attack: 0, defense: 1, hp: 2, heal: 2, move: 3 }
+const GROUP_RANK = { flyover: 0, aoe: 0, line: 0, attack: 0, defense: 1, hp: 2, heal: 2, move: 3 }
 
 // Who a group part is about: the figure it changes, or an attack's target.
 const partFigureId = (p) => p.figure?.id ?? p.target?.id
@@ -221,6 +226,7 @@ const KEYFRAMES = `
 @keyframes tr-reroll-spin-out { 0% { opacity: 1; transform: rotate(0) scale(1); } 100% { opacity: 0; transform: rotate(360deg) scale(0.4); } }
 @keyframes tr-reroll-spin-in { 0% { opacity: 0; transform: rotate(-360deg) scale(0.4); } 70% { opacity: 1; transform: rotate(10deg) scale(1.2); } 100% { opacity: 1; transform: rotate(0) scale(1); } }
 @keyframes tr-reroll-label { 0% { opacity: 0; transform: translate(-50%, 4px); } 20%, 85% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } }
+@keyframes tr-burst { 0% { transform: translate(-50%, -50%) scale(0.15); opacity: 1; } 100% { transform: translate(-50%, -50%) scale(1); opacity: 0; } }
 @keyframes tr-banner { 0% { opacity: 0; transform: translate(-50%, -8px); } 15%, 80% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }
 `
 
@@ -267,6 +273,8 @@ function Part({ part, map, center, cellSize, W, H, pace }) {
         <AttackStreak from={center(part.source.position)} to={center(part.to)}
           color={part.color} W={W} H={H} pace={pace} />
       ) : null
+    case 'flyover':
+      return <Flyover step={part} cellSize={cellSize} H={H} pace={pace} />
     case 'aoe':
       return part.origin ? (
         <AoeRing c={center(part.origin)} radius={part.radius} cellSize={cellSize} W={W} H={H}
@@ -343,6 +351,81 @@ function MoveToken({ step, map, center, cellSize, pace }) {
         ? <img src={`/images/${icon}.png`} alt="" style={{ width: size, height: size, borderRadius: '50%' }} />
         : (fig.name || '?').slice(0, 3)}
     </div>
+  )
+}
+
+// A large flyer that isn't on the board (Vari'el) sweeps the length of it over
+// her columns, from the edge she lined up on to the other, and a fire-nova
+// burst goes off on each square of the breath as she passes over its row
+// (bigger and brighter where the breath hits harder). On a tall board shown in
+// a scrolling window (Blazing Ramparts) she crosses just the part in view.
+function Flyover({ step, cellSize, H, pace }) {
+  const ref = useRef(null)
+  const [view, setView] = useState(null) // [top, bottom] of the visible part of the board, in px
+  const size = (step.width ?? 1) * cellSize
+  const fromTop = step.side !== 'bottom'
+  const [viewTop, viewBottom] = view ?? [0, H]
+  const startTop = fromTop ? viewTop - size : viewBottom
+  const endTop = fromTop ? viewBottom : viewTop - size
+  const ms = (viewBottom - viewTop + 2 * size) / cellSize * FLY_MS_PER_ROW * pace
+  const color = step.color || '#ff3b2f'
+
+  // After layout effects, so the board has already scrolled to its window.
+  useEffect(() => {
+    let el = ref.current?.parentElement
+    while (el && !/(auto|scroll)/.test(getComputedStyle(el).overflowY)) el = el.parentElement
+    if (!el) return setView([0, H])
+    const top = Math.max(0, el.scrollTop - 2) // the board's 2px border
+    setView([top, Math.min(H, top + el.clientHeight)])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || !view) return
+    const anim = el.animate(
+      [{ transform: `translateY(${startTop}px)` }, { transform: `translateY(${endTop}px)` }],
+      { duration: ms, easing: 'linear', fill: 'forwards' },
+    )
+    return () => anim.cancel()
+  }, [view]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!view) return <div ref={ref} />
+  const maxDmg = Math.max(1, ...(step.columns || []).map(c => c.damage))
+  const bursts = []
+  for (const { x, damage } of step.columns || []) {
+    const k = damage / maxDmg
+    for (let y = 0; y < (step.rows ?? 0); y++) {
+      const cy = H - (y + 0.5) * cellSize
+      // When her middle passes this row's middle.
+      if (cy < viewTop - cellSize || cy > viewBottom + cellSize) continue // out of view
+      const at = ((cy - size / 2 - startTop) / (endTop - startTop)) * ms
+      const d = cellSize * (0.7 + 0.7 * k)
+      bursts.push(
+        <div key={`${x},${y}`} style={{
+          position: 'absolute', left: (x + 0.5) * cellSize, top: cy, width: d, height: d,
+          borderRadius: '50%', pointerEvents: 'none', opacity: 0,
+          border: `3px solid ${color}`, boxShadow: `0 0 ${6 + 8 * k}px ${color}`,
+          background: `radial-gradient(circle, rgba(255,235,140,${0.5 + 0.4 * k}) 0%, ${color} 45%, transparent 72%)`,
+          animation: `tr-burst ${BURST_MS * pace}ms ease-out ${Math.max(0, at)}ms forwards`,
+        }} />,
+      )
+    }
+  }
+
+  return (
+    <>
+      {bursts}
+      <div ref={ref} style={{
+        position: 'absolute', left: (step.left ?? 0) * cellSize, top: 0, width: size, height: size,
+        transform: `translateY(${startTop}px)`, pointerEvents: 'none', zIndex: 2,
+        filter: `drop-shadow(0 0 10px ${color})`,
+      }}>
+        {step.image
+          ? <img src={`/images/${step.image}.png`} alt={step.label || ''}
+              style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 8 }} />
+          : <span style={{ color: '#fff', fontWeight: 700 }}>{step.label}</span>}
+      </div>
+    </>
   )
 }
 

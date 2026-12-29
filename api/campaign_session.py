@@ -15,6 +15,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from api.game_session import GameSession, _resolve_display_names, ENCOUNTER_REGISTRY, OVERTIME_MILESTONE_STEP, MAX_PARTY_SIZE
 from figure import FigureType
 from items import active_item_ids
+
+# hero_id in a loot assignment that throws the item away instead of giving it to anyone
+DISCARD = 'discard'
 from items.sael_items import ALL_ITEMS as SAEL_ITEMS
 from items.como_items import ALL_ITEMS as COMO_ITEMS
 from items.crafted_items import ALL_ITEMS as CRAFTED_ITEMS
@@ -363,7 +366,8 @@ class CampaignSession:
             self._advance_run()
 
     def assign_loot(self, assignments: list[dict]):
-        """Assign pending loot items to heroes. assignments: [{item_id, hero_id}, ...]"""
+        """Assign pending loot items to heroes. assignments: [{item_id, hero_id}, ...]
+        A hero_id of DISCARD throws that item away."""
         if self.phase != 'loot':
             raise ValueError("Not in loot phase")
         if not all(isinstance(a.get(k), str) for a in assignments for k in ('item_id', 'hero_id')):
@@ -374,12 +378,18 @@ class CampaignSession:
         roster_by_id = {r['hero_id']: r for r in self.roster}
         # Check every assignment before handing anything out, so a refusal changes nothing
         for a in assignments:
+            if a['hero_id'] == DISCARD:
+                continue
             if a['hero_id'] not in roster_by_id:
                 raise ValueError(f"Unknown hero id: {a['hero_id']}")
             if self.loot_source == 'boss' and a['hero_id'] not in self.week_party:
                 raise ValueError(f"{roster_by_id[a['hero_id']]['display_name']} wasn't in the party that won this loot")
         for a in assignments:
-            roster_by_id[a['hero_id']]['loot'].append(a['item_id'])
+            if a['hero_id'] == DISCARD:
+                from items import get_item
+                self.log.append(f"Discarded {get_item(a['item_id']).name}.")
+            else:
+                roster_by_id[a['hero_id']]['loot'].append(a['item_id'])
         self.pending_loot = []
         source, self.loot_source = self.loot_source, None
         if source == 'crafted':
