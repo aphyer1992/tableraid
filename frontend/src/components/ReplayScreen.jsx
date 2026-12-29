@@ -146,7 +146,12 @@ export default function ReplayScreen({ onBack }) {
               To share a fight, click Save File next to it and send the file. They open it here.
             </span>
           </div>
-          {error && <div style={{ color: '#f66', marginBottom: 12 }}>{error}</div>}
+          {/* Sticky: the button that failed may be far down the list */}
+          {error && (
+            <div style={{ position: 'sticky', top: 0, zIndex: 1, background: '#7f1d1d', padding: '6px 12px', marginBottom: 12, fontSize: 13 }}>
+              {error}
+            </div>
+          )}
           {busy && <div style={{ color: '#aaa', marginBottom: 12 }}>Loading…</div>}
           {!logs ? <div>Loading logs…</div> : logs.length === 0 ? <div>No fights recorded yet.</div> : (
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
