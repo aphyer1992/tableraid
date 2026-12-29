@@ -233,11 +233,18 @@ live actions, so they animate the same way. Each replayed board is checked
 against the logged one, and the first mismatch is reported (`diverged_at`).
 Playtester runs (`playtest_runs/*.json`) are rebuilt through
 `playtest.sim.PlaytestGame` into a temporary log first. Routes:
-`/api/replay/logs|load|step|seek`. Home screen → Watch Replay. Logs written
+`/api/replay/logs|load|step|seek|export|import`. Home screen → Watch Replay. Logs written
 before the seed was recorded can't be replayed. `api/player_logs.py` decides
 which folder a fight is logged to: one shared folder normally, one per browser
 (trimmed to the newest few) when `TABLERAID_LOGS_PER_PLAYER` is set, as in the
 Dockerfile.
+
+**Sharing**: Save File exports a log cut down to the seed, party, items, actions and
+board hashes (about 35 KB); Open Replay File plays one without keeping it. The file is
+re-run by whatever version of the game opens it, so a balance change after the fight can
+make it diverge, with the usual warning. An imported file is untrusted: `_checked_entries`
+rebuilds it from known fields, and only `GameSession.action_*` methods can be called.
+A new action parameter that isn't `hero_name` or a whole number needs adding there.
 
 Animation colours live with their sources: a Figure's `attack_color` (hero
 archetypes' 'attack_color'), an Ability's `color`, a boss card's 'color' key;

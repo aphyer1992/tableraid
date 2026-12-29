@@ -579,6 +579,10 @@ class ReplayLoadRequest(BaseModel):
     file: str
 
 
+class ReplayImportRequest(BaseModel):
+    text: str
+
+
 class ReplaySeekRequest(BaseModel):
     index: int
 
@@ -603,6 +607,30 @@ def replay_load(req: ReplayLoadRequest, session_id: str = Query(...)):
         r = replay_mod.open_replay(req.file, player_logs.current_dir())
     except FileNotFoundError:
         raise HTTPException(404, f"No such log: {req.file}")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    replays[session_id] = r
+    return {'meta': r.meta(), 'frame': r.frame()}
+
+
+@app.post("/api/replay/export")
+@one_at_a_time
+def replay_export(req: ReplayLoadRequest):
+    """A listed replay as a file to send to someone: {'name', 'text'}."""
+    try:
+        return replay_mod.export_replay(req.file, player_logs.current_dir())
+    except FileNotFoundError:
+        raise HTTPException(404, f"No such log: {req.file}")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/replay/import")
+@one_at_a_time
+def replay_import(req: ReplayImportRequest, session_id: str = Query(...)):
+    """Open the text of a replay file, as /api/replay/load does a listed one. It isn't kept."""
+    try:
+        r = replay_mod.import_replay(req.text)
     except ValueError as e:
         raise HTTPException(400, str(e))
     replays[session_id] = r

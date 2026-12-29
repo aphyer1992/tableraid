@@ -152,9 +152,9 @@ REPLAY_ONLY_FILES = False
 _REPLAY_KINDS = {'fight_start', 'items', 'action', 'action_result', 'action_rejected', 'fight_end'}
 
 
-def _file_line(entry):
-    """The line an entry gets in the log file, or '' if it's left out."""
-    if REPLAY_ONLY_FILES:
+def file_line(entry, replay_only):
+    """The line an entry gets in a log file, or '' if it's left out."""
+    if replay_only:
         if entry['kind'] not in _REPLAY_KINDS:
             return ''
         entry = {k: v for k, v in entry.items() if k not in ('seq', 'phase', 'pending_choice')}
@@ -272,7 +272,7 @@ class GameLog:
             line = json.dumps(entry, default=_json_default, ensure_ascii=False)
             self.entries.append(json.loads(line))
             if self._file:
-                self._file.write(_file_line(self.entries[-1]))
+                self._file.write(file_line(self.entries[-1], REPLAY_ONLY_FILES))
         if self._file:
             self._file.flush()
 

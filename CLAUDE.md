@@ -34,6 +34,7 @@ python test_combat_meter.py # Recount-style damage/healing meter (combat_meter.p
 python test_restart.py      # undo / restart round restores the whole fight (dead minions, listeners)
 python test_session_store.py # fights and campaigns survive a server restart (api/session_store.py)
 python test_player_campaigns.py # signed-in players' campaigns (player.py cookie, /api/campaign/open)
+python test_replay_sharing.py # replays saved as files and opened by someone else (api/replay.py)
 python test_player_logs.py # hosted: Watch Replay lists only that browser's fights, old logs are deleted (api/player_logs.py)
 python test_player_info.py  # hover explanations + How to Play data (stats, notes, why an ability can't be used)
 python test_como_items.py   # Comorragh loot items (Pain and Suffering set, Hellchargers, ...)

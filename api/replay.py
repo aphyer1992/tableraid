@@ -13,9 +13,14 @@ older game code, or two fights were running in one server and shared the RNG).
 
 Logs written before the seed was logged can't be replayed (the dice would
 differ); Replay raises ValueError for those.
+
+To send a replay to someone, export_replay gives a log's text cut down to what a
+replay needs, and import_replay plays such a text back. It comes from a stranger, so
+_checked_entries takes out only what it recognises and refuses the rest.
 """
 
 import glob
+import inspect
 import json
 import os
 import sys
@@ -25,12 +30,17 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import combat_trace
 from api.game_session import GameSession
 from api.serializers import serialize_session, TraceStepRecorder
-from game_log import board_check, snapshot_state
+from game_log import board_check, file_line, snapshot_state
 from items import ITEM_REGISTRY
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLAYTEST_DIR = os.path.join(ROOT, 'playtest_runs')
 PLAYTEST_PREFIX = 'playtest:'  # file ids for playtest_runs/*.json (LLM / scripted playtester games)
+
+# Limits on a replay someone was sent. A long fight is about 700 actions; a full log of one, 1.5 MB.
+MAX_SHARED_CHARS = 5_000_000
+MAX_SHARED_ACTIONS = 3000
+NOT_A_REPLAY = "This isn't a Tableraid replay file, or it's damaged."
 
 
 def _read_log(path):
@@ -92,9 +102,11 @@ def _action_label(a):
 
 
 class Replay:
-    def __init__(self, path):
-        entries = _read_log(path)
-        self.file = os.path.basename(path)
+    def __init__(self, path=None, entries=None):
+        """From a log file, or from its entries (then `file` is None)."""
+        if entries is None:
+            entries = _read_log(path)
+        self.file = os.path.basename(path) if path else None
         start = next((e for e in entries if e['kind'] == 'fight_start'), None)
         if start is None:
             raise ValueError("Not a game log (no fight_start entry)")
@@ -137,7 +149,7 @@ class Replay:
                     getattr(self.session, 'action_' + a['type'])(**params)
             else:
                 getattr(self.session, 'action_' + a['type'])(**params)
-        except ValueError as e:
+        except Exception as e:  # mostly a refused command (ValueError), but a replay that has diverged can do anything
             error = str(e)
         if self.diverged_at is None and expected is not None:
             if (expected['kind'] == 'action_rejected') != (error is not None):
@@ -191,10 +203,10 @@ class Replay:
         return self.frame()
 
 
-def open_replay(file_id, log_dir):
-    """Build a Replay from a list_logs() file id (a log_dir file name, or 'playtest:<name>.json').
+def _log_path(file_id, log_dir):
+    """The game log for a list_logs() file id (a log_dir file name, or 'playtest:<name>.json').
     A playtest run is re-played through playtest.sim.PlaytestGame into a temporary
-    game log first, which is then replayed like any other log."""
+    game log first, which can then be used like any other log."""
     if file_id.startswith(PLAYTEST_PREFIX):
         name = os.path.basename(file_id[len(PLAYTEST_PREFIX):])
         path = os.path.join(PLAYTEST_DIR, name)
@@ -216,12 +228,88 @@ def open_replay(file_id, log_dir):
                     break
                 game.apply(key)
         game.session.game_log.close()
-        replay = Replay(game.session.game_log.path)
-        replay.file = file_id
-        return replay
+        return game.session.game_log.path
     name = os.path.basename(file_id)
     path = os.path.join(log_dir or '', name)
     if not log_dir or not name.endswith('.jsonl') or not os.path.isfile(path):
         raise FileNotFoundError(name)
-    return Replay(path)
+    return path
+
+
+def open_replay(file_id, log_dir):
+    """Build a Replay from a list_logs() file id."""
+    replay = Replay(_log_path(file_id, log_dir))
+    replay.file = file_id
+    return replay
+
+
+# ---------------------------------------------------------------------------
+# Sending a replay to someone
+# ---------------------------------------------------------------------------
+
+def export_replay(file_id, log_dir):
+    """{'name', 'text'} of a file that import_replay can play, from a list_logs() file id."""
+    entries = _read_log(_log_path(file_id, log_dir))
+    start = next((e for e in entries if e['kind'] == 'fight_start'), {})
+    if start.get('seed') is None:
+        raise ValueError("This log has no dice seed, so it can't be replayed.")
+    result = next((e.get('result') for e in reversed(entries) if e['kind'] == 'fight_end'), None)
+    parts = ['tableraid', start['encounter'], start.get('mode'), result, (start.get('started_at') or '')[:10]]
+    return {'name': '-'.join(p for p in parts if p) + '.jsonl',
+            'text': ''.join(file_line(e, replay_only=True) for e in entries)}
+
+
+def import_replay(text):
+    """Build a Replay from the text of a file someone was sent. Raises ValueError if it isn't one."""
+    if len(text) > MAX_SHARED_CHARS:
+        raise ValueError("This file is too big to be a Tableraid replay.")
+    try:
+        entries = _checked_entries([json.loads(line) for line in text.splitlines() if line.strip()])
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        raise ValueError(NOT_A_REPLAY)
+    if sum(e['kind'] == 'action' for e in entries) > MAX_SHARED_ACTIONS:
+        raise ValueError("This replay has too many actions to play.")
+    return Replay(entries=entries)
+
+
+def _checked_entries(raw):
+    """Fresh log entries holding just what a Replay reads, each value checked. Raises ValueError,
+    KeyError, TypeError or AttributeError for anything a real log wouldn't have. (Unknown bosses,
+    classes and items are left to GameSession, which says what's wrong with them.)"""
+    def text(value):
+        if not isinstance(value, str) or len(value) > 100:
+            raise ValueError("expected a short text")
+        return value
+
+    def number(value, limit=10_000):
+        if type(value) is not int or not 0 <= value <= limit:
+            raise ValueError("expected a number")
+        return value
+
+    start = next(e for e in raw + [{}] if e['kind'] == 'fight_start')
+    party = [{'archetype': text(p['archetype']), 'name': text(p['name'])} for p in start['party']]
+    if len({p['name'] for p in party}) != len(party):
+        raise ValueError("two heroes share a name")
+    entries = [{'kind': 'fight_start', 'encounter': text(start['encounter']), 'mode': text(start.get('mode', 'normal')),
+                'seed': None if start.get('seed') is None else number(start['seed'], 2 ** 64), 'party': party}]
+    for e in raw:
+        if e['kind'] == 'items':
+            ids = [text(i) for i in e['item_ids']]
+            if len(ids) > 100:
+                raise ValueError("too many items")
+            entries.append({'kind': 'items', 'hero': text(e['hero']), 'item_ids': ids})
+        elif e['kind'] == 'action':
+            method = getattr(GameSession, 'action_' + text(e['type']))
+            names = list(inspect.signature(method).parameters)[1:]  # without self
+            params = {n: text(e[n]) if n == 'hero_name' else number(e[n])
+                      for n in names if e.get(n) is not None}
+            inspect.signature(method).bind(None, **params)  # TypeError if a required one is missing
+            entries.append({'kind': 'action', 'action': number(e['action']), 'type': e['type'],
+                            'round': number(e['round']), **params})
+        elif e['kind'] == 'action_result':
+            entries.append({'kind': 'action_result', 'action': number(e['action']),
+                            'board': text(e['board']) if 'board' in e else board_check(e['state'])})
+        elif e['kind'] == 'action_rejected':
+            entries.append({'kind': 'action_rejected', 'action': number(e['action'])})
+    return entries
 
