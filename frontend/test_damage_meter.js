@@ -63,14 +63,17 @@ test('double-clicking meter controls keeps its position; double-clicking the hea
     return renderToStaticMarkup(React.createElement(Probe))
   }
   assert.ok(renderAfterDoubleClick(buttonTarget).includes('left:123px'))
-  assert.ok(renderAfterDoubleClick(headerTarget).includes('right:232px'))
+  // Back to the default corner, which follows the resizable right panel (DEFAULT_RIGHT in DamageMeter.jsx)
+  const reset = renderAfterDoubleClick(headerTarget)
+  assert.ok(!reset.includes('left:123px'))
+  assert.ok(reset.includes('right:calc(var(--right-panel-width, 220px) + 16px)'))
 })
 
-test('figure health bars respect the visibility flag without changing other figures', () => {
+test('figure health bars follow the server show_health flag', () => {
   const figure = { name: 'Blizzard', type: 'marker', current_health: 1, max_health: 1, icon: 'blizzard' }
   const cell = f => renderToStaticMarkup(React.createElement(Cell, { figures: [f], cellSize: 60 }))
-  assert.ok(!cell({ ...figure, show_health_bar: false }).includes('height:5px'))
-  assert.ok(!cell({ ...figure, name: 'ICEFALL', type: 'obstacle', icon: null, show_health_bar: false }).includes('height:5px'))
-  assert.ok(cell({ ...figure, name: 'Frost Tomb', type: 'minion', show_health_bar: true }).includes('height:5px'))
-  assert.ok(cell(figure).includes('height:5px'))
+  assert.ok(!cell({ ...figure, show_health: false }).includes('height:5px'))
+  assert.ok(!cell({ ...figure, name: 'ICEFALL', type: 'obstacle', icon: null, show_health: false }).includes('height:5px'))
+  assert.ok(cell({ ...figure, name: 'Frost Tomb', type: 'minion', show_health: true }).includes('height:5px'))
+  assert.ok(!cell(figure).includes('height:5px'))  // no flag, no bar
 })

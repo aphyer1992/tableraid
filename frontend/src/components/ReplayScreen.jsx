@@ -1,6 +1,7 @@
 // Watch a recorded fight: a logs/*.jsonl game log or a playtest_runs/*.json
 // playtester game. The server re-runs the fight action by action (api/replay.py)
 // and each action comes back with the same animation steps a live game shows.
+// A replay can be saved as a small file to send to someone, who opens it here.
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { api } from '../api.js'
@@ -12,6 +13,7 @@ import SidePanel from './SidePanel.jsx'
 import DamageMeter from './DamageMeter.jsx'
 
 const SPEEDS = [0.5, 1, 2, 4]
+const MAX_FILE_BYTES = 5_000_000  // same as MAX_SHARED_CHARS in api/replay.py
 const noop = () => {}
 const EMPTY = new Set()
 
@@ -25,6 +27,7 @@ export default function ReplayScreen({ onBack }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const busyRef = useRef(false)
+  const fileInputRef = useRef(null)
   const playback = usePlayback(1 / speed)
 
   useEffect(() => {
@@ -52,11 +55,12 @@ export default function ReplayScreen({ onBack }) {
     }
   }, [playback.start, playback.skip]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const load = async (file) => {
+  // getReplay: api.replayLoad or api.replayImport
+  const open = async (getReplay) => {
     setError(null)
     setBusy(true)
     try {
-      const r = await api.replayLoad(file)
+      const r = await getReplay()
       setMeta(r.meta)
       setFrame(r.frame)
       playback.skip()
@@ -65,6 +69,31 @@ export default function ReplayScreen({ onBack }) {
       setError(e.message)
     } finally {
       setBusy(false)
+    }
+  }
+
+  const openFile = (e) => {
+    const file = e.target.files[0]
+    e.target.value = ''  // so picking the same file again still counts as a change
+    if (!file) return
+    open(async () => {
+      if (file.size > MAX_FILE_BYTES) throw new Error('This file is too big to be a Tableraid replay.')
+      return api.replayImport(await file.text())
+    })
+  }
+
+  const saveFile = async (logFile) => {
+    setError(null)
+    try {
+      const { name, text } = await api.replayExport(logFile)
+      const url = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' }))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = name
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    } catch (e) {
+      setError(e.message)
     }
   }
 
@@ -107,6 +136,16 @@ export default function ReplayScreen({ onBack }) {
               Logs recorded before replays were added have no dice seed and can't be replayed.
             </>}
           </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 16 }}>
+            <button onClick={() => fileInputRef.current.click()} disabled={busy}
+              style={{ background: '#1e6b3a', color: '#fff', padding: '8px 16px' }}>
+              Open Replay File
+            </button>
+            <input ref={fileInputRef} type="file" onChange={openFile} style={{ display: 'none' }} />
+            <span style={{ color: '#888', fontSize: 13 }}>
+              To share a fight, click Save File next to it and send the file. They open it here.
+            </span>
+          </div>
           {error && <div style={{ color: '#f66', marginBottom: 12 }}>{error}</div>}
           {busy && <div style={{ color: '#aaa', marginBottom: 12 }}>Loading…</div>}
           {!logs ? <div>Loading logs…</div> : logs.length === 0 ? <div>No fights recorded yet.</div> : (
@@ -128,8 +167,14 @@ export default function ReplayScreen({ onBack }) {
                     <td style={{ color: '#aaa' }}>{(l.party || []).join(', ')}</td>
                     <td style={{ color: l.result === 'victory' ? '#5d5' : l.result ? '#e66' : '#888' }}>{l.result || '—'}</td>
                     <td>{l.rounds ?? '—'}</td>
-                    <td style={{ textAlign: 'right' }}>
-                      <button disabled={!l.replayable || busy} onClick={() => load(l.file)}
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      {l.replayable && (
+                        <button disabled={busy} onClick={() => saveFile(l.file)}
+                          style={{ background: '#333', color: '#ccc', marginRight: 6 }}>
+                          Save File
+                        </button>
+                      )}
+                      <button disabled={!l.replayable || busy} onClick={() => open(() => api.replayLoad(l.file))}
                         style={{ background: '#2471a3', color: '#fff' }}>
                         {l.replayable ? 'Watch' : 'No seed'}
                       </button>
@@ -155,6 +200,7 @@ export default function ReplayScreen({ onBack }) {
       <div style={{ background: '#0a0a14', borderBottom: '1px solid #333', padding: '6px 12px', display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, flexWrap: 'wrap' }}>
         <button onClick={() => { setMeta(null); setFrame(null); setPlaying(false); playback.skip() }} style={btn}>← Logs</button>
         <strong style={{ color: '#f1c40f', marginRight: 8 }}>Replay: {meta.encounter}</strong>
+        {meta.file && <button onClick={() => saveFile(meta.file)} style={btn} title="Save this replay to send to someone">Save File</button>}
         <button onClick={() => { setPlaying(false); seek(0) }} disabled={busy} style={btn} title="Restart">⏮</button>
         <button onClick={() => { setPlaying(false); seek(position - 1) }} disabled={busy || position === 0} style={btn} title="Back one action (←)">◀</button>
         <button onClick={() => setPlaying(p => !p)} disabled={frame?.done} style={{ ...btn, background: playing ? '#7f5d1d' : '#1d6f3a', minWidth: 70 }} title="Space">

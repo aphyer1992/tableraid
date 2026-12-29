@@ -78,6 +78,9 @@ export const api = {
   // Replays (api/replay.py)
   replayLogs: () => request('/replay/logs'),
   replayLoad: (file) => request('/replay/load', { method: 'POST', body: JSON.stringify({ file }) }),
+  // A replay as a file to send to someone ({ name, text }), and opening the text of one
+  replayExport: (file) => request('/replay/export', { method: 'POST', body: JSON.stringify({ file }) }),
+  replayImport: (text) => request('/replay/import', { method: 'POST', body: JSON.stringify({ text }) }),
   replayStep: () => request('/replay/step', { method: 'POST', body: JSON.stringify({}) }),
   replaySeek: (index) => request('/replay/seek', { method: 'POST', body: JSON.stringify({ index }) }),
 }
