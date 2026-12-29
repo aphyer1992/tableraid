@@ -202,7 +202,8 @@ def sael_ice_collapse_listener(map):
                     map.deal_damage(marker, hero, *ICE_COLLAPSE_ADJACENT)
 
     for marker in markers:
-        fallen_ice = Figure("ICEFALL", FigureType.OBSTACLE, cell_color="#B8860B", icon='collapse')
+        fallen_ice = Figure("ICEFALL", FigureType.OBSTACLE, cell_color="#B8860B", icon='collapse',
+                            show_health_bar=False)
         map.add_figure(fallen_ice, marker.position, on_occupied='displace')
         map.remove_figure(marker)
 

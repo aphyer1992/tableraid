@@ -15,6 +15,7 @@ from contextlib import contextmanager
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from api.game_session import GameSession
+from api.serializers import serialize_figure
 from coords import Coords
 from figure import Figure, FigureType
 from game_conditions import Condition
@@ -97,6 +98,10 @@ def test_ice_collapse_hero_dies_on_marker():
     assert mage not in m.figures, "Mage should have died under the ice"
     assert len(m.get_figures_by_name("ICEFALL")) == 2
     assert not m.get_figures_by_name("Incoming Ice")
+    for terrain in m.get_figures_by_name("Blizzard") + m.get_figures_by_name("ICEFALL"):
+        assert serialize_figure(terrain, m)['show_health_bar'] is False
+    assert serialize_figure(hero_fig(s, 'Warrior'), m)['show_health_bar'] is True
+    assert serialize_figure(m.get_figures_by_type(FigureType.BOSS)[0], m)['show_health_bar'] is True
     print("✓ test_ice_collapse_hero_dies_on_marker")
 
 

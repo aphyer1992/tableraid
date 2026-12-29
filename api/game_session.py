@@ -183,7 +183,7 @@ class GameSession:
             self.map.combat_meter.register_hero(hero.figure)
         self.phase = 'placement'
         mode_note = f" ({mode})" if mode != 'normal' else ''
-        self.log_messages = [f"Game started: {encounter_name}{mode_note}. Place your heroes."]
+        self.log_messages = [f"Game started: {encounter_name.capitalize()}{mode_note}. Place your heroes."]
 
         # Check win/loss after any figure is removed from the map
         def _on_figure_removed(**kwargs):

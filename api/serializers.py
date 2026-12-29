@@ -86,6 +86,7 @@ def serialize_figure(figure, game_map):
         'position': {'x': pos.x, 'y': pos.y} if pos else None,
         'current_health': figure.current_health,
         'max_health': figure.max_health,
+        'show_health_bar': figure.show_health_bar,
         'conditions': dict(figure.conditions),
         'active_effects': dict(figure.active_effects),
         'cell_color': figure.cell_color,

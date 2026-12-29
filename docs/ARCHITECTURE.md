@@ -131,7 +131,9 @@ rather than becoming a formal base class.)
   `api/main.py`.
 - **`components/GameBoard.jsx`** + **`Cell.jsx`** — grid rendering, including
   special tiles (lava/blizzard-path coloring) and highlighting
-  `pending_interaction.valid_choices` as clickable.
+  `pending_interaction.valid_choices` as clickable. An encounter can set a
+  figure's `show_health_bar=False` to hide its placeholder health without
+  changing how the figure behaves.
 - **`HeroPanel.jsx`** / **`BossPanel.jsx`** — hero ability bars / energy /
   conditions, and the boss's current+upcoming card display.
 - **`CampaignScreen.jsx`** / **`CampaignSetupScreen.jsx`** — hub (party
