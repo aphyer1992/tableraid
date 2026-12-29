@@ -134,7 +134,19 @@ class EncounterComo(EncounterBase):
             self.build_deck()
 
         self.next_card = self.deck.pop(0)
-    
+
+    def get_card_reference(self):
+        basics = ' then '.join(c['name'] for c in self.basic_cards)
+        rules = self._meteor_and_hellfire_info()
+        return [
+            {'title': 'Cards that keep coming back', 'cards': self.basic_cards,
+             'note': f"His deck isn't shuffled: it's always {basics}, then the next special card."},
+            {'title': 'Special cards', 'cards': self.special_cards,
+             'note': 'They come in this order, then start over. He changes form after each one.'},
+            {'title': 'Forms', 'cards': self.forms, 'note': f"He starts in {self.forms[0]['name']}."},
+            {'title': 'Always in play', 'note': None, 'cards': rules},
+        ]
+
     def get_deployment_zone(self):
         zone = []
         for x in range(0, 11):
@@ -196,15 +208,54 @@ class EncounterComo(EncounterBase):
             form_info = None
         if form_info:
             items = items + [{'name': f"Current Form: {form_info['name']}", 'text': form_info['text']}]
-        from encounters.card_effects_como import METEOR_TEXT
-        items = items + [{'name': 'Meteors', 'text': METEOR_TEXT}]
+        return items + self._meteor_and_hellfire_info()
+
+    def _meteor_and_hellfire_info(self):
+        """The rules that apply all fight, as display items."""
+        from encounters.card_effects_como import METEOR_TEXT, HELLFIRE_THRESHOLD, HELLFIRE_BURN
+        hellfire = (f"A hero hit by {HELLFIRE_THRESHOLD}+ Elemental damage at once gains Burn {HELLFIRE_BURN}, "
+                    f"even if they block it all.")
+        items = [{'name': 'Meteors', 'text': METEOR_TEXT}]
         if self.tuning['hellfire_explosion_burning']:
             items = items + [{'name': 'Hellfire (Heroic)', 'text': (
-                f"Heroes hit by 3+ Elemental damage at once gain Burning 3 (before defense rolls). Any Hellfire proc that leaves a hero on "
+                f"{hellfire} Any Hellfire proc that leaves a hero on "
                 f"{self.tuning['hellfire_explosion_burning']}+ Burning makes them explode for "
                 f"{self.tuning['hellfire_explosion_damage']} Elemental damage to themself and every adjacent "
                 f"hero (this doesn't proc Hellfire). {self.tuning['meteors_per_round']} meteors fall each round.")}]
+        else:
+            items = items + [{'name': 'Hellfire', 'text': hellfire}]
         return items
+
+    def get_figure_attack(self, figure):
+        # His attack comes from his form, not his own damage stats
+        if figure.figure_type == FigureType.BOSS:
+            t = self.tuning
+            if self.current_form == 'champion':
+                return {'physical': t['champion_physical'], 'elemental': 0, 'range': figure.attack_range,
+                        'note': 'Also hits heroes in a line behind the target.'}
+            if self.current_form == 'inferno':
+                return {'physical': t['inferno_physical'], 'elemental': t['inferno_elemental'],
+                        'range': figure.attack_range, 'note': 'Also burns heroes next to the target.'}
+        return super().get_figure_attack(figure)
+
+    def get_figure_notes(self, figure):
+        from encounters.card_effects_como import METEOR_TEXT
+        lava_heal = f"Ending the enemy turn on lava heals {self.tuning['lava_heal']} HP."
+        if figure.figure_type == FigureType.BOSS:
+            swap_in = 3 - self.cards_since_form_swap
+            return ["Each enemy turn: Doomguards act, meteors land, Comorragh moves toward the nearest hero and attacks, "
+                    "his card (shown on the right) takes effect, and he aims "
+                    f"{self.tuning['meteors_per_round']} more at random heroes.",
+                    f"He changes form after {swap_in} more card{'' if swap_in == 1 else 's'}, which changes his attack and defenses.",
+                    lava_heal]
+        if figure.name == 'Doomguard':
+            return ["Acts first each enemy turn: moves toward the nearest hero and attacks.", lava_heal]
+        if figure.name == 'Incoming Meteor':
+            notes = ["Lands next enemy turn. " + METEOR_TEXT]
+            if self.spawn_doomguard_on_meteor:
+                notes.append("The first meteor to land also brings a Doomguard.")
+            return notes
+        return []
 
     def resolve_hellfire_explosions(self):
         """Heroic: set off every hero that Hellfire pushed to the explosion threshold

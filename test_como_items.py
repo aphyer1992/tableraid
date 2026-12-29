@@ -49,9 +49,11 @@ def test_registry_and_loot_table():
 def test_ring_of_regeneration():
     s = make_fight(items={'Warrior': ['ring_of_regeneration']})
     warrior = s._get_hero('Warrior').figure
-    # Regen 5 at fight start, ticked once by the first hero turn
-    assert warrior.get_condition(Condition.REGEN) == 4, warrior.conditions
-    warrior.remove_condition(Condition.REGEN)
+
+    from heroes.hero_archetypes import hero_archetypes
+    warrior_hp = next(a['max_health'] for a in hero_archetypes if a['name'] == 'Warrior')
+    assert warrior.max_health == warrior_hp + 1 and warrior.current_health == warrior_hp + 1
+    assert warrior.get_condition(Condition.REGEN) is None, warrior.conditions  # no free Regen any more
     warrior.add_condition(Condition.REGEN, 2)
     assert warrior.get_condition(Condition.REGEN) == 3
     # Only the wearer's Regen is extended

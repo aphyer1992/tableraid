@@ -8,6 +8,7 @@ import { usePlayback } from '../playback.jsx'
 import GameBoard from './GameBoard.jsx'
 import HeroPanel from './HeroPanel.jsx'
 import BossPanel from './BossPanel.jsx'
+import SidePanel from './SidePanel.jsx'
 import DamageMeter from './DamageMeter.jsx'
 
 const SPEEDS = [0.5, 1, 2, 4]
@@ -186,14 +187,15 @@ export default function ReplayScreen({ onBack }) {
         </div>
       )}
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
-        <div style={{ width: 220, overflowY: 'auto', background: '#16213e', borderRight: '1px solid #333' }}>
+        <SidePanel side="left">
           <HeroPanel heroes={fight?.heroes} phase={fight?.phase} pending={null} dispatch={noop} loading={true} undoAvailable={false} />
-        </div>
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-          <div style={{ flex: 1, overflowY: 'auto', display: 'flex', alignItems: 'safe center', justifyContent: 'center', padding: 16 }}>
+        </SidePanel>
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+          <div style={{ flex: 1, overflowY: 'auto', display: 'flex', alignItems: 'safe center', justifyContent: 'safe center', padding: 16 }}>
             {fight?.map && (
               <GameBoard
                 mapData={fight.map}
+                figureNotes={fight.figure_notes}
                 playback={playback}
                 validCoords={EMPTY}
                 pendingType={null}
@@ -208,9 +210,9 @@ export default function ReplayScreen({ onBack }) {
             ))}
           </div>
         </div>
-        <div style={{ width: 220, overflowY: 'auto', background: '#16213e', borderLeft: '1px solid #333' }}>
-          <BossPanel bossDisplay={fight?.boss_display} phase={fight?.phase} pending={null} dispatch={noop} loading={true} mapRound={currentRound} />
-        </div>
+        <SidePanel side="right">
+          <BossPanel encounter={fight?.encounter} bossDisplay={fight?.boss_display} phase={fight?.phase} pending={null} dispatch={noop} loading={true} mapRound={currentRound} />
+        </SidePanel>
       </div>
       {fight?.phase !== 'placement' && <DamageMeter meter={fight?.meter} round={currentRound} />}
     </div>

@@ -225,14 +225,14 @@ class RingOfRegeneration(Item):
             id='ring_of_regeneration',
             name='Ring of Regeneration',
             slot=ItemSlot.RING,
-            description=("You begin the fight with Regen 5 active. "
-                         "Whenever any other Regen is applied to you, increase its duration by 1."),
+            description=("+1 Max HP. "
+                         "Whenever Regen is applied to you, increase its duration by 1."),
         )
 
     def apply(self, hero, fight_map):
-        # Items are applied before heroes are placed, so set it directly (no map events yet)
+        hero.figure.max_health += 1
+        hero.figure.current_health += 1
         regen = Condition.REGEN.value
-        hero.figure.conditions[regen] = hero.figure.conditions.get(regen, 0) + 5
 
         def listener(figure, condition, duration_data, **kwargs):
             if figure == hero.figure and condition == regen:

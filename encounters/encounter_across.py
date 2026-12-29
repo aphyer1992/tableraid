@@ -263,6 +263,66 @@ class EncounterAcross(EncounterBase):
         if self.next_card.get('pending_function'):
             self.next_card['pending_function'](self.map)
     
+    def get_card_reference(self):
+        cards = []
+        for card in self.card_list:
+            spawn = card['spawn']
+            kind = CharrMinionType.SCOUT if spawn.startswith('scout') else CharrMinionType(spawn)
+            cards.append({**card, 'text': f"{card['text']} Then a {MINION_CONFIGS[kind]['name']} joins the fight."})
+        return [
+            {'title': 'Charr deck', 'cards': cards,
+             'note': f"Shuffled, except that {self.deck[-1]['name']} is always at the bottom."},
+            {'title': "Bonfazz's deck", 'cards': self.boss_ability_list,
+             'note': 'Shuffled. Once he arrives he plays one of these each turn, as well as the Charr card.'},
+        ]
+
+    def get_boss_display_info(self):
+        items = super().get_boss_display_info()
+        if self.phase == 'BOSS_FIGHT' and getattr(self, 'next_boss_card', None):
+            card = self.next_boss_card
+            items = [{**card, 'name': f"Bonfazz: {card['name']}", 'when': 'Next enemy turn'}] + items
+        return items
+
+    def get_figure_attack(self, figure):
+        attack = super().get_figure_attack(figure)
+        kind = figure.get_effect('minion_type')
+        if kind == CharrMinionType.FLAMECALLER.value:
+            return None  # only its flames, see get_figure_notes
+        if kind == CharrMinionType.ASH_WALKER.value and figure.current_health < figure.max_health:
+            attack['elemental'] = minions_across.LIFE_SIPHON_DAMAGE
+            attack['note'] = 'Heals itself for the HP you lose.'
+        if kind == CharrMinionType.AXE_FIEND.value:
+            attack['range'] = figure.get_effect('extended_range', attack['range'])
+            attack['note'] = 'Hits every hero in range.'
+        return attack
+
+    def get_figure_notes(self, figure):
+        kind = figure.get_effect('minion_type')
+        if kind == CharrMinionType.BLADE_STORM.value:
+            return ["If its attack leaves a hero below half HP, that hero starts bleeding."]
+        if kind == CharrMinionType.ASH_WALKER.value:
+            return [f"At full health it strikes for {minions_across.SHADOW_STRIKE_DAMAGE} Elemental. Once it's damaged, it "
+                    f"attacks for {minions_across.LIFE_SIPHON_DAMAGE} and heals itself instead."]
+        if kind == CharrMinionType.FLAMECALLER.value:
+            return [f"Gains a power counter each enemy turn (now {figure.get_effect('power_counters', 0)}). From "
+                    f"{minions_across.FLAMECALLER_THRESHOLD} counters on, it deals {minions_across.FLAMECALLER_DAMAGE} Elemental "
+                    f"damage to all heroes every turn."]
+        if kind == CharrMinionType.STALKER.value and figure.get_effect('ignite_arrows'):
+            return ["Its arrows are ignited: each hit also burns the target and every hero next to them."]
+        if kind == CharrMinionType.SCOUT.value:
+            return [f"Runs to the {figure.get_effect('scout_direction')} edge of the board without attacking. If it gets there, "
+                    f"it marks a hero and another Scout appears."]
+        if figure.name == 'Firestorm Marker':
+            return ["Explodes at the start of the next enemy turn, hurting heroes on this square and next to it. Move away!"]
+        notes = []
+        if figure.get_effect('marked'):
+            notes.append("Marked: takes heavy damage if they fall behind at the bottom edge again.")
+        if figure.get_effect('hunters_mark'):
+            notes.append("Hunter's Mark: takes damage whenever Bonfazz plays Legion Commander.")
+        if figure.get_effect('incendiary_bonds'):
+            notes.append("Incendiary Bonds: explodes at the start of the next enemy turn, burning every hero within Range 2.")
+        return notes
+
     def get_deployment_zone(self):
         zone = []
         for x in range(2, 9):

@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { tip } from './Tooltip.jsx'
+import { HeroClassInfo } from './Info.jsx'
+import { HelpButton } from './Guide.jsx'
 
 export default function CampaignSetupScreen({ meta, onStart, onBack, error, loading }) {
   const defaultSize = Math.min(6, meta.heroes.length)
@@ -25,10 +28,14 @@ export default function CampaignSetupScreen({ meta, onStart, onBack, error, load
         <p style={{ fontSize: 12, color: '#888', margin: '0 0 16px' }}>
           Build your starting roster. You can recruit additional heroes from the hub between weeks.
         </p>
+        <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+          <HelpButton tab="campaign" label="How campaigns work" />
+          <HelpButton tab="heroes" label="Meet the heroes" />
+        </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 12 }}>
           {roster.map((name, idx) => (
-            <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div key={idx} {...tip(() => <HeroClassInfo heroClass={meta.hero_classes?.find(h => h.name === name)} />)} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span style={{ fontSize: 12, color: '#555', width: 18, textAlign: 'right' }}>{idx + 1}</span>
               <select
                 value={name}

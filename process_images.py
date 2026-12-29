@@ -39,6 +39,7 @@ HERO_NAMES = [
     "druid", "druid_warden", "druid_predator", "druid_challenger",
     # Blazing Ramparts
     "ssevatis", "cult_ironscale", "cult_emberguard", "cult_archer", "cult_pyromancer",
+    "cult_assassin", "cult_legionnaire",
     "rampart_gate", "fireball_marker", "burning",
     # Aveliss
     "aveliss", "consort", "death_bolt",

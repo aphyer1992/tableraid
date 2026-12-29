@@ -1,0 +1,36 @@
+Boss has 150HP, move 3, attack 4 physical, 4+/4+
+
+Boss starts in center of map, one consort 3 squares to left and one to right.
+
+Deathbolt: each turn, after action, the boss marks one figure for a Deathbolt.  At the start of the boss's next activation (after minions activate but before the boss does), she fires the bolt at that figure (at the location they are at then, not where they were when she marked them).  It deals 3 elemental damage to the first thing it hits.
+
+Doomed Consort: HP 20, move 2, attack 1 physical, 4+/4+
+    Submission: this figure can be damaged by Aveliss, and all damage it takes this way is True damage.
+    Eternal Damnation: when this figure dies, place a Doomed Spirit in its square.
+    Endless Suitors: when this figure dies, spawn another Doomed Consort (in the back center of the map)
+
+
+Doomed Spirit: HP 1/10, attack ?, move ?, 4+/4+
+    This figure cannot die.  Any damage that would reduce its HP below 1 is ignored.
+    This figure's attack and move are half its current HP, rounded down.
+    This figure can be 'damaged' by Aveliss.  All damage it takes this way instead heals it.
+
+
+Cards:
+
+
+Shield of the Champion: Aveliss shields the lowest-health Consort, or herself if she is lower HP than any consort.  While shielded, a figure gets +2 physical damage on attacks and ignores all physical damage heroes do to it.  The shield lasts until it has absorbed 6 magic damage, at which point it breaks.
+
+Ward of the Champion: Aveliss shields the lowest-health Consort, or herself if she is lower HP than any consort.  While shielded, a figure gets +2 elemental damage on attacks and ignores all elemental damage heroes do to it.  The shield lasts until it has absorbed 6 physical damage, at which point it breaks.
+
+Deathbolt Volley: this round Aveliss aims one Deathbolt at each hero.
+
+Chain of Demise: Aveliss targets a random hero and deals 1 Elemental damage to them.  
+If there is an unstruck valid target (hero, consort or spirit) within Range 2 of them, this ability chains to that target and deals 2 elemental damage.
+If another unstruck valid target within Range 2 of the second, chain to it and deal 3
+and so on until no remaining unstruck targets within range.
+
+Stolen Power (always at bottom): Aveliss enters a Frenzy.  She performs 3 basic actions each round, and whenever she damages a figure she deprioritizes their threat by 1 for the round (e.g. a taunting warrior who gets hit once is 'no longer taunting' when she makes her second action, and if they get hit again they are now prioritized below other equidistant characters for her third)
+The Frenzy ends when a Doomed Consort is killed.
+
+

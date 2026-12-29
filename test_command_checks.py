@@ -369,6 +369,20 @@ def test_loot_assignment():
     print("✓ test_loot_assignment")
 
 
+def test_loot_discard():
+    cs = CampaignSession()
+    cs.create(['Warrior', 'Mage'])
+    warrior, mage = (r['hero_id'] for r in cs.roster)
+    cs.select_party([warrior, mage])
+    cs.fight_mode = 'normal'
+    cs._award_loot(cs.next_fight('normal'), 2)
+    a, b = cs.pending_loot
+    cs.assign_loot([{'item_id': a, 'hero_id': 'discard'}, {'item_id': b, 'hero_id': mage}])
+    assert cs.phase == 'hub' and cs.roster[0]['loot'] == [] and cs.roster[1]['loot'] == [b]
+    assert cs.log[-1].startswith('Discarded') or any(m.startswith('Discarded') for m in cs.log)
+    print("✓ test_loot_discard")
+
+
 def test_party_limit():
     make_session(['Warlock'] * 6)  # pets don't count towards the 6
     cs = CampaignSession()
@@ -429,6 +443,7 @@ if __name__ == "__main__":
     test_refused_start_keeps_old_game()
     test_double_key_press_activates_once()
     test_loot_assignment()
+    test_loot_discard()
     test_party_limit()
     test_bad_saves_refused()
     print("\n🎉 All command check tests passed!")

@@ -1,3 +1,7 @@
+import { openGuide } from './Guide.jsx'
+
+const referenceButton = { background: 'none', color: '#f1c40f', border: '1px solid #c8a96b', padding: '10px 32px', fontSize: 15 }
+
 export default function HomeScreen({
   onSingle, onCampaign, onReplay, onResume,
   campaignWeek, onContinueCampaign, tabCampaignWeek, onUseTabCampaign, error, loading,
@@ -54,6 +58,10 @@ export default function HomeScreen({
         >
           Watch Replay
         </button>
+      </div>
+      <div style={{ display: 'flex', gap: 16 }}>
+        <button onClick={() => openGuide()} style={referenceButton}>How to Play</button>
+        <button onClick={() => openGuide('encyclopedia')} style={referenceButton}>Encyclopedia</button>
       </div>
     </div>
   )

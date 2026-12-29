@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { canActivateHero } from '../heroRules.js'
+import { tip } from './Tooltip.jsx'
+import { AbilityInfo, HeroInfo, ItemLines, damageParts } from './Info.jsx'
 
 export default function HeroPanel({ heroes, phase, pending, dispatch, loading, undoAvailable }) {
   const isHeroTurn = phase === 'hero_turn'
@@ -108,7 +110,7 @@ function HeroCard({ hero, isHeroTurn, pending, dispatch, loading }) {
       filter: isDead ? 'grayscale(1)' : 'none',
     }}>
       {/* Row 1: name · hp · energy · extras */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 2 }}>
+      <div {...tip(() => <HeroInfo hero={hero} />)} style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 2 }}>
         <span style={{ fontWeight: 700, fontSize: 12, minWidth: 52 }}>{hero.name}{isDead && ' 💀'}</span>
         <span style={{ fontSize: 11, color: hpColor, whiteSpace: 'nowrap' }}>
           {hero.current_health}/{hero.max_health}
@@ -129,29 +131,35 @@ function HeroCard({ hero, isHeroTurn, pending, dispatch, loading }) {
             Dead
           </button>
         ) : !hero.activated ? (
-          <button
-            onClick={() => dispatch('activate', { hero: hero.name })}
-            disabled={!canAct || !canActivateHero(hero)}
-            style={{ flex: 1, background: '#2471a3', color: '#fff', fontSize: 11, padding: '2px 0' }}
-          >
-            Activate ({activationCost}⚡)
-          </button>
+          <span {...tip(() => <ActivateInfo hero={hero} cost={activationCost} isHeroTurn={isHeroTurn} />)} style={{ flex: 1, display: 'flex' }}>
+            <button
+              onClick={() => dispatch('activate', { hero: hero.name })}
+              disabled={!canAct || !canActivateHero(hero)}
+              style={{ flex: 1, background: '#2471a3', color: '#fff', fontSize: 11, padding: '2px 0' }}
+            >
+              Activate ({activationCost}⚡)
+            </button>
+          </span>
         ) : (
           <>
-            <button
-              onClick={() => dispatch('move', { hero: hero.name })}
-              disabled={!canAct || !hero.move_available}
-              style={{ flex: 1, background: hero.move_available ? '#1e8449' : '#333', color: '#fff', fontSize: 11, padding: '2px 0' }}
-            >
-              Move
-            </button>
-            <button
-              onClick={() => dispatch('attack', { hero: hero.name })}
-              disabled={!canAct || !hero.attack_available}
-              style={{ flex: 1, background: hero.attack_available ? '#922b21' : '#333', color: '#fff', fontSize: 11, padding: '2px 0' }}
-            >
-              Atk
-            </button>
+            <span {...tip(() => <MoveInfo hero={hero} />)} style={{ flex: 1, display: 'flex' }}>
+              <button
+                onClick={() => dispatch('move', { hero: hero.name })}
+                disabled={!canAct || !hero.move_available}
+                style={{ flex: 1, background: hero.move_available ? '#1e8449' : '#333', color: '#fff', fontSize: 11, padding: '2px 0' }}
+              >
+                Move
+              </button>
+            </span>
+            <span {...tip(() => <AttackInfo hero={hero} />)} style={{ flex: 1, display: 'flex' }}>
+              <button
+                onClick={() => dispatch('attack', { hero: hero.name })}
+                disabled={!canAct || !hero.attack_available}
+                style={{ flex: 1, background: hero.attack_available ? '#922b21' : '#333', color: '#fff', fontSize: 11, padding: '2px 0' }}
+              >
+                Atk
+              </button>
+            </span>
           </>
         )}
       </div>
@@ -165,12 +173,49 @@ function HeroCard({ hero, isHeroTurn, pending, dispatch, loading }) {
             idx={idx}
             hero={hero}
             canAct={canAct}
+            isHeroTurn={isHeroTurn}
             dispatch={dispatch}
           />
         ))}
       </div>
+
+      {/* Row 4: items in use */}
+      {hero.items?.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1px 8px', marginTop: 4, fontSize: 10, lineHeight: '14px', color: '#d9bd7c' }}>
+          {hero.items.map((item, i) => (
+            <span key={i} {...tip(<ItemLines items={[item]} />)} style={{ cursor: 'help' }}>◆ {item.name}</span>
+          ))}
+        </div>
+      )}
     </div>
   )
+}
+
+function ActivateInfo({ hero, cost, isHeroTurn }) {
+  return (
+    <div>
+      {hero.owner
+        ? <>Activates for free, together with {hero.owner}.</>
+        : <>Lets {hero.name} move, attack and use abilities this turn. Costs <strong>{cost} energy</strong>: the first
+          hero you activate each turn is free, and each one after that costs 1 more than the last.</>}
+      {isHeroTurn && !hero.owner && hero.activation_blocker &&
+        <div style={{ marginTop: 4, color: '#ff9d8a' }}>{hero.activation_blocker}.</div>}
+    </div>
+  )
+}
+
+function MoveInfo({ hero }) {
+  return hero.move_available
+    ? <>Move up to <strong>{hero.stats?.move}</strong> spaces. Every second diagonal step costs 2. You can also drag the hero on the board.</>
+    : <>{hero.name} has already used their Move this turn.</>
+}
+
+function AttackInfo({ hero }) {
+  if (!hero.attack_available) return <>{hero.name} has already used their Attack this turn.</>
+  const attack = hero.stats?.attack
+  return attack
+    ? <>Basic attack: {damageParts(attack.physical, attack.elemental)} damage to {attack.range > 1 ? `an enemy within Range ${attack.range}` : 'an adjacent enemy'}. Free.</>
+    : <>Basic attack.</>
 }
 
 function EnergyPips({ current, max }) {
@@ -188,19 +233,21 @@ function EnergyPips({ current, max }) {
   )
 }
 
-function AbilityPill({ ability, idx, hero, canAct, dispatch }) {
+function AbilityPill({ ability, idx, hero, canAct, isHeroTurn, dispatch }) {
   const minX = ability.min_x ?? ability.energy_cost
   const maxX = ability.max_x ?? hero.current_energy
   const costDelta = ability.effective_cost - ability.energy_cost  // e.g. -1 under Mana Storm
   const [energy, setEnergy] = useState(minX)  // for X-cost abilities this is X, not energy paid
   const castable = ability.is_castable && canAct
 
+  const info = tip(() => <AbilityInfo ability={ability} isHeroTurn={isHeroTurn} />)
+
   if (ability.passive) {
     return (
-      <span style={{
+      <span {...info} style={{
         fontSize: 10, padding: '1px 5px', borderRadius: 3,
-        background: '#222', color: '#666', fontStyle: 'italic',
-      }} title={ability.description}>
+        background: '#222', color: '#888', fontStyle: 'italic',
+      }}>
         {ability.name}
       </span>
     )
@@ -222,7 +269,7 @@ function AbilityPill({ ability, idx, hero, canAct, dispatch }) {
   }
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+    <div {...info} style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
       {ability.variable_cost && castable && (
         <select
           value={energy}
@@ -245,12 +292,12 @@ function AbilityPill({ ability, idx, hero, canAct, dispatch }) {
       <button
         onClick={handleCast}
         disabled={!castable}
-        title={ability.description}
         style={{
           fontSize: 10,
           padding: '2px 5px',
           background: ability.used ? '#2a2a2a' : castable ? '#6c3483' : '#2a2a2a',
-          color: castable ? '#eee' : '#666',
+          color: castable ? '#eee' : '#aaa',
+          opacity: castable ? 1 : 0.7, // still readable: players plan around what they can't use yet
           borderRadius: 3,
           whiteSpace: 'nowrap',
         }}

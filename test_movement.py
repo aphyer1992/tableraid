@@ -534,7 +534,8 @@ def test_diagonal_obstacle_and_hazard():
     hero = Hero(hero_archetypes[0])
     map.add_figure(hero.figure, Coords(5, 5))
     
-    valid_moves = print_reachable_squares(map, hero.figure, 4)
+    # 2 move: with more, walking round the wall (cost 4, no lava) is the better route to (6,6)
+    valid_moves = print_reachable_squares(map, hero.figure, 2)
     
     print("\nDiagonal Mixed Crossing Checks:")
     tests = [
@@ -551,11 +552,14 @@ def test_diagonal_obstacle_and_hazard():
                 cost_ok = info['move_cost'] == expected_cost
                 hazard_ok = info['hazard_damage'] == expected_hazard
                 status = "✓" if (cost_ok and hazard_ok) else "✗"
+                if not (cost_ok and hazard_ok):
+                    all_passed = False
                 print(f"  {status} {desc}: {coord} cost={info['move_cost']} "
                       f"(expected {expected_cost}), hazard={info['hazard_damage']} "
                       f"(expected {expected_hazard})")
             else:
                 print(f"  ✗ {desc}: {coord} INCORRECTLY reachable")
+                all_passed = False
         else:
             if not should_reach:
                 print(f"  ✓ {desc}: {coord} correctly NOT reachable")

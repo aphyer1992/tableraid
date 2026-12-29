@@ -12,6 +12,7 @@ from api.campaign_session import CAMPAIGN_FIGHTS, fight_is_built
 from api.serializers import serialize_session
 from line_of_sight import squares_on_line, first_figure_on_line, has_line_of_sight
 from encounters.encounter_ramparts import GATE_ROWS, GATE_NAME
+from game_targeting import TargetingContext
 from encounters.encounter_aveliss import CONSORT_NAME
 
 
@@ -80,69 +81,147 @@ def test_first_figure_on_line():
 def test_placeholders_registered_but_not_in_campaign():
     for fid in ('ramparts', 'aveliss'):
         assert fid in ENCOUNTER_REGISTRY
-        fight = next(f for f in CAMPAIGN_FIGHTS if f['id'] == fid)
-        assert not fight_is_built(fight), fid
+    assert fight_is_built(next(f for f in CAMPAIGN_FIGHTS if f['id'] == 'ramparts'))
+    assert not fight_is_built(next(f for f in CAMPAIGN_FIGHTS if f['id'] == 'aveliss'))
     assert fight_is_built(next(f for f in CAMPAIGN_FIGHTS if f['id'] == 'como'))
     print("✓ test_placeholders_registered_but_not_in_campaign")
 
 
 # ---------------------------------------------------------------- Ramparts
 
+def test_ramparts_setup():
+    s = start('ramparts')
+    enc = s.map.encounter
+    ss = boss(s)
+    assert (s.map.width, s.map.height) == (11, 22)
+    assert ss.max_health == 120 and ss.physical_dmg == 5 and ss.base_move == 3 and ss.position == C(5, 9)
+    kinds = {f.get_effect('cult_type'): f.position for f in s.map.get_figures_by_type(FigureType.MINION)}
+    assert kinds['pyromancer'] == C(3, 9) and kinds['sniper'] == C(7, 9), kinds
+    assert kinds['legionnaire'].y == 5 and kinds['assassin'].y == 5
+    assert kinds['legionnaire'].x <= 2 and kinds['assassin'].x >= 8
+    # Gates block rows 11 and 17; edges have drops
+    for row in GATE_ROWS:
+        assert all(enc.is_drop(C(x, row)) or s.map.get_square_contents(C(x, row))[0].name == GATE_NAME for x in range(11))
+    assert enc.is_drop(C(0, 0)) and enc.is_drop(C(10, 0)) and not enc.is_drop(C(2, 0))
+    print("✓ test_ramparts_setup")
+
+
 def test_ramparts_gates():
     s = start('ramparts')
     enc = s.map.encounter
     ss = boss(s)
-    assert s.map.height == 30 and ss.max_health == 150
-    assert len(s.map.get_figures_by_name(GATE_NAME)) == 11 * len(GATE_ROWS)
-    assert ss.position.y == GATE_ROWS[0] - 1
-    ss.lose_health(48)  # 150 -> 102: nothing yet
+    ss.lose_health(38)  # 120 -> 82: nothing yet
     assert enc.gates_open == 0
-    ss.lose_health(8)   # 102 -> 94: the whole hit counts, and the first gate opens
-    assert ss.current_health == 94 and enc.gates_open == 1, (ss.current_health, enc.gates_open)
+    minions = len(s.map.get_figures_by_type(FigureType.MINION))
+    ss.lose_health(8)   # 82 -> 74: the whole hit counts, gate 1 opens
+    assert ss.current_health == 74 and enc.gates_open == 1
     assert not [g for g in s.map.get_figures_by_name(GATE_NAME) if g.position.y == GATE_ROWS[0]]
-    assert ss.position.y == GATE_ROWS[1] - 1
-    ss.lose_health(44)
-    assert ss.current_health == 50 and enc.gates_open == 2 and ss.position.y == GATE_ROWS[2] - 1
-    # One huge hit crossing both thresholds opens both gates
+    assert ss.position == C(5, 9) and len(s.map.get_figures_by_type(FigureType.MINION)) == minions + 4
+    ss.lose_health(34)
+    assert enc.gates_open == 2 and ss.position == C(5, 9) and enc.next_gate_threshold() is None
     big = start('ramparts')
-    boss(big).lose_health(110)
-    assert big.map.encounter.gates_open == 2 and boss(big).current_health == 40
+    boss(big).lose_health(90)
+    assert big.map.encounter.gates_open == 2 and boss(big).current_health == 30
     heroic = start('ramparts', mode='heroic')
-    assert boss(heroic).max_health == 225 and heroic.map.encounter.next_gate_threshold() == 150
+    assert boss(heroic).max_health == 180 and heroic.map.encounter.next_gate_threshold() == 120
     print("✓ test_ramparts_gates")
 
 
+def test_ramparts_round_schedule():
+    random.seed(5)
+    s = start('ramparts')
+    enc = s.map.encounter
+    assert enc.upcoming_card(1)['name'] == 'Sound the Horns'
+    assert enc.upcoming_card(3)['name'].endswith('Deep Breath')
+    assert enc.upcoming_card(2) in enc.card_list
+    for x, allowed in [(0, {0}), (1, {1}), (9, {8}), (10, {9}), (5, {4, 5})]:
+        for _ in range(10):
+            assert enc.breath_column_for(x) in allowed, x
+    for h in s.map.get_figures_by_type(FigureType.HERO):
+        h.current_health = h.max_health = 999  # survive to watch the schedule
+    s.action_end_turn()  # round 1: Horns, row 1 catches fire, Vari'el not here yet
+    assert enc.burning_rows == 1 and enc.variel_column is None
+    s.action_end_turn()  # round 2: a card, Vari'el lines up on top
+    assert enc.variel_side == 'top' and len(enc.deck) == 3 and len(enc.pending_summons) == 0
+    s.action_end_turn()  # round 3: breath, she's gone
+    assert enc.variel_column is None and len(enc.deck) == 3
+    s.action_end_turn()  # round 4: next card, she lines up on the bottom
+    assert enc.variel_side == 'bottom' and len(enc.deck) == 2
+    print("✓ test_ramparts_round_schedule")
+
+
 def test_ramparts_fire_and_breath():
-    random.seed(3)
     s = start('ramparts')
     enc = s.map.encounter
     w = hero(s, 'Warrior')
-    # Fire: grace period, then one row per round
-    for _ in range(enc.tuning['fire_grace_rounds'] + 1):
-        enc.advance_fire()
-    assert enc.burning_rows == 2
-    put(s, w, C(w.position.x, 0))
-    before = w.current_health
-    random.seed(0)
+    w.current_health = w.max_health = 99
     w.elemental_def = 7  # can't block: every die lands
+    put(s, w, C(5, 0))
+    enc.advance_fire()
+    before = w.current_health
     enc.burn_heroes()
     assert before - w.current_health == enc.tuning['fire_damage']
-    # Deep Breath: 6 under her, 3 next column, 1 two over, then she switches edges
+    put(s, w, C(5, 4))
+    enc.fire_squares.add(C(5, 4))  # fireball fire
+    before = w.current_health
+    enc.burn_heroes()
+    assert before - w.current_health == enc.tuning['fire_damage']
     enc.variel_column, enc.variel_side = 4, 'top'
-    cols = enc.breath_columns()
-    assert cols == {2: 1, 3: 3, 4: 6, 5: 6, 6: 3, 7: 1}, cols
-    put(s, w, C(3, 5))
+    assert enc.breath_columns() == {2: 1, 3: 3, 4: 6, 5: 6, 6: 3, 7: 1}
+    put(s, w, C(3, 0))  # in a burning row: still hit
     before = w.current_health
     enc.deep_breath()
-    assert before - w.current_health == 3 and enc.variel_side == 'bottom'
-    # Off-board 2x2 sprite in the serialized highlights
+    assert before - w.current_health == 3 and enc.variel_column is None
+    enc.variel_column, enc.variel_side = 4, 'bottom'
     sprite = [h for h in serialize_session(s)['map']['cell_highlights'] if h['kind'] == 'sprite'][0]
-    assert sprite['w'] == 2 and sprite['h'] == 2 and sprite['edge'] == 'bottom'
-    # Camera: the bottom row shown is the next to catch fire
-    assert serialize_session(s)['map']['view_window'] == {'rows': 11, 'bottom_row': 2}
-    enc.burning_rows = 25
-    assert enc.get_view_window()['bottom_row'] == 30 - 11
+    assert sprite['w'] == 2 and sprite['edge'] == 'bottom'
+    assert serialize_session(s)['map']['view_window'] == {'rows': 11, 'bottom_row': 1}
     print("✓ test_ramparts_fire_and_breath")
+
+
+def test_ramparts_cards():
+    from encounters.encounter_ramparts import (card_crushing_smash, card_fires_of_the_dragonqueen,
+                                              card_mortal_cleave, card_from_the_shadows, DROP_NAME)
+    random.seed(1)
+    s = start('ramparts')
+    enc = s.map.encounter
+    ss = boss(s)
+    w, p, m = hero(s, 'Warrior'), hero(s, 'Priest'), hero(s, 'Mage')
+    for h in (w, p, m):
+        h.current_health = h.max_health = 999
+        h.physical_def = h.elemental_def = 7
+    for f in s.map.get_figures_by_type(FigureType.MINION):
+        s.map.remove_figure(f)
+    # Fires of the Dragonqueen: stacks on him
+    card_fires_of_the_dragonqueen(enc, ss)
+    card_fires_of_the_dragonqueen(enc, ss)
+    assert ss.elemental_dmg == 2 and ss.get_effect('dragonflame') == 2
+    # Mortal Cleave hits every adjacent hero
+    put(s, ss, C(5, 5)); put(s, w, C(5, 4)); put(s, p, C(4, 6)); put(s, m, C(8, 8))
+    hp = (w.current_health, p.current_health, m.current_health)
+    card_mortal_cleave(enc, ss)
+    assert w.current_health == hp[0] - 7 and p.current_health == hp[1] - 7 and m.current_health == hp[2]
+    # Crushing Smash: +2 to target and the cone behind, cone crumbles, then a hero there falls
+    put(s, ss, C(5, 8)); put(s, w, C(5, 7)); put(s, p, C(5, 5)); put(s, m, C(9, 2))
+    hp = (w.current_health, p.current_health)
+    w.targeting_parameters[TargetingContext.TARGETING_PRIORITY] = 5
+    card_crushing_smash(enc, ss)
+    assert w.current_health == hp[0] - 9 and p.current_health == hp[1] - 9, (hp, w.current_health, p.current_health)
+    assert C(5, 7) in enc.crumbling and C(5, 5) in enc.crumbling
+    enc.collapse_crumbling()
+    assert w not in s.map.figures and p not in s.map.figures and enc.is_drop(C(5, 7))
+    # From the Shadows: teleports next to the other hero, as far from himself as possible
+    s2 = start('ramparts')
+    enc2, ss2 = s2.map.encounter, boss(s2)
+    for f in s2.map.get_figures_by_type(FigureType.MINION):
+        s2.map.remove_figure(f)
+    w2, p2 = hero(s2, 'Warrior'), hero(s2, 'Priest')
+    put(s2, ss2, C(5, 8)); put(s2, w2, C(5, 7)); put(s2, p2, C(5, 3)); put(s2, hero(s2, 'Mage'), C(4, 0))
+    w2.targeting_parameters[TargetingContext.TARGETING_PRIORITY] = 5
+    hero(s2, 'Mage').targeting_parameters[TargetingContext.ENEMY_TARGETABLE] = False
+    card_from_the_shadows(enc2, ss2)
+    assert ss2.position.y == 2 and abs(ss2.position.x - 5) <= 1, ss2.position
+    print("✓ test_ramparts_cards")
 
 
 # ---------------------------------------------------------------- Aveliss
@@ -231,8 +310,11 @@ if __name__ == "__main__":
     test_squares_on_line()
     test_first_figure_on_line()
     test_placeholders_registered_but_not_in_campaign()
+    test_ramparts_setup()
     test_ramparts_gates()
+    test_ramparts_round_schedule()
     test_ramparts_fire_and_breath()
+    test_ramparts_cards()
     test_aveliss_consort_true_damage()
     test_aveliss_death_bolt_blocked_by_consort()
     test_aveliss_enrage_and_break()

@@ -3,6 +3,7 @@ import { api } from './api.js'
 import GameBoard from './components/GameBoard.jsx'
 import HeroPanel from './components/HeroPanel.jsx'
 import BossPanel from './components/BossPanel.jsx'
+import SidePanel from './components/SidePanel.jsx'
 import DamageMeter from './components/DamageMeter.jsx'
 import SetupScreen from './components/SetupScreen.jsx'
 import HomeScreen from './components/HomeScreen.jsx'
@@ -156,6 +157,8 @@ export default function App() {
       let cs
       if (actionName === 'select_party') {
         cs = await api.campaignParty(payload.hero_ids)
+      } else if (actionName === 'equip') {
+        cs = await api.campaignEquip(payload.hero_id, payload.item_id)
       } else if (actionName === 'loot_assign') {
         cs = await api.campaignLootAssign(payload.assignments)
       } else if (actionName === 'add_hero') {
@@ -505,6 +508,7 @@ export default function App() {
         onHome={() => { setError(null); sessionStorage.removeItem(IN_CAMPAIGN_KEY); setMode('home') }}
         signedIn={account.playerName != null}
         availableHeroes={meta.heroes}
+        heroClasses={meta.hero_classes}
         error={error}
         loading={loading}
       />
@@ -584,7 +588,7 @@ export default function App() {
       {campaignFightHeader}
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
       {/* Left: hero panel */}
-      <div style={{ width: 220, overflowY: 'auto', background: '#16213e', borderRight: '1px solid #333' }}>
+      <SidePanel side="left">
         <HeroPanel
           heroes={activeFight?.heroes}
           phase={activeFight?.phase}
@@ -593,10 +597,10 @@ export default function App() {
           loading={loading || playback.active}
           undoAvailable={activeFight?.undo_available}
         />
-      </div>
+      </SidePanel>
 
       {/* Center: map + log */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         {error && (
           <div style={{ background: '#7f1d1d', padding: '6px 12px', fontSize: 13 }}>
             {error}
@@ -630,6 +634,11 @@ export default function App() {
                 style={{ background: '#1e6b3a', color: '#fff', fontSize: 11, padding: '2px 8px', borderRadius: 3 }}
               >End fight</button>
             )}
+          </div>
+        )}
+        {activeFight?.phase === 'hero_turn' && !pending && !xCostPrimed && !fightResult?.victory && (
+          <div style={{ background: '#14213a', color: '#9fb3cc', padding: '6px 12px', fontSize: 13 }}>
+            {turnHint(activeFight)}
           </div>
         )}
         {pending && (
@@ -670,10 +679,11 @@ export default function App() {
           </div>
         )}
 
-        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', alignItems: 'safe center', justifyContent: 'center', padding: 16 }}>
+        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', alignItems: 'safe center', justifyContent: 'safe center', padding: 16 }}>
           {activeFight?.map && (
             <GameBoard
               mapData={activeFight.map}
+              figureNotes={activeFight.figure_notes}
               playback={playback}
               validCoords={validCoords}
               pendingType={pending?.type || (activeFight.phase === 'placement' ? 'placement' : null)}
@@ -703,8 +713,9 @@ export default function App() {
       )}
 
       {/* Right: boss panel */}
-      <div style={{ width: 220, overflowY: 'auto', background: '#16213e', borderLeft: '1px solid #333' }}>
+      <SidePanel side="right">
         <BossPanel
+          encounter={activeFight?.encounter}
           bossDisplay={activeFight?.boss_display}
           phase={activeFight?.phase}
           pending={pending}
@@ -712,7 +723,7 @@ export default function App() {
           loading={loading || playback.active}
           mapRound={activeFight?.map?.current_round}
         />
-      </div>
+      </SidePanel>
       </div>
     </div>
   )
@@ -723,6 +734,17 @@ function heroNeedsAction(h) {
   if (!h.position) return false
   if (!h.activated) return h.can_activate
   return h.move_available || h.attack_available || h.abilities.some(a => a.is_castable)
+}
+
+// One line telling a new player what they can do now
+function turnHint(fight) {
+  const waiting = fight.heroes.filter(h => !h.owner && canActivateHero(h))
+  const acting = fight.heroes.some(h => h.activated && heroNeedsAction(h))
+  const n = fight.map.heroes_activated
+  const next = !waiting.length ? 'No one else can activate this turn.'
+    : n === 0 ? 'Your turn: the first hero you activate is free.'
+      : `Activating another hero costs ${n} energy.`
+  return `${next} ${acting ? 'Heroes with a gold border can still act.' : 'End Turn when you’re done.'}`
 }
 
 function interactionLabel(pending) {

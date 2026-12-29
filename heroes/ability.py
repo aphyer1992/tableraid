@@ -35,7 +35,7 @@ from heroes.ability_effects import (
 from attack_colors import FIRE, HOLY, HEAL, LIGHTNING, SHADOW, ARCANE
 
 class Ability:
-    def __init__(self, name, description, effect_fn, energy_cost=0, variable_cost=False, move_cost=False, attack_cost=False, passive=False, usable_off_turn=False, setup_routine=None, hotkey=None, color=None, can_cast_fn=None, cost_fn=None):
+    def __init__(self, name, description, effect_fn, energy_cost=0, variable_cost=False, move_cost=False, attack_cost=False, passive=False, usable_off_turn=False, setup_routine=None, hotkey=None, color=None, can_cast_fn=None, cost_fn=None, cant_cast_text=None):
         self.name = name
         self.description = description
         self.energy_cost = energy_cost
@@ -51,6 +51,7 @@ class Ability:
         self.hotkey = hotkey
         self.color = color  # animation colour for everything this ability does (attack_colors.py)
         self.can_cast_fn = can_cast_fn  # optional extra castability check: fn(hero) -> bool
+        self.cant_cast_text = cant_cast_text  # what to tell the player when can_cast_fn says no
         self.cost_fn = cost_fn  # optional: fn(hero) -> base energy cost, for costs that change (Arcane Blast)
         self.used = False
         self.per_fight_used = False  # Set True for once-per-fight abilities; NOT reset by reset_turn()
@@ -83,22 +84,30 @@ class Ability:
             x += 1
         return x
 
-    def is_castable(self):
+    def cast_blocker(self):
+        """Why this ability can't be used right now (a message for the player), or None if it can."""
         if self.passive:
-            return False
-        if self.used or self.per_fight_used:
-            return False
+            return "Passive: always on, nothing to press"
+        if self.per_fight_used:
+            return "Already used this fight"
+        if self.used:
+            return "Already used this turn"
         if not self.hero.activated and not self.usable_off_turn:
-            return False
+            if self.hero.is_pet:
+                return f"{self.hero.name} acts when {self.hero.owner.name} activates"
+            return f"{self.hero.name} has to activate first"
         if self.hero.current_energy < self.effective_cost():
-            return False
+            return f"Needs {self.effective_cost()} energy; {self.hero.name} has {self.hero.current_energy}"
         if self.move_cost and not self.hero.move_available:
-            return False
+            return f"{self.hero.name} has already used their Move"
         if self.attack_cost and not self.hero.attack_available:
-            return False
+            return f"{self.hero.name} has already used their Attack"
         if self.can_cast_fn is not None and not self.can_cast_fn(self.hero):
-            return False
-        return True
+            return self.cant_cast_text or "Can't be used right now"
+        return None
+
+    def is_castable(self):
+        return self.cast_blocker() is None
 
 taunt_ability = Ability(
     name="Taunt",
@@ -359,6 +368,7 @@ life_tap_ability = Ability(
     energy_cost=0,
     effect_fn=warlock_life_tap,
     can_cast_fn=warlock_life_tap_castable,
+    cant_cast_text="Not enough HP",
     hotkey='t'
 )
 
@@ -369,6 +379,7 @@ summon_voidwalker_ability = Ability(
     energy_cost=5,
     effect_fn=warlock_summon_voidwalker,
     can_cast_fn=warlock_summon_castable,
+    cant_cast_text="Only when your Voidwalker is dead and there's a free square next to you",
     hotkey='v'
 )
 

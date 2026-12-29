@@ -10,6 +10,10 @@ from game_targeting import TargetingContext
 import random
 
 BITING_COLD_SOURCE = "Biting Cold"  # damage_source of the proc damage
+FROST_TOMB_DAMAGE = 1  # Elemental, to the hero inside at the start of every hero and enemy turn
+# (Physical, Elemental) damage of Ice Collapse on a marked square and next to it
+ICE_COLLAPSE_DIRECT = (4, 4)
+ICE_COLLAPSE_ADJACENT = (1, 1)
 
 def sael_biting_cold_listener(figure, roll_data, damage_type, map, damage_source=None):
     """DEFENSE_ROLL listener: an Elemental defense roll at or below the Biting Cold
@@ -121,7 +125,7 @@ def sael_frost_tomb(map, sael):
             return  # hero already dead, nothing to damage
         if not target_hero.get_effect('entombed'):
             return  # hero was freed (e.g. by restart round restoring snapshot)
-        map.deal_damage(tomb, target_hero, physical_damage=0, elemental_damage=1)
+        map.deal_damage(tomb, target_hero, physical_damage=0, elemental_damage=FROST_TOMB_DAMAGE)
 
     def tomb_freedom_listener(figure):
         if figure != tomb and figure != target_hero:
@@ -193,9 +197,9 @@ def sael_ice_collapse_listener(map):
                 if hero.position is None:
                     continue  # killed by an earlier marker's impact this same collapse
                 if hero.position == marker.position:
-                    map.deal_damage(marker, hero, physical_damage=4, elemental_damage=4)
+                    map.deal_damage(marker, hero, *ICE_COLLAPSE_DIRECT)
                 elif map.distance_between(marker.position, hero.position) == 1:
-                    map.deal_damage(marker, hero, physical_damage=1, elemental_damage=1)
+                    map.deal_damage(marker, hero, *ICE_COLLAPSE_ADJACENT)
 
     for marker in markers:
         fallen_ice = Figure("ICEFALL", FigureType.OBSTACLE, cell_color="#B8860B", icon='collapse',

@@ -6,9 +6,10 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from figure import FigureType
 from game_targeting import TargetingContext
 from effects_display import EFFECTS_DISPLAY
-from attack_colors import attack_color, heal_color
+from attack_colors import attack_color, heal_color, FIRE
 
 
 def _sanitize_boss_display(items):
@@ -27,6 +28,31 @@ def serialize_pending_interaction(pending):
     return result
 
 
+def _stats(figure, game_map):
+    """The numbers a player needs to judge a figure, as they stand right now."""
+    stats = {
+        'physical_def': figure.physical_def,
+        'elemental_def': figure.elemental_def,
+        'base_move': figure.base_move,
+        # .move asks the map's listeners (Slowed, Stunned), so it needs the figure to be on it
+        'move': figure.move if figure.map is not None else figure.base_move,
+        'attack': game_map.encounter.get_figure_attack(figure),
+        'targeting_priority': figure.targeting_parameters.get(TargetingContext.TARGETING_PRIORITY) or 0,
+    }
+    return stats
+
+
+def serialize_figure_notes(game_map):
+    """{figure id: [sentences]} for the figures the encounter has something to say about.
+    Sent once per response, not with every animation step's board."""
+    notes = {}
+    for figure in game_map.figures:
+        lines = game_map.encounter.get_figure_notes(figure)
+        if lines:
+            notes[str(figure.id)] = lines
+    return notes
+
+
 def serialize_figure(figure, game_map):
     """Serialize a Figure to a dict."""
     pos = game_map.get_figure_position(figure)
@@ -39,16 +65,24 @@ def serialize_figure(figure, game_map):
         if value is not None and value != 0 and value is not False:
             effects.append({
                 'key': key,
+                'name': display['name'],
+                'description': display['description'],
                 'icon': display['icon'],
                 'position': display['position'],
                 'color': display.get('color', '#000'),
                 'quantity': value if display.get('show_quantity') else None,
             })
 
+    fights = figure.figure_type in (FigureType.HERO, FigureType.BOSS, FigureType.MINION)
     return {
         'id': getattr(figure, 'id', None),
         'name': figure.name,
         'type': figure.figure_type.value,
+        'stats': _stats(figure, game_map) if fights else None,
+        # Only things that fight get a health bar: markers, gates, drops, terrain
+        # have a nominal 1 HP that nothing can damage.
+        'show_health': fights,
+        'hazard_damage': figure.hazard_damage,
         'position': {'x': pos.x, 'y': pos.y} if pos else None,
         'current_health': figure.current_health,
         'max_health': figure.max_health,
@@ -79,6 +113,7 @@ def serialize_ability(ability):
         'usable_off_turn': ability.usable_off_turn,
         'used': ability.used or ability.per_fight_used,
         'is_castable': ability.is_castable(),
+        'cast_blocker': ability.cast_blocker(),
         'hotkey': ability.hotkey,
     }
 
@@ -101,6 +136,11 @@ def serialize_hero(hero, game_map):
         'max_health': fig.max_health,
         'physical_def': fig.physical_def,
         'elemental_def': fig.elemental_def,
+        'stats': _stats(fig, game_map),
+        'archetype': hero.archetype['name'],
+        'owner': hero.owner.name if hero.is_pet else None,
+        'activation_blocker': hero.activation_blocker(),
+        'items': [item.to_dict() for item in hero.items],
         'conditions': dict(fig.conditions),
         'active_effects': {k: v for k, v in fig.active_effects.items()
                            if not k.startswith('_')},
@@ -162,8 +202,10 @@ def serialize_session(session):
 
     return {
         'phase': session.phase,
+        'encounter': {'id': session.encounter_id, 'mode': session.mode},
         'map': serialize_map(session.map, session.heroes),
         'heroes': [serialize_hero(h, session.map) for h in session.heroes],
+        'figure_notes': serialize_figure_notes(session.map),
         'boss_display': _sanitize_boss_display(session.map.encounter.get_boss_display_info()),
         'pending_interaction': serialize_pending_interaction(
             session.controller.pending_interaction if session.controller else None
@@ -217,6 +259,11 @@ def serialize_trace_step(kind, data, session):
             step['half_angle'] = data.get('half_angle', 45)
         step['color'] = (heal_color(data.get('color')) if data.get('heal') else
                          attack_color(data['source'], data.get('physical', 0), data.get('elemental', 0), data.get('color')))
+    elif kind == 'flyover':  # a big off-board flyer crossing the board (Vari'el's Deep Breath)
+        for key in ('image', 'label', 'left', 'width', 'side', 'rows'):
+            step[key] = data.get(key)
+        step['columns'] = [{'x': x, 'damage': d} for x, d in sorted(data.get('columns', {}).items())]
+        step['color'] = data.get('color') or FIRE
     elif kind == 'line':
         step['source'] = _figure_ref(data['source'], game_map)
         step['to'] = _xy(data['to'])
@@ -280,8 +327,12 @@ class TraceStepRecorder:
                 if len(group) == 1:
                     self._append(self.steps, group[0])
                 elif group:
+                    # The board once the whole group is over (e.g. after a hero
+                    # killed by the group's last hit is removed).
+                    game_map = self.session.map
                     self.steps.append({'kind': 'group', 'steps': group,
-                                       'map': group[-1]['map'], 'heroes': group[-1]['heroes']})
+                                       'map': serialize_map(game_map, self.session.heroes),
+                                       'heroes': [serialize_hero(h, game_map) for h in self.session.heroes]})
             return
         step = serialize_trace_step(kind, data, self.session)
         self._append(self._group if self._group_depth else self.steps, step)

@@ -29,6 +29,7 @@ class Hero:
         # can't be activated by hand, and act whenever their owner activates.
         self.owner = None   # the Hero this pet belongs to (None for a normal hero)
         self.pets = []      # this hero's pets
+        self.items = []     # Items equipped for this fight (their effects are applied separately)
 
     @property
     def map(self):

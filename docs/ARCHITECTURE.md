@@ -79,7 +79,10 @@ rather than becoming a formal base class.)
   normal run and a heroic run through it (`progress[mode]` = next fight,
   `runs_ended[mode]` = wiped this week). `start_fight(mode)` builds a fresh
   `GameSession` in that mode for the selected party and equips each hero's
-  `loot` (`GameSession.equip_items`). Losing or resigning ends that mode's run
+  items (`GameSession.equip_items`). `loot` is everything a hero owns, oldest
+  first; they use one item per slot, the latest (`items.active_item_ids`), and
+  `equip_item()` swaps by moving an item to the end. `equip_items` itself
+  doesn't filter, so fights logged before that rule still replay. Losing or resigning ends that mode's run
   for the week; the week advances when both runs are wiped or cleared, or on
   `end_week()`. Winning moves to `loot` phase with `pending_loot` (2 rolls on
   that boss's table, +1 per overtime milestone; same table on both modes)
@@ -140,6 +143,22 @@ rather than becoming a formal base class.)
   re-renders from the full state snapshot the server returns
   (`serialize_session`/`serialize_campaign_response`). This makes the server
   the single source of truth and the client a fairly dumb view layer.
+
+## Explaining the game to players
+
+- **`components/SidePanel.jsx`** — wraps the hero and boss panels (fight and replay): drag to resize, width
+  kept in localStorage. Sets `--right-panel-width`, which the combat meter's default corner uses.
+- **`components/Tooltip.jsx`** — `{...tip(content)}` on any element shows an explanation when the player
+  points at it; one `<TipLayer />` in `main.jsx` draws it. **`Info.jsx`** has the contents (figure, square,
+  hero, ability, item). Disabled buttons get no mouse events, so the tip goes on a wrapper.
+- **`components/Guide.jsx`** — the How to Play window. `openGuide(tab)` opens it over any screen; while it's
+  open it swallows keys so the fight behind it doesn't react.
+- The text and numbers come from the server. Per figure: `stats` (live defenses, move, attack). Per response:
+  `figure_notes`, from the encounter's `get_figure_notes()`; squares get theirs from a highlight's `tip`
+  (`get_cell_highlights()`). Per ability: `cast_blocker`, why it can't be used. Conditions:
+  `effects_display.py`. `/api/meta` adds hero classes, conditions, rules numbers and the campaign's fights
+  (`api/reference.py`), and `bosses`: each boss's cards per mode (`get_card_reference()`) and loot, shown by
+  **`components/Encyclopedia.jsx`**, a page of the guide window. The guide's prose is hand-written: update it when a rule itself changes.
 
 ## Restart Round (`game_state_snapshot.py`)
 
