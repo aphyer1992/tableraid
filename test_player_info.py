@@ -130,7 +130,7 @@ def test_encyclopedia():
     bosses = {b['id']: b for b in reference['bosses']}
     assert set(bosses) == set(ENCOUNTER_REGISTRY)
     for boss_id, cls in ENCOUNTER_REGISTRY.items():
-        assert list(bosses[boss_id]['cards']) == list(cls.MODES)
+        assert list(bosses[boss_id]['cards']) == list(cls.MODES + cls.DUO_MODES)
         assert all(i in ITEM_REGISTRY for i in bosses[boss_id]['loot'])
 
     def text(boss_id, mode, name):

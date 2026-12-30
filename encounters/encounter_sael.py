@@ -1,6 +1,6 @@
 from attack_colors import METALLIC, ICE
 import combat_trace
-from encounters.encounter_base import EncounterBase, NORMAL, HEROIC
+from encounters.encounter_base import EncounterBase, NORMAL, HEROIC, DUO
 from encounters.card_effects_sael import (
     sael_avalanche_crush,
     sael_storm_shield,
@@ -25,7 +25,6 @@ from encounters.enemy_ai import basic_action
 from game_targeting import TargetingContext
 from game_events import GameEvent
 
-BLIZZARD_RADIUS = 2
 BLIZZARD_DAMAGE = 1  # Elemental, to every hero in the radius each time a blizzard moves
 
 sael_cards = [
@@ -93,18 +92,32 @@ sael_cards = [
 
 class EncounterSael(EncounterBase):
     MODES = (NORMAL, HEROIC)
+    DUO_MODES = (DUO,)
     # Heroic: everything has 50% more HP, Sa'el starts with 1 Biting Cold counter,
     # each counter gives her attacks +1 Physical damage, and 2 blizzards.
     #   blizzard_start: where the first blizzard starts on the track; any others are
     #     spaced evenly after it (heroic: 3 and 9 o'clock).
+    #   blizzard_inset: how many squares in from the edge the track runs.
     #   cold_physical_bonus: +Physical damage on Sa'el's attacks per Biting Cold counter.
+    COMMON = {'board_size': 11, 'boss_size': 1, 'boss_start': (5, 5), 'boss_icon': 'sael', 'boss_physical': 4,
+              'tail_lash': 0, 'avalanche_attacks': 3, 'frost_tomb_targets': 1, 'ice_collapse_targets': 2,
+              'frost_breath_range': 4, 'blizzard_radius': 2, 'blizzard_inset': 2}
     TUNING = {
-        NORMAL: {'boss_health': 100, 'storm_shield': 10, 'elemental_health': 5, 'frost_tomb_health': 5,
+        NORMAL: {**COMMON, 'boss_health': 100, 'storm_shield': 10, 'elemental_health': 5, 'frost_tomb_health': 5,
                  'num_blizzards': 1, 'blizzard_start': (5, 8),
                  'starting_biting_cold': 0, 'cold_physical_bonus': 0},
-        HEROIC: {'boss_health': 150, 'storm_shield': 15, 'elemental_health': 7, 'frost_tomb_health': 8,
+        HEROIC: {**COMMON, 'boss_health': 150, 'storm_shield': 15, 'elemental_health': 7, 'frost_tomb_health': 8,
                  'num_blizzards': 2, 'blizzard_start': (8, 5),
                  'starting_biting_cold': 1, 'cold_physical_bonus': 1},
+        # Two players, 12 heroes: a bigger arena and Sa'el as a 2x2 dragon.
+        #   tail_lash: Physical damage of a second attack after each basic attack (card_effects_sael.tail_lash)
+        #   frost_breath_range None: out to the edge of the board
+        DUO: {'boss_health': 200, 'storm_shield': 20, 'elemental_health': 10, 'frost_tomb_health': 5,
+              'num_blizzards': 1, 'blizzard_start': (6, 10),
+              'starting_biting_cold': 0, 'cold_physical_bonus': 0,
+              'board_size': 14, 'boss_size': 2, 'boss_start': (6, 6), 'boss_icon': 'sael_dragon', 'boss_physical': 5,
+              'tail_lash': 3, 'avalanche_attacks': 5, 'frost_tomb_targets': 2, 'ice_collapse_targets': 4,
+              'frost_breath_range': None, 'blizzard_radius': 3, 'blizzard_inset': 3},
     }
 
     def __init__(self, mode=NORMAL):
@@ -124,10 +137,19 @@ class EncounterSael(EncounterBase):
             5: [('Each elemental has 5HP', f"Each elemental has {t['elemental_health']}HP")],
             6: [('The Frost Tomb has 5HP', f"The Frost Tomb has {t['frost_tomb_health']}HP")],
         }
+        if self.mode == DUO:
+            replacements[1] = [('three basic actions this round.', f"{t['avalanche_attacks']} basic actions this round, without Tail Lashes.")]
+            replacements[6] = [('a random hero in a Frost Tomb.  The hero is immobilized',
+                                f"{t['frost_tomb_targets']} random heroes in Frost Tombs.  A hero in one is immobilized"),
+                               ('The Frost Tomb has 5HP.  If the Frost Tomb', f"Each tomb has {t['frost_tomb_health']}HP.  If it")]
+            replacements[7] = [('within 2 spaces of her.', 'within 2 spaces of her.  There is no Tail Lash this round.')]
+            replacements[8] = [('within 4 spaces in a cone in front of her', 'in a cone in front of her, out to the edge of the arena')]
+            replacements[9] = [('marks two random', f"marks {t['ice_collapse_targets']} random")]
         cards = []
         for card in sael_cards:
             card = dict(card)
             for old, new in replacements.get(card['id'], []):
+                assert old in card['text'], f"{card['name']}: {old!r}"
                 card['text'] = card['text'].replace(old, new)
             cards.append(card)
         return cards
@@ -143,12 +165,18 @@ class EncounterSael(EncounterBase):
 
     def get_boss_display_info(self):
         items = super().get_boss_display_info()
+        if self.tuning['tail_lash']:
+            items = items + [{'name': 'Tail Lash', 'text': self._tail_lash_text()}]
         if self.biting_cold_counters:
             text = f"Elemental defense rolls of {self.biting_cold_counters} or less proc Biting Cold: the hero is Slowed for 1 turn and takes 1 Elemental Damage (which can't proc Biting Cold again)."
             if self.tuning['cold_physical_bonus']:
                 text += f" Sa'el's attacks deal +{self.biting_cold_counters * self.tuning['cold_physical_bonus']} Physical damage."
             items = items + [{'name': f"Biting Cold: {self.biting_cold_counters}", 'text': text}]
         return items
+
+    def _tail_lash_text(self):
+        return (f"After each basic attack, Sa'el attacks another hero next to her for {self.tuning['tail_lash']} Physical "
+                f"damage. She only hits the same hero again if nobody else is next to her.")
 
     def get_card_reference(self):
         t = self.tuning
@@ -161,21 +189,23 @@ class EncounterSael(EncounterBase):
         count = t['num_blizzards']
         blizzard = (f"{'A blizzard circles' if count == 1 else f'{count} blizzards circle'} the board clockwise, moving one square "
                     f"before Sa'el acts and one after. Each move deals {BLIZZARD_DAMAGE} Elemental damage to heroes "
-                    f"within Range {BLIZZARD_RADIUS}.")
+                    f"within Range {self.tuning['blizzard_radius']}.")
         return [
             {'title': 'Deck', 'note': f"Shuffled, except that {last} is always at the bottom.", 'cards': self.card_list},
             {'title': 'Always in play', 'note': None, 'cards': [
-                {'name': 'Biting Cold', 'text': cold}, {'name': 'Blizzard', 'text': blizzard}]},
+                {'name': 'Biting Cold', 'text': cold}, {'name': 'Blizzard', 'text': blizzard},
+                *([{'name': 'Tail Lash', 'text': self._tail_lash_text()}] if t['tail_lash'] else [])]},
         ]
 
     def get_figure_notes(self, figure):
         if figure.figure_type == FigureType.BOSS:
             return ["Each enemy turn: the blizzard moves, Frost Elementals act, Sa'el plays the card shown "
                     "on the right, and the blizzard moves again.",
-                    "Unless her card changes it, her basic action is part of it: she moves toward the nearest hero and attacks."]
+                    "Unless her card changes it, her basic action is part of it: she moves toward the nearest hero and attacks.",
+                    *([self._tail_lash_text()] if self.tuning['tail_lash'] else [])]
         if figure.name == 'Blizzard':
             return [f"Moves one square clockwise twice each enemy turn, before and after Sa'el acts. Each time, it deals "
-                    f"{BLIZZARD_DAMAGE} Elemental damage to every hero within Range {BLIZZARD_RADIUS}."]
+                    f"{BLIZZARD_DAMAGE} Elemental damage to every hero within Range {self.tuning['blizzard_radius']}."]
         if figure.name == 'Frost Elemental':
             return ["Acts before Sa'el each enemy turn: moves toward the nearest hero and attacks."]
         if figure.name == 'Frost Tomb':
@@ -193,9 +223,11 @@ class EncounterSael(EncounterBase):
 
     def setup_blizzard_path(self):
         blizzard_tiles = []
-        for x in range(2, 9):
-            for y in range(2,9):
-                if x in [2,8] or y in [2,8]: # only the border tiles
+        low = self.tuning['blizzard_inset']
+        high = self.tuning['board_size'] - 1 - low
+        for x in range(low, high + 1):
+            for y in range(low, high + 1):
+                if x in [low, high] or y in [low, high]: # only the border tiles
                     blizzard_tiles.append(Coords(x, y))
         self.special_tiles = {
             "blizzard_path": {'coords': blizzard_tiles, 'color' : "#aae9f7",
@@ -206,10 +238,10 @@ class EncounterSael(EncounterBase):
         # this track, so advancing it is a step forward, and placing several
         # blizzards evenly apart is just spacing their starting indices out.
         self.blizzard_track = (
-            [Coords(x, 8) for x in range(2, 9)] +       # top: left to right
-            [Coords(8, y) for y in range(7, 1, -1)] +   # right: top to bottom
-            [Coords(x, 2) for x in range(7, 1, -1)] +   # bottom: right to left
-            [Coords(2, y) for y in range(3, 8)]         # left: bottom to top
+            [Coords(x, high) for x in range(low, high + 1)] +       # top: left to right
+            [Coords(high, y) for y in range(high - 1, low - 1, -1)] +   # right: top to bottom
+            [Coords(x, low) for x in range(high - 1, low - 1, -1)] +   # bottom: right to left
+            [Coords(low, y) for y in range(low + 1, high)]         # left: bottom to top
         )
 
     def shuffle_deck(self):
@@ -223,9 +255,12 @@ class EncounterSael(EncounterBase):
 
         self.next_card = self.deck.pop(0)
     
+    def get_map_dimensions(self):
+        return self.tuning['board_size'], self.tuning['board_size']
+
     def get_deployment_zone(self):
         zone = []
-        for x in range(0, 11):
+        for x in range(0, self.tuning['board_size']):
             zone.append((x, 0))
             zone.append((x, 1))
         
@@ -234,11 +269,11 @@ class EncounterSael(EncounterBase):
     def setup_map(self, map):
         sael = Figure(
             "Sa'el, Frozen Queen", FigureType.BOSS,
-            health=self.tuning['boss_health'], physical_def=4, elemental_def=4, move=3, physical_dmg=4, elemental_dmg=0, attack_range=1,
-            icon='sael', attack_color={'physical': METALLIC, 'elemental': ICE},
+            health=self.tuning['boss_health'], physical_def=4, elemental_def=4, move=3, physical_dmg=self.tuning['boss_physical'], elemental_dmg=0, attack_range=1,
+            icon=self.tuning['boss_icon'], size=self.tuning['boss_size'], attack_color={'physical': METALLIC, 'elemental': ICE},
         )
         # sael starts in the middle
-        map.add_figure(sael, Coords(5,5))
+        map.add_figure(sael, Coords(*self.tuning['boss_start']))
         # register the listener to track Biting Cold
         map.events.register(
             "defense_roll", 
@@ -267,10 +302,10 @@ class EncounterSael(EncounterBase):
         self.map.move_figure(blizzard, self._next_blizzard_position(blizzard.position))
 
         with combat_trace.simultaneous():
-            combat_trace.record('aoe', source=blizzard, origin=blizzard.position, radius=BLIZZARD_RADIUS, physical=0,
+            combat_trace.record('aoe', source=blizzard, origin=blizzard.position, radius=self.tuning['blizzard_radius'], physical=0,
                                 elemental=BLIZZARD_DAMAGE)
             for hero in self.map.get_figures_by_type(FigureType.HERO, {TargetingContext.AOE_ABILITY_HITTABLE: True}):
-                if self.map.distance_between(blizzard.position, hero.position) <= BLIZZARD_RADIUS:
+                if self.map.distance_between(blizzard.position, hero.position) <= self.tuning['blizzard_radius']:
                     self.map.deal_damage(blizzard, hero, physical_damage=0, elemental_damage=BLIZZARD_DAMAGE)
 
     def activate_blizzards(self):
@@ -282,7 +317,7 @@ class EncounterSael(EncounterBase):
         for blizzard in self.map.get_figures_by_name("Blizzard"):
             highlights.append({
                 'kind': 'zone',
-                'coords': self.map.get_squares_within_distance(blizzard.position, BLIZZARD_RADIUS),
+                'coords': self.map.get_squares_within_distance(blizzard.position, self.tuning['blizzard_radius']),
                 'color': 'rgba(130,210,240,0.18)',
                 'tip': "Within the blizzard's reach where it is now. It moves before it hits.",
             })

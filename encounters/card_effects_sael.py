@@ -3,7 +3,7 @@ import combat_trace
 from figure import Figure, FigureType
 from coords import Coords
 from combat_helpers import aoe_attack, aoe_attack_all_heroes
-from encounters.enemy_ai import basic_action, choose_target_hero, make_enemy_move
+from encounters.enemy_ai import basic_action, choose_target_hero, make_enemy_move, reach
 from game_events import GameEvent
 from game_conditions import Condition
 from game_targeting import TargetingContext
@@ -43,29 +43,46 @@ def sael_biting_cold_damage_listener(figure, **kwargs):
     if figure.current_health > 0:  # the hit itself may have killed them
         figure.take_damage(0, pending, damage_source=BITING_COLD_SOURCE)
 
+def tail_lash(map, sael, main_target):
+    """Two-player fight: after her basic attack, a second one against someone else next to her. The
+    basic attack's target is only hit again if nobody else is in reach."""
+    damage = map.encounter.tuning['tail_lash']
+    in_reach = [h for h in map.get_figures_by_type(FigureType.HERO, {TargetingContext.ENEMY_TARGETABLE: True})
+                if reach(map, sael, h) <= sael.attack_range]
+    if not damage or not in_reach:
+        return
+    random.shuffle(in_reach)
+    target = max(in_reach, key=lambda h: h.targeting_parameters[TargetingContext.TARGETING_PRIORITY]
+                 - (100 if h is main_target else 0))
+    print(f"Sa'el lashes her tail at {target.name}!")
+    map.deal_damage(sael, target, physical_damage=damage, elemental_damage=0)
+
+def sael_basic_action(map, sael):
+    basic_action(map, sael, lambda target: tail_lash(map, sael, target))
+
 def sael_avalanche_crush(map, sael):
     def knockback_listener(figure, damage_taken, damage_source, **kwargs):
         if figure.figure_type == FigureType.HERO and isinstance(damage_source, Figure) and damage_source.figure_type == FigureType.BOSS:
-            map.knock_back(figure, damage_source.position, damage_taken['physical_damage_taken'])
+            map.knock_back(figure, map.nearest_square_of(damage_source, figure.position), damage_taken['physical_damage_taken'])
 
     listener_id = map.events.register(GameEvent.DAMAGE_TAKEN, knockback_listener)
-    for _ in range(3):
+    for _ in range(map.encounter.tuning['avalanche_attacks']):  # without tail lashes
         basic_action(map, sael)
     map.events.deregister(GameEvent.DAMAGE_TAKEN, listener_id)
 
 def sael_frozen_servants(map, sael):
-    basic_action(map, sael)
+    sael_basic_action(map, sael)
 
     health = map.encounter.tuning['elemental_health']
-    map.add_figure(Figure("Frost Elemental", FigureType.MINION, health=health, physical_def=4, elemental_def=4, move=1, physical_dmg=1, elemental_dmg=1, icon='elemental', attack_color=ICE), Coords(0,8), on_occupied='find_empty')
-    map.add_figure(Figure("Frost Elemental", FigureType.MINION, health=health, physical_def=4, elemental_def=4, move=1, physical_dmg=1, elemental_dmg=1, icon='elemental', attack_color=ICE), Coords(10,8), on_occupied='find_empty')
+    map.add_figure(Figure("Frost Elemental", FigureType.MINION, health=health, physical_def=4, elemental_def=4, move=1, physical_dmg=1, elemental_dmg=1, icon='elemental', attack_color=ICE), Coords(0, map.height - 3), on_occupied='find_empty')
+    map.add_figure(Figure("Frost Elemental", FigureType.MINION, health=health, physical_def=4, elemental_def=4, move=1, physical_dmg=1, elemental_dmg=1, icon='elemental', attack_color=ICE), Coords(map.width - 1, map.height - 3), on_occupied='find_empty')
     
 def storm_shield_pulse(map, sael):
     print('Storm Shield pulse from Sa\'el!')
     aoe_attack_all_heroes(sael, map, elemental_damage=1)
 
 def sael_storm_shield(map, sael):
-    basic_action(map, sael)
+    sael_basic_action(map, sael)
     sael.add_condition(Condition.SHIELDED, map.encounter.tuning['storm_shield'], incremental=True)
     storm_shield_pulse(map, sael)
 
@@ -80,7 +97,7 @@ def sael_storm_shield(map, sael):
     listener_id = map.events.register(GameEvent.BOSS_TURN_START, shield_listener)
     
 def sael_icicle_shards(map, sael):
-    basic_action(map, sael)
+    sael_basic_action(map, sael)
 
     heroes = map.get_figures_by_type(FigureType.HERO, {TargetingContext.AOE_ABILITY_HITTABLE: True})
     with combat_trace.simultaneous():
@@ -91,7 +108,7 @@ def sael_icicle_shards(map, sael):
                 hero.add_condition(Condition.BLEED, hero.max_health - hero.current_health)
 
 def sael_chilling_winds(map, sael):
-    basic_action(map, sael)
+    sael_basic_action(map, sael)
 
     heroes = map.get_figures_by_type(FigureType.HERO, {TargetingContext.AOE_ABILITY_HITTABLE: True})
     with combat_trace.simultaneous():
@@ -102,11 +119,15 @@ def sael_chilling_winds(map, sael):
                 hero.add_condition(Condition.SLOWED, 1)
 
 def sael_frost_tomb(map, sael):
-    basic_action(map, sael)
+    sael_basic_action(map, sael)
     candidates = map.get_figures_by_type(FigureType.HERO, {TargetingContext.ENEMY_TARGETABLE: True})
     if not candidates:
         return  # every remaining hero is already entombed/untargetable (or the basic action killed the last one)
-    target_hero = random.choice(candidates)
+    count = min(map.encounter.tuning['frost_tomb_targets'], len(candidates))
+    for target_hero in [random.choice(candidates)] if count == 1 else random.sample(candidates, count):
+        entomb(map, target_hero)
+
+def entomb(map, target_hero):
     tomb = Figure("Frost Tomb", FigureType.MINION, health=map.encounter.tuning['frost_tomb_health'], physical_def=4, elemental_def=4, move=0, cell_color="#0D126B", attack_color=ICE, icon='frost_tomb')
     tomb.targeting_parameters[TargetingContext.RENDERING_PRIORITY] = 1 # in front of the hero.
     map.add_figure(tomb, target_hero.position, on_occupied='colocate')
@@ -171,20 +192,22 @@ def sael_frost_breath(map, sael):
         return
     make_enemy_move(map, enemy=sael, player=target_hero)
 
-    if map.distance_between(sael.position, target_hero.position) <= sael.attack_range:
-        target_area = map.squares_within_cone(origin=sael.position, target=target_hero.position, distance=4)
+    breath_range = map.encounter.tuning['frost_breath_range']  # None: out to the edge of the board
+    if reach(map, sael, target_hero) <= sael.attack_range:
+        target_area = map.squares_within_cone(origin=map.center_of(sael), target=target_hero.position, distance=breath_range)
     else:
         target_area = []
 
     with combat_trace.simultaneous():
         if target_area:
-            # 90-degree cone (squares_within_cone's default cos 45 threshold) of range 4
-            combat_trace.record('aoe', source=sael, origin=sael.position, radius=4,
+            # 90-degree cone (squares_within_cone's default cos 45 threshold)
+            combat_trace.record('aoe', source=sael, origin=sael.position, radius=breath_range,
                                 toward=target_hero.position, half_angle=45, physical=0, elemental=3)
         for hero in map.get_figures_by_type(FigureType.HERO, {TargetingContext.AOE_ABILITY_HITTABLE: True}):
             if hero.position in target_area:
                 map.deal_damage(sael, hero, physical_damage=0, elemental_damage=3)
-    return
+    if target_area:
+        tail_lash(map, sael, target_hero)
 
 def sael_ice_collapse_listener(map):
     markers = map.get_figures_by_name("Incoming Ice")
@@ -207,9 +230,9 @@ def sael_ice_collapse_listener(map):
         map.remove_figure(marker)
 
 def sael_ice_collapse(map, sael):
-    basic_action(map, sael)
+    sael_basic_action(map, sael)
     candidates = map.get_figures_by_type(FigureType.HERO, {TargetingContext.ENEMY_TARGETABLE: True})
-    target_heroes = random.sample(candidates, min(2, len(candidates)))  # fewer than 2 left: mark what's there
+    target_heroes = random.sample(candidates, min(map.encounter.tuning['ice_collapse_targets'], len(candidates)))  # fewer left: mark what's there
     for hero in target_heroes:
         incoming_ice = Figure("Incoming Ice", FigureType.MARKER, cell_color="#FFB6C1", attack_color=ICE, icon='ice_marker')
         map.add_figure(incoming_ice, hero.position, on_occupied='colocate')
@@ -224,16 +247,16 @@ def sael_ice_collapse(map, sael):
 # When Biting Cold is applied:
 
 def sael_eye_of_the_storm(map, sael):
-    basic_action(map, sael)
+    sael_basic_action(map, sael)
 
     map.encounter.add_biting_cold(1)
     
     heroes = map.get_figures_by_type(FigureType.HERO, {TargetingContext.AOE_ABILITY_HITTABLE: True})
-    heroes.sort(key=lambda h: map.distance_between(sael.position, h.position), reverse=True)  # from furthest to closest
+    heroes.sort(key=lambda h: map.distance_to_figure(h.position, sael), reverse=True)  # from furthest to closest
     with combat_trace.simultaneous():
         combat_trace.record('aoe', source=sael, origin=sael.position, radius=None, physical=0, elemental=4)
         for hero in heroes:
             # doesn't actually deal damage, just knocks back.
             dmg_dealt = map.deal_damage(sael, hero, physical_damage=0, elemental_damage=4, reduce_health=False)
             if dmg_dealt > 0:
-                map.knock_back(hero, knockback_origin=sael.position, knockback_distance=dmg_dealt)
+                map.knock_back(hero, knockback_origin=map.nearest_square_of(sael, hero.position), knockback_distance=dmg_dealt)

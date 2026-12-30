@@ -6,9 +6,9 @@ from game_targeting import TargetingContext
 
 
 def targets_by_square(targets):
-    """{square: target} for a player's choice of target. Where several share a square (Falling
-    Stars), the one with the least health left."""
-    return {t.position: t for t in sorted(targets, key=lambda t: -t.current_health)}
+    """{square: target} for a player's choice of target: any of its squares, for a big one. Where
+    several share a square (Falling Stars), the one with the least health left."""
+    return {square: t for t in sorted(targets, key=lambda t: -t.current_health) for square in t.map.squares_of(t)}
 
 
 def aoe_attack(attacker, ui_or_map, range, physical_damage=0, elemental_damage=0, 
@@ -47,7 +47,7 @@ def aoe_attack(attacker, ui_or_map, range, physical_damage=0, elemental_damage=0
         target_types = [target_type] if not isinstance(target_type, list) else target_type
     
     # Get figures in range
-    in_range = map_obj.get_figures_within_distance(attacker.position, range)
+    in_range = map_obj.get_figures_within_distance(attacker, range)
     
     # Filter targets
     targets = []

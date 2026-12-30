@@ -31,7 +31,7 @@ async function request(path, options = {}) {
   })
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new Error(err.detail || 'Request failed')
+    throw Object.assign(new Error(err.detail || 'Request failed'), { status: res.status })
   }
   return res.json()
 }
@@ -74,6 +74,19 @@ export const api = {
   campaignExport: () => request('/campaign/export'),
   campaignImport: (save_string) =>
     request('/campaign/import', { method: 'POST', body: JSON.stringify({ save_string }) }),
+
+  // Two-player fights (api/duo.py). seat: { code, token }, plus since: the version this page has
+  duoCreate: () => request('/duo/create', { method: 'POST', body: JSON.stringify({}) }),
+  duoJoin: (code, token = null) => request('/duo/join', { method: 'POST', body: JSON.stringify({ code, token }) }),
+  duoState: (seat) => request('/duo/state', { method: 'POST', body: JSON.stringify(seat) }),
+  duoParty: (seat, heroes, items, ready) =>
+    request('/duo/party', { method: 'POST', body: JSON.stringify({ ...seat, heroes, items, ready }) }),
+  duoAction: (seat, action) => request('/duo/action', { method: 'POST', body: JSON.stringify({ ...seat, ...action }) }),
+  duoFreeSeat: (seat) => request('/duo/free_seat', { method: 'POST', body: JSON.stringify(seat) }),
+  duoLeaveFight: (seat) => request('/duo/leave_fight', { method: 'POST', body: JSON.stringify(seat) }),
+  // Says when there's news to fetch
+  duoEvents: ({ code, token }) =>
+    new EventSource(`${BASE}/duo/events?code=${encodeURIComponent(code)}&token=${encodeURIComponent(token)}`),
 
   // Replays (api/replay.py)
   replayLogs: () => request('/replay/logs'),

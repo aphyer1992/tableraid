@@ -4,6 +4,7 @@ import BoardOverlay from './BoardOverlay.jsx'
 import { PlaybackOverlay } from '../playback.jsx'
 
 const CELL_SIZE = 60
+const ROWS_AT_FULL_SIZE = 11 // a board with more is drawn smaller, to fit the screen
 
 // Figure-type colours (fallback when figure has no cell_color)
 const TYPE_COLORS = {
@@ -14,7 +15,7 @@ const TYPE_COLORS = {
   marker: 'transparent',
 }
 
-export default function GameBoard({ mapData, validCoords, pendingType, onCellClick, onCellMouseDown, onCellMouseUp, cursorPos, heroAttackMap, onCellAttack, heroMoveMap, onCellMove, movePaths, playback, figureNotes }) {
+export default function GameBoard({ mapData, validCoords, pendingType, onCellClick, onCellMouseDown, onCellMouseUp, cursorPos, heroAttackMap, onCellAttack, heroMoveMap, onCellMove, movePaths, playback, figureNotes, seat }) {
   const { width, height, cells, cell_highlights = [], view_window: viewWindow } = mapData
 
   // Boards taller than the screen (Blazing Ramparts) send a view_window: show
@@ -140,6 +141,7 @@ export default function GameBoard({ mapData, validCoords, pendingType, onCellCli
           zoneColor={zoneColor}
           icons={icons}
           figureNotes={figureNotes}
+          seat={seat}
           tips={cellTips[key]}
         />
       )
@@ -154,6 +156,7 @@ export default function GameBoard({ mapData, validCoords, pendingType, onCellCli
   return (
     <div style={{
       display: 'inline-block',
+      zoom: viewWindow ? 1 : Math.min(1, ROWS_AT_FULL_SIZE / height),
       padding: `${margin.top * CELL_SIZE}px ${margin.right * CELL_SIZE}px ${margin.bottom * CELL_SIZE}px ${margin.left * CELL_SIZE}px`,
     }}>
     {edgeBand('top')}

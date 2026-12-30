@@ -4,16 +4,19 @@ FastAPI application for Tableraid.
 Run with:  uvicorn api.main:app --reload  (from Tableraid/ directory)
 """
 
+import contextlib
 import functools
 import inspect
 import sys
 import os
+import signal
 import threading
 import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from typing import Optional
@@ -27,6 +30,7 @@ from api.serializers import serialize_session, TraceStepRecorder
 from api.campaign_session import CampaignSession
 from api.campaign_serializer import serialize_campaign_response
 from api import replay as replay_mod
+from api.duo import DuoRoom, Listeners, RoomFull
 from api.reference import game_reference
 from api.player_logs import PlayerLogs, player_id
 from api.session_store import SessionStore, PLAYER_PREFIX, RESTARTED_NOTE
@@ -38,7 +42,24 @@ async def identify_player(x_player_id: Optional[str] = Header(None)):
     player_id.set(x_player_id)
 
 
-app = FastAPI(title="Tableraid API", dependencies=[Depends(identify_player)])
+@contextlib.asynccontextmanager
+async def lifespan(_app):
+    """End the two-player pages' open streams as soon as the server is told to stop: it waits for
+    open requests before it shuts down (or reloads), and these would never finish."""
+    def also_close(sig, previous):
+        def handler(*args):
+            duo_listeners.close()
+            previous(*args)
+        signal.signal(sig, handler)
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        previous = signal.getsignal(sig)
+        if callable(previous):
+            with contextlib.suppress(ValueError):  # not the main thread, e.g. in a test
+                also_close(sig, previous)
+    yield
+
+
+app = FastAPI(title="Tableraid API", dependencies=[Depends(identify_player)], lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -53,6 +74,8 @@ app.add_middleware(
 # disk after each command (api/session_store.py) and loaded back when next asked for.
 sessions: dict[str, GameSession] = {}
 campaign_sessions: dict[str, CampaignSession] = {}
+duo_rooms: dict[str, DuoRoom] = {}  # two-player fights, by the code in their invite link
+duo_listeners = Listeners()
 store = SessionStore.from_env()
 
 # Every fight is logged to <time>_<encounter>.jsonl (see game_log.py / review_log.py)
@@ -64,6 +87,7 @@ game_log.REPLAY_ONLY_FILES = player_logs.per_player > 0
 IDLE_SECONDS = 60 * 60
 REPLAY_IDLE_SECONDS = 24 * 60 * 60
 SWEEP_SECONDS = 5 * 60
+DUO_PREFIX = 'duo:'  # a two-player fight's key in _last_used
 _last_used: dict[str, float] = {}
 _last_sweep = 0.0
 
@@ -131,9 +155,12 @@ def sweep_idle_sessions():
             _close_log(sessions.pop(session_id, None))
             cs = campaign_sessions.pop(session_id, None)
             _close_log(cs.current_fight if cs is not None else None)
+            room = duo_rooms.pop(session_id.removeprefix(DUO_PREFIX), None)
+            _close_log(room.session if room is not None else None)
         if now - used > REPLAY_IDLE_SECONDS:
             replays.pop(session_id, None)
-            if session_id not in sessions and session_id not in campaign_sessions:
+            if (session_id not in sessions and session_id not in campaign_sessions
+                    and session_id.removeprefix(DUO_PREFIX) not in duo_rooms):
                 del _last_used[session_id]
     store.purge()
     player_logs.purge()
@@ -566,6 +593,145 @@ def campaign_import(req: CampaignImportRequest, session_id: str = Depends(campai
         raise HTTPException(400, str(e))
     campaign_sessions[session_id] = cs
     return serialize_campaign_response(cs)
+
+
+# ---------------------------------------------------------------------------
+# Two-player fights (see api/duo.py)
+# ---------------------------------------------------------------------------
+
+class DuoJoinRequest(BaseModel):
+    code: str
+    token: Optional[str] = None
+
+
+class DuoSeatRequest(BaseModel):
+    """What every request from a player in a two-player fight says: which fight, and who they are."""
+    code: str
+    token: str
+    since: Optional[int] = None
+
+
+class DuoPartyRequest(DuoSeatRequest):
+    heroes: list[str]
+    items: list[list[str]]
+    ready: bool
+
+
+class DuoActionRequest(ActionRequest, DuoSeatRequest):
+    picks: list[tuple[int, int]] = []
+    skip: bool = False
+    preview: bool = False
+
+
+def find_room(code: str) -> DuoRoom:
+    if code not in duo_rooms:
+        loaded = store.load('duo', code)
+        if loaded is None:
+            raise HTTPException(404, "This two-player fight doesn't exist any more.")
+        duo_rooms[code] = loaded[0]
+        if not loaded[1]:
+            store.save('duo', code, loaded[0])
+    _last_used[DUO_PREFIX + code] = time.monotonic()
+    return duo_rooms[code]
+
+
+def duo_seat(code: str, token: str) -> tuple[DuoRoom, int]:
+    room = find_room(code)
+    try:
+        return room, room.seat_of(token)
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+
+
+def duo_changed(room: DuoRoom):
+    store.save('duo', room.code, room)
+    duo_listeners.notify(room.code)
+
+
+def duo_command(req: DuoSeatRequest, run) -> dict:
+    """Run a command on the room for whoever sent it, tell both pages, and answer with the news."""
+    room, seat = duo_seat(req.code, req.token)
+    if room.restarted:
+        room.restarted = False
+        raise HTTPException(409, RESTARTED_NOTE)
+    version = room.version
+    try:
+        choice = run(room, seat)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if room.version != version:
+        duo_changed(room)
+    return {**room.view(seat, duo_listeners.online(room), req.since), 'choice': choice}
+
+
+def duo_join_room(room: DuoRoom, token, player):
+    try:
+        token = room.join(token, player.name if player else None, player_logs.current_dir())
+    except RoomFull as e:
+        raise HTTPException(409, str(e))
+    duo_changed(room)
+    return {'token': token, **room.view(room.seat_of(token), duo_listeners.online(room))}
+
+
+@app.post("/api/duo/create")
+@one_at_a_time
+def duo_create(player: Optional[Player] = Depends(current_player)):
+    room = DuoRoom()
+    duo_rooms[room.code] = room
+    _last_used[DUO_PREFIX + room.code] = time.monotonic()
+    return duo_join_room(room, None, player)
+
+
+@app.post("/api/duo/join")
+@one_at_a_time
+def duo_join(req: DuoJoinRequest, player: Optional[Player] = Depends(current_player)):
+    """Take a seat, or come back to one with its token."""
+    return duo_join_room(find_room(req.code), req.token, player)
+
+
+@app.post("/api/duo/state")
+@one_at_a_time
+def duo_state(req: DuoSeatRequest):
+    room, seat = duo_seat(req.code, req.token)
+    return room.view(seat, duo_listeners.online(room), req.since)
+
+
+@app.post("/api/duo/party")
+@one_at_a_time
+def duo_party(req: DuoPartyRequest):
+    return duo_command(req, lambda room, seat: room.set_party(seat, req.heroes, req.items, req.ready))
+
+
+@app.post("/api/duo/free_seat")
+@one_at_a_time
+def duo_free_seat(req: DuoSeatRequest):
+    return duo_command(req, lambda room, seat: room.free_other_seat(seat, duo_listeners.online(room)))
+
+
+@app.post("/api/duo/leave_fight")
+@one_at_a_time
+def duo_leave_fight(req: DuoSeatRequest):
+    return duo_command(req, lambda room, seat: room.leave_fight())
+
+
+@app.post("/api/duo/action")
+@one_at_a_time
+def duo_action(req: DuoActionRequest):
+    return duo_command(req, lambda room, seat: room.command(
+        seat, req.type, req.hero, req.ability_index, req.energy, req.x, req.y, req.picks, req.skip, req.preview))
+
+
+@one_at_a_time
+def _check_seat(code: str, token: str):
+    duo_seat(code, token)
+
+
+@app.get("/api/duo/events")
+def duo_events(code: str = Query(...), token: str = Query(...)):
+    """A stream that says when there's news, which the page then gets from /api/duo/state."""
+    _check_seat(code, token)
+    return StreamingResponse(duo_listeners.stream(code, token), media_type='text/event-stream',
+                             headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})
 
 
 # ---------------------------------------------------------------------------

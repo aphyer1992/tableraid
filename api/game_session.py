@@ -5,6 +5,8 @@ that the FastAPI routes call.
 """
 
 import combat_trace
+import contextlib
+import io
 import sys
 import os
 import random
@@ -51,6 +53,7 @@ def _with_pets(heroes: list[Hero]) -> list[Hero]:
             name = pet_arch['name'] if pet_counts[pet_arch['name']] == 1 else f"{h.name}'s {pet_arch['name']}"
             pet = Hero(pet_arch, name_override=name)
             pet.make_pet_of(h)
+            pet.team = h.team
             result.append(pet)
     return result
 
@@ -129,6 +132,7 @@ OVERTIME_MILESTONE_STEP = 50
 class GameSession:
     def __init__(self, allow_overtime: bool = False):
         self.map = None
+        self.players = 1  # 2 in a two-player fight (EncounterBase.DUO_MODES), run by api/duo.py
         self.heroes = []
         self.controller = None
         self.undo_stack: list[GameStateSnapshot] = []  # [0] is always the round-start baseline
@@ -168,20 +172,28 @@ class GameSession:
         if not hero_specs:
             raise ValueError("No heroes selected")
         encounter_class = ENCOUNTER_REGISTRY[encounter_name]
-        if len(hero_specs) > encounter_class.PARTY_SIZE:
+        duo = mode in encounter_class.DUO_MODES
+        if duo and len(hero_specs) != 2 * encounter_class.PARTY_SIZE:
+            raise ValueError(f"Each player needs {encounter_class.PARTY_SIZE} heroes")
+        if not duo and len(hero_specs) > encounter_class.PARTY_SIZE:
             raise ValueError(f"At most {encounter_class.PARTY_SIZE} heroes can fight")
 
         selected_specs = [(archetype_by_name[arch], disp) for arch, disp in hero_specs]
 
         self.rng_seed = seed if seed is not None else random.SystemRandom().randrange(2 ** 32)
         random.seed(self.rng_seed)  # before the encounter is built: it shuffles its deck
-        if mode not in encounter_class.MODES:
+        if mode not in encounter_class.MODES + encounter_class.DUO_MODES:
             raise ValueError(f"{get_encounter_display_name(encounter_name)} has no {mode} mode")
         self.mode = mode
         self.encounter_id = encounter_name
         encounter = encounter_class(mode=mode)
         self.map = Map(encounter)
-        self.heroes = _with_pets([Hero(arch, name_override=disp) for arch, disp in selected_specs])
+        self.heroes = [Hero(arch, name_override=disp) for arch, disp in selected_specs]
+        self.players = 2 if duo else 1
+        if duo:  # the first player's party comes first
+            for i, hero in enumerate(self.heroes):
+                hero.team = i // encounter_class.PARTY_SIZE
+        self.heroes = _with_pets(self.heroes)
         self.controller = GameController(self.map, self.heroes)
 
         # Expose controller as map.ui so encounter card effects can call it
@@ -190,6 +202,8 @@ class GameSession:
         # Run passive ability setups (after figure is on map, so we do this after placement)
         self.placement_zone = [Coords(x, y) for (x, y) in encounter.get_deployment_zone()]
         self.placement_queue = list(self.heroes)
+        if len(self.placement_queue) > len(self.placement_zone):
+            raise ValueError("There isn't room for that many heroes and pets. Pick fewer Warlocks.")
         for hero in self.heroes:
             self.map.combat_meter.register_hero(hero.figure)
         self.phase = 'placement'
@@ -347,15 +361,19 @@ class GameSession:
     # -------------------------------------------------------------------------
 
     @logged_action
-    def action_place_hero(self, x: int, y: int):
-        """Place next hero in placement queue at (x, y)."""
+    def action_place_hero(self, x: int, y: int, hero_name: str = None):
+        """Place a hero at (x, y): the next in the placement queue unless hero_name says
+        which (two players each work through their own heroes)."""
         if self.phase != 'placement':
             raise ValueError("Not in placement phase")
         coords = Coords(x, y)
         if coords not in self.placement_zone:
             raise ValueError("Invalid placement position")
 
-        hero = self.placement_queue.pop(0)
+        hero = next((h for h in self.placement_queue if hero_name in (None, h.name)), None)
+        if hero is None:
+            raise ValueError(f"{hero_name} isn't waiting to be placed")
+        self.placement_queue.remove(hero)
         self.map.add_figure(hero.figure, coords)  # map.add_figure runs setup_routines for heroes
 
         self.placement_zone.remove(coords)
@@ -386,11 +404,10 @@ class GameSession:
         blocker = hero.activation_blocker()
         if blocker is not None:
             raise ValueError(blocker)
-        self.undo_stack.append(self._take_snapshot())
+        self._push_undo(hero)
         if not hero.activate():
             self.undo_stack.pop()  # no-op action; discard the wasted snapshot
             raise ValueError(f"Cannot activate {hero_name}")
-        self._trim_undo_stack()
         self.log_messages.append(f"{hero_name} activated (cost {hero.last_activation_cost} energy)")
 
     @logged_action
@@ -399,8 +416,7 @@ class GameSession:
         hero = self._hero_ready_to_act(hero_name)
         if not hero.move_available:
             raise ValueError(f"{hero_name} has no move available")
-        self.undo_stack.append(self._take_snapshot())
-        self._trim_undo_stack()
+        self._push_undo(hero)
         hero.move_available = False
         self.controller.hero_move(hero)
         if self.controller.pending_interaction is not None:
@@ -413,8 +429,7 @@ class GameSession:
         hero = self._hero_ready_to_act(hero_name)
         if not hero.attack_available:
             raise ValueError(f"{hero_name} has no attack available")
-        self.undo_stack.append(self._take_snapshot())
-        self._trim_undo_stack()
+        self._push_undo(hero)
         hero.attack_available = False
         self.controller.hero_attack(hero)
         if self.controller.pending_interaction is None:
@@ -447,8 +462,7 @@ class GameSession:
             energy_amount = ability.effective_cost()
             x_value = energy_amount
 
-        self.undo_stack.append(self._take_snapshot())
-        self._trim_undo_stack()
+        self._push_undo(hero)
         hero.spend_energy(energy_amount)
         hero.energy_spent_abilities += energy_amount
         self.map.combat_meter.record_ability_energy(hero.figure, ability.name, energy_amount)
@@ -580,6 +594,32 @@ class GameSession:
         self.map = state['map']
         self.heroes = state['heroes']
         self.controller = state['controller']
+
+    @contextlib.contextmanager
+    def rehearsal(self):
+        """Actions run inside this happen to a copy of the fight, dice included, and leave no
+        trace: nothing is changed, logged or animated afterwards. api/duo.py uses it to find out
+        what an action would ask the player without holding up the other one."""
+        kept = {name: getattr(self, name) for name in
+                ('map', 'heroes', 'controller', 'undo_stack', 'phase', 'log_messages', 'victory', 'overtime',
+                 '_phase_before_victory', 'game_log', 'rng_state')}
+        dice = random.getstate()
+        self._restore_snapshot(self._take_snapshot())
+        self.undo_stack, self.log_messages, self.game_log = list(self.undo_stack), list(self.log_messages), None
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):  # the engine prints as it plays
+                yield
+        finally:
+            for name, value in kept.items():
+                setattr(self, name, value)
+            random.setstate(dice)
+
+    def _push_undo(self, hero):
+        """Snapshot the fight just before one of this hero's actions."""
+        snapshot = self._take_snapshot()
+        snapshot.team = hero.team  # with two players, only the one who acted may undo it
+        self.undo_stack.append(snapshot)
+        self._trim_undo_stack()
 
     def _trim_undo_stack(self):
         """Cap undo history defensively, always keeping the round-start baseline at [0]."""

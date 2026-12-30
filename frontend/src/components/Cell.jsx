@@ -21,7 +21,11 @@ const HERO_ICONS = {
   'Huntress': 'huntress',
 }
 
-const iconFor = (f) => f.icon || HERO_ICONS[f.name]
+// In a two-player fight: this page's own heroes, and the other player's
+export const teamColor = (team, seat) => (team === seat ? '#f1c40f' : '#3fc1c9')
+
+// A second hero of a class is called e.g. 'Warrior 2'
+export const iconFor = (f) => f.icon || HERO_ICONS[f.name.replace(/ \d+$/, '')]
 
 const TYPE_COLORS = {
   hero: '#1b4f8a',
@@ -40,7 +44,7 @@ const VALID_COLORS = {
   default: 'rgba(100,180,255,0.45)',
 }
 
-export default function Cell({ x, y, figures, isValid, pendingType, specialColor, cellSize, onClick, onMouseDown, onMouseUp, isCursor, attackHeroName, onCellAttack, moveHeroName, onCellMove, zoneColor, icons, moveCostInfo, figureNotes, tips = [] }) {
+export default function Cell({ x, y, figures, isValid, pendingType, specialColor, cellSize, onClick, onMouseDown, onMouseUp, isCursor, attackHeroName, onCellAttack, moveHeroName, onCellMove, zoneColor, icons, moveCostInfo, figureNotes, seat = 0, tips = [] }) {
   // Determine background
   let bg = '#222'
   if (specialColor) bg = specialColor
@@ -70,7 +74,11 @@ export default function Cell({ x, y, figures, isValid, pendingType, specialColor
     overlayColor = VALID_COLORS[pendingType] || VALID_COLORS.default
   }
 
-  const effects = mainFigure?.effects_display || []
+  // A figure bigger than a square is in every cell it covers; the bottom-left one draws it
+  const across = mainFigure?.size ?? 1
+  const drawsFigure = mainFigure && (across === 1 || (mainFigure.position.x === x && mainFigure.position.y === y))
+
+  const effects = (drawsFigure && mainFigure.effects_display) || []
   const rightEffects = effects.filter(e => e.position === 'right')
   const leftEffects = effects.filter(e => e.position === 'left')
 
@@ -130,6 +138,7 @@ export default function Cell({ x, y, figures, isValid, pendingType, specialColor
           position: 'absolute', inset: 0,
           background: overlayColor,
           pointerEvents: 'none',
+          zIndex: across > 1 ? 4 : 'auto',
         }} />
       )}
 
@@ -149,9 +158,10 @@ export default function Cell({ x, y, figures, isValid, pendingType, specialColor
       )}
 
       {/* Figure info */}
-      {mainFigure && (
+      {drawsFigure && (
         <div style={{
-          position: 'absolute', inset: 0,
+          position: 'absolute', left: 0, bottom: 0, width: across * cellSize - 2, height: across * cellSize - 2,
+          zIndex: across > 1 ? 3 : 'auto',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           flexDirection: 'column',
           color: '#fff',
@@ -169,9 +179,11 @@ export default function Cell({ x, y, figures, isValid, pendingType, specialColor
                   src={`/images/${iconFor(mainFigure)}.png`}
                   alt={mainFigure.name}
                   style={{
-                    width: terrainFigures.length ? 36 : 50,
-                    height: terrainFigures.length ? 36 : 50,
+                    width: terrainFigures.length ? 36 : 50 * across,
+                    height: terrainFigures.length ? 36 : 50 * across,
                     borderRadius: '50%',
+                    // Two players: whose hero it is
+                    boxShadow: mainFigure.team == null ? 'none' : `0 0 0 3px ${teamColor(mainFigure.team, seat)}`,
                     display: 'block',
                     position: 'relative',
                     zIndex: 2,

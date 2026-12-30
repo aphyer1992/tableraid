@@ -105,7 +105,7 @@ class Doomfists(Item):
             # Melee = the enemy is adjacent to you (diagonals included)
             if hero.figure.position is None or figure.position is None:
                 return
-            if fight_map.distance_between(hero.figure.position, figure.position) > 1:
+            if fight_map.distance_to_figure(hero.figure.position, figure) > 1:
                 return
             hero.figure.add_effect(used_key, True, overwrite=True)
             roll_data['value'] = random.randint(1, 6)

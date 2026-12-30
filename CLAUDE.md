@@ -32,6 +32,7 @@ python test_command_checks.py # server refuses illegal commands without relying 
 python test_events.py       # event system
 python test_combat_meter.py # Recount-style damage/healing meter (combat_meter.py)
 python test_restart.py      # undo / restart round restores the whole fight (dead minions, listeners)
+python test_duo.py          # two-player fights: both acting at once, votes, saves, the 2x2 boss (api/duo.py)
 python test_session_store.py # fights and campaigns survive a server restart (api/session_store.py)
 python test_player_campaigns.py # signed-in players' campaigns (player.py cookie, /api/campaign/open)
 python test_replay_sharing.py # replays saved as files and opened by someone else (api/replay.py)

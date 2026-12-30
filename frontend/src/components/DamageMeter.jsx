@@ -178,6 +178,8 @@ export default function DamageMeter({ meter, round }) {
       .map(h => ({ label: h.name, value: h[mode.key], expected: h[mode.expectedKey], color: h.color, hero: h.name }))
       .sort((a, b) => b.value - a.value)
   }
+  // With two players' heroes, leave out the ones with nothing yet: the list would cover the board
+  const shown = heroes.length < 12 ? rows : rows.filter(r => r.value > 0)
   const total = rows.reduce((s, r) => s + r.value, 0)
   const expectedTotal = detailHero
     ? detailHero[mode.expectedKey]
@@ -218,7 +220,7 @@ export default function DamageMeter({ meter, round }) {
       <div style={{ padding: 4 }}>
         {rows.length === 0 || (total === 0 && !(mode.expectedKey && expectedTotal > 0))
           ? <div style={{ fontSize: 11, color: '#777', fontStyle: 'italic', padding: '4px 2px' }}>Nothing yet.</div>
-          : rows.map(r => (
+          : shown.map(r => (
             <Bar
               key={r.label}
               label={r.label}

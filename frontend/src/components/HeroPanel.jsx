@@ -1,14 +1,22 @@
 import { useState } from 'react'
 import { canActivateHero } from '../heroRules.js'
 import { tip } from './Tooltip.jsx'
+import { teamColor } from './Cell.jsx'
 import { AbilityInfo, HeroInfo, ItemLines, damageParts } from './Info.jsx'
 
-export default function HeroPanel({ heroes, phase, pending, dispatch, loading, undoAvailable }) {
+// duo: in a two-player fight, what the server says about both players (see duo.js), else null
+export default function HeroPanel({ heroes, phase, pending, dispatch, loading, undoAvailable, duo }) {
   const isHeroTurn = phase === 'hero_turn'
+  const own = duo ? heroes.filter(h => h.team === duo.seat) : heroes
+  const others = duo ? heroes.filter(h => h.team !== duo.seat) : []
+  // What takes both players shows who has asked for it
+  const asked = (vote) => (duo?.votes[vote].includes(duo.seat) ? 'you' : duo?.votes[vote].length ? 'them' : null)
+  const label = (vote, text) => ({ you: `${text}: waiting…`, them: `${text} (they're ready)` })[asked(vote)] ?? text
 
   return (
     <div style={{ padding: '4px 6px' }}>
-      {heroes.map(hero => (
+      {duo && <GroupTitle color={teamColor(duo.seat, duo.seat)}>Your heroes</GroupTitle>}
+      {own.map(hero => (
         <HeroCard
           key={hero.name}
           hero={hero}
@@ -32,10 +40,10 @@ export default function HeroPanel({ heroes, phase, pending, dispatch, loading, u
           <button
             onClick={() => dispatch('end_turn')}
             disabled={loading}
-            title="End turn [Shift+Enter]"
+            title={asked('end_turn') === 'you' ? 'Waiting for the other player. Click to take it back.' : 'End turn [Shift+Enter]'}
             style={{ flex: 1, background: '#c0392b', color: '#fff', padding: '5px 0', fontSize: 12 }}
           >
-            End Turn
+            {label('end_turn', 'End Turn')}
           </button>
           <button
             onClick={() => dispatch('restart_round')}
@@ -43,13 +51,22 @@ export default function HeroPanel({ heroes, phase, pending, dispatch, loading, u
             title="Restart round [Shift+Backspace]"
             style={{ flex: 1, background: '#555', color: '#fff', padding: '5px 0', fontSize: 12 }}
           >
-            Restart
+            {label('restart_round', 'Restart')}
           </button>
         </div>
       )}
+
+      {duo && <GroupTitle color={teamColor(1 - duo.seat, duo.seat)}>{duo.names[1 - duo.seat] || 'The other player'}'s heroes</GroupTitle>}
+      {others.map(hero => (
+        <HeroCard key={hero.name} hero={hero} isHeroTurn={false} pending={null} dispatch={dispatch} loading />
+      ))}
     </div>
   )
 }
+
+const GroupTitle = ({ color, children }) => (
+  <div style={{ color, fontSize: 11, fontWeight: 700, margin: '8px 2px 4px' }}>{children}</div>
+)
 
 // Items that hold a charge, keyed by the active_effects entry that tracks it.
 // The badge glows while charged and goes dim once the charge is spent.

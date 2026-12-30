@@ -13,7 +13,7 @@ only needs its address.
 - **HTTPS is required.** Over plain `http://` (other than localhost) browsers withhold a
   function the page needs, and it won't start.
 - **For the menu entry:** name "Tableraid", "Lead a party of heroes against raid bosses on a
-  tactical grid", 1 player, best on a computer (mouse and keyboard). Pictures are served by the
+  tactical grid", 1 or 2 players, best on a computer (mouse and keyboard). Pictures are served by the
   game itself, e.g. `/images/sael.png` or `/images/como.png`.
 - **Is it up?** `GET /api/health` answers `{"status": "ok"}`.
 
@@ -25,6 +25,7 @@ only needs its address.
 | Port | The app listens on `PORT`, or 8000 if that isn't set. Plain HTTP; the host adds HTTPS. |
 | One copy, one process | Live games are in the server's memory, so don't scale to several instances or workers. |
 | Persistent disk at `/data` | Holds games in progress (a few KB to tens of KB each). Without it the app runs, but a deploy ends everyone's game. |
+| Long-lived responses | A two-player fight keeps `/api/duo/events` open for each player (server-sent events), so the host must not buffer it. If it's cut off, the page reconnects. |
 | Health check path | `/api/health` |
 
 No secrets or API keys. The server must be able to reach `https://aphyerlight.com`, for the key
@@ -75,5 +76,8 @@ Tableraid follows the games kit guide at https://aphyerlight.com/kit/v1/guide.md
 - **Closing the browser tab:** a signed-in player's campaign is there next time, on any device.
   A guest's campaign and any single fight are tied to the tab, so they can't be reopened; a guest
   can export the campaign's save string first.
+- **Two-player fights** (`/?duo=<code>`): carry on after a restart too. Closing the tab doesn't lose a
+  player's place: the link offers it again in the same browser. If someone doesn't come back, the other
+  player can let whoever opens the link next take over.
 - **Signing in partway through a guest campaign:** it becomes the player's. If they already have
   one, the home screen lets them choose.

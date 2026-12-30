@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { SLOT_LABEL } from './Info.jsx'
 
 const CRAFTED = 'crafted'
+const MODE_LABELS = { normal: 'Normal', heroic: 'Heroic', duo: 'Two players' }
 
 export default function Encyclopedia({ meta, target }) {
   const [shown, setShown] = useState(target?.boss ?? meta.bosses[0].id) // a boss id, or CRAFTED
@@ -37,7 +38,7 @@ function Boss({ boss, mode, setMode, itemById, lootRolls }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
         <h2 style={{ fontSize: 20, margin: 0, marginRight: 'auto' }}>{boss.name}</h2>
         {modes.length > 1 && modes.map(m => (
-          <Choice key={m} chosen={m === mode} onClick={() => setMode(m)}>{m === 'heroic' ? 'Heroic' : 'Normal'}</Choice>
+          <Choice key={m} chosen={m === mode} onClick={() => setMode(m)}>{MODE_LABELS[m]}</Choice>
         ))}
       </div>
       {boss.unfinished && <Note>This fight is still being made, so its cards and loot will change.</Note>}

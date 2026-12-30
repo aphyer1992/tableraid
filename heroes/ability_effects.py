@@ -87,8 +87,8 @@ def rogue_vanish(figure, energy_spent, ui=None):
             # Check if this destination is farther from ALL adjacent enemies
             can_move_here = True
             for enemy in adjacent_enemies:
-                current_distance = figure.map.distance_between(current_pos, enemy.position)
-                new_distance = figure.map.distance_between(destination, enemy.position)
+                current_distance = figure.map.distance_to_figure(current_pos, enemy)
+                new_distance = figure.map.distance_to_figure(destination, enemy)
                 # Must move to greater distance from each enemy
                 if new_distance <= current_distance:
                     can_move_here = False
@@ -179,7 +179,7 @@ def _enemy_targets_in_range(figure, rng):
 
 
 def _attack_with_followup(figure, ui, rng, physical, elemental, followup=None):
-    """Pick an enemy within `rng` and attack it; then followup(target, target_pos, dmg_dealt).
+    """Pick an enemy within `rng` and attack it; then followup(target, target_squares, dmg_dealt).
     Like ui.hero_attack, but remembers where the target stood (it may die from the hit)."""
     targets = targets_by_square(_enemy_targets_in_range(figure, rng))
     if not targets:
@@ -188,28 +188,27 @@ def _attack_with_followup(figure, ui, rng, physical, elemental, followup=None):
 
     def resolve(coords):
         target = targets[coords]
+        squares = figure.map.squares_of(target)
         with combat_trace.color(trace_color):
             dmg = ui.map.deal_damage(figure, target, physical, elemental)
             if followup:
-                followup(target, coords, dmg)
+                followup(target, squares, dmg)
 
     ui.request_choice('hero_attack', list(targets), resolve, hero_name=figure.hero.name)
 
 
-def _adjacent_figures(game_map, coords, types, exclude=None):
-    out = []
-    for f in game_map.get_figures_within_distance(coords, 1):
-        if f is exclude or f.figure_type not in types or f.position == coords:
-            continue
-        out.append(f)
-    return out
+def _adjacent_figures(game_map, squares, types, exclude=None):
+    """The figures next to an area, given as a list of squares."""
+    return [f for f in game_map.figures
+            if f is not exclude and f.figure_type in types and f.position is not None
+            and min(game_map.distance_to_figure(square, f) for square in squares) == 1]
 
 
 # --- Shaman -----------------------------------------------------------------
 
 def shaman_arc_of_lightning(figure, energy_spent, ui=None):
-    def chain(target, target_pos, dmg):
-        others = [f for f in _adjacent_figures(figure.map, target_pos, (FigureType.BOSS, FigureType.MINION), exclude=target)
+    def chain(target, target_squares, dmg):
+        others = [f for f in _adjacent_figures(figure.map, target_squares, (FigureType.BOSS, FigureType.MINION), exclude=target)
                   if f.targeting_parameters[TargetingContext.ENEMY_TARGETABLE]]
         if others:
             ui.execute_attack(figure, _random.choice(others), 0, 2)
@@ -220,7 +219,7 @@ def shaman_arc_of_healing(figure, energy_spent, ui=None):
     def heal(target):
         target_pos = target.position
         target.heal(4, source=figure)
-        adjacent = [f for f in _adjacent_figures(figure.map, target_pos, (FigureType.HERO,), exclude=target)
+        adjacent = [f for f in _adjacent_figures(figure.map, [target_pos], (FigureType.HERO,), exclude=target)
                     if f.targeting_parameters[TargetingContext.ALLY_TARGETABLE]]
         wounded = [f for f in adjacent if f.current_health < f.max_health]
         if wounded:
@@ -237,7 +236,7 @@ def shaman_stoneskin(figure, energy_spent, ui=None):
 # --- Warlock ----------------------------------------------------------------
 
 def warlock_drain_life(figure, energy_spent, ui=None):
-    def drain(target, target_pos, dmg):
+    def drain(target, target_squares, dmg):
         if dmg > 0:
             figure.heal(dmg, source=figure)
     _attack_with_followup(figure, ui, 4, 0, 2 + energy_spent, drain)

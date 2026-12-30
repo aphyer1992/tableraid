@@ -70,7 +70,7 @@ def _bosses():
         'unfinished': (getattr(ENCOUNTER_REGISTRY[i], 'PLACEHOLDER', False)
                        or getattr(ENCOUNTER_REGISTRY[i], 'IN_PROGRESS', False)
                        or ENCOUNTER_REGISTRY[i].EXPERIMENTAL),
-        'cards': {mode: _boss_cards(ENCOUNTER_REGISTRY[i], mode) for mode in ENCOUNTER_REGISTRY[i].MODES},
+        'cards': {mode: _boss_cards(ENCOUNTER_REGISTRY[i], mode) for mode in ENCOUNTER_REGISTRY[i].MODES + ENCOUNTER_REGISTRY[i].DUO_MODES},
         'loot': BOSS_LOOT_TABLES.get(i, []),
     } for i in ids]
 

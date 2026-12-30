@@ -1,16 +1,20 @@
 NORMAL = 'normal'
 HEROIC = 'heroic'
+DUO = 'duo'  # two players, each with their own party (api/duo.py)
 
 
 class EncounterBase:
     # Difficulty modes this encounter supports, in display order. Subclasses that
     # have a heroic version list both; a heroic-only fight lists just HEROIC.
     MODES = (NORMAL,)
+    # Modes for two players, PARTY_SIZE heroes each. Separate from MODES so that only the
+    # two-player lobby offers them. Their numbers go in TUNING too.
+    DUO_MODES = ()
     # Per-mode tuning numbers: {mode: {key: value}}. Read them through
     # self.tuning[key] so normal and heroic differ only here wherever possible
     # (anything that can't be a number can branch on self.heroic instead).
     TUNING = {}
-    # Most heroes this fight takes (pets like the Voidwalker don't count).
+    # Most heroes this fight takes (pets like the Voidwalker don't count); per player in DUO_MODES.
     PARTY_SIZE = 6
     # A tutorial fight is played from the home screen's Tutorial, and isn't listed under
     # Single Encounter. Leave it out of CAMPAIGN_FIGHTS.
@@ -27,8 +31,8 @@ class EncounterBase:
     def __init__(self, mode=NORMAL):
         self.name = "Base Encounter"
         self.map = None  # Will be set as we join to a map object
-        if mode not in self.MODES:
-            raise ValueError(f"{type(self).__name__} has no {mode!r} mode (has: {', '.join(self.MODES)})")
+        if mode not in self.MODES + self.DUO_MODES:
+            raise ValueError(f"{type(self).__name__} has no {mode!r} mode (has: {', '.join(self.MODES + self.DUO_MODES)})")
         self.mode = mode
         self.tuning = dict(self.TUNING.get(mode, {}))
 

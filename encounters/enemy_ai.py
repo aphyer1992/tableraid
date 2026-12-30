@@ -8,18 +8,26 @@ def chebyshev(pos1, pos2):
     which don't care about movement obstacles."""
     return max(abs(pos1.x - pos2.x), abs(pos1.y - pos2.y))
 
+def reach(map, figure, target_figure, coords=None):
+    """How far a figure's nearest square is from its target, as attack ranges count it (chebyshev),
+    from where it stands or from coords."""
+    return min(chebyshev(square, target_figure.position) for square in map.squares_of(figure, coords))
+
 def movement_cost_to_reach_range(map, figure, target_figure):
     """
     Minimum movement cost for figure to reach a square from which it can attack target_figure.
     Already-in-range and attack-range checks use Chebyshev (no movement obstacles);
     only the pathfinding to get *there* respects impassable figures.
     """
-    if chebyshev(figure.position, target_figure.position) <= figure.attack_range:
+    if reach(map, figure, target_figure) <= figure.attack_range:
         return 0
-    bfs_costs = map.bfs(figure.position, figure.impassible_types)
+    if figure.size > 1:
+        bfs_costs, _ = map.walkable_positions(figure, target_figure.position)
+    else:
+        bfs_costs = map.bfs(figure.position, figure.impassible_types)
     min_cost = float('inf')
     for coord, cost in bfs_costs.items():
-        if chebyshev(coord, target_figure.position) <= figure.attack_range:
+        if reach(map, figure, target_figure, coord) <= figure.attack_range:
             min_cost = min(min_cost, cost)
     return min_cost
 
@@ -49,7 +57,8 @@ def choose_target_hero(map, figure):
     return closest_heroes[0]
 
 
-def basic_action(map, figure):
+def basic_action(map, figure, after_attack=None):
+    """Move toward the nearest hero and attack them. after_attack(target) is called if it got to attack."""
     print(f"Enemy AI: {figure.name} is taking a basic action.")
     target_hero = choose_target_hero(map, figure)
     if not target_hero:
@@ -59,11 +68,36 @@ def basic_action(map, figure):
 
     make_enemy_move(map, enemy=figure, player=target_hero)
 
-    if chebyshev(figure.position, target_hero.position) <= figure.attack_range:
+    if reach(map, figure, target_hero) <= figure.attack_range:
         dmg_dealt = map.deal_damage(figure, target_hero, figure.physical_dmg, figure.elemental_dmg)
+        if after_attack is not None:
+            after_attack(target_hero)
         return dmg_dealt
 
     return 0
+
+def _path_toward(game_map, enemy, player, move_range):
+    """make_enemy_move's route for an enemy bigger than one square, or one that can't get next to the
+    hero, which then goes as close as it can."""
+    costs, came_from = game_map.walkable_positions(enemy, player.position)
+
+    def occupied(coords):  # it may pass over other enemies, but not stop on them
+        return any(f is not enemy and f.solid for square in game_map.squares_of(enemy, coords)
+                   for f in game_map.get_square_contents(square))
+
+    def order(coords):
+        offset = (enemy.size - 1) / 2
+        straight = math.hypot(coords.x + offset - player.position.x, coords.y + offset - player.position.y)
+        return max(1, reach(game_map, enemy, player, coords)), costs[coords], straight
+
+    current = min((c for c in costs if not occupied(c)), key=order)
+    while current != enemy.position and (costs[current] > move_range or occupied(current)):
+        current = came_from[current]
+    path = []
+    while current != enemy.position:
+        path.append(current)
+        current = came_from[current]
+    return path[::-1]
 
 def make_enemy_move(game_map, enemy, player, move_range=None, impassible_types=None):
     """Move enemy toward player until it's adjacent or out of movement.
@@ -74,10 +108,18 @@ def make_enemy_move(game_map, enemy, player, move_range=None, impassible_types=N
         impassible_types = enemy.impassible_types
     
     # Check if enemy is already in attack range
-    if chebyshev(enemy.position, player.position) <= enemy.attack_range:
-        print(f"Enemy AI: {enemy.name} is already in range ({chebyshev(enemy.position, player.position)} <= {enemy.attack_range}), not moving.")
+    if reach(game_map, enemy, player) <= enemy.attack_range:
+        print(f"Enemy AI: {enemy.name} is already in range ({reach(game_map, enemy, player)} <= {enemy.attack_range}), not moving.")
         return []
     
+    def walk(path):
+        for square in path:
+            game_map.move_figure(enemy, square)
+        return path
+
+    if enemy.size > 1:
+        return walk(_path_toward(game_map, enemy, player, move_range))
+
     def occupied(square):
         # Enemies may path through allies, but must not end their move on another figure's square.
         return square != enemy.position and any(
@@ -102,6 +144,9 @@ def make_enemy_move(game_map, enemy, player, move_range=None, impassible_types=N
         elif dist == min_dist:
             best_candidates.append(square)
     
+    if min_dist == float('inf'):  # the hero is walled in, e.g. by other heroes
+        return walk(_path_toward(game_map, enemy, player, move_range))
+
     # Tiebreak by pythagorean distance to player (naturally prefers orthogonal over diagonal)
     best_square = min(best_candidates, key=lambda sq: pythagorean_distance(sq, player.position))
     
@@ -132,7 +177,5 @@ def make_enemy_move(game_map, enemy, player, move_range=None, impassible_types=N
         current = path_came_from[current]
     path_to_walk.reverse()  # reverse the path to walk from start to end
 
-    for square in path_to_walk:
-        game_map.move_figure(enemy, square)
-    return path_to_walk
+    return walk(path_to_walk)
     

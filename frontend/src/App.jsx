@@ -12,6 +12,8 @@ import CampaignScreen from './components/CampaignScreen.jsx'
 import { usePlayback } from './playback.jsx'
 import { canActivateHero } from './heroRules.js'
 import ReplayScreen from './components/ReplayScreen.jsx'
+import { useDuo, codeInAddress } from './duo.js'
+import { DuoLobby, DuoHeader } from './components/DuoScreens.jsx'
 
 // Set while this tab is showing its campaign, so a page refresh goes straight back to it
 const IN_CAMPAIGN_KEY = 'tableraid_in_campaign'
@@ -30,6 +32,7 @@ export default function App() {
   const [cursorPos, setCursorPos] = useState({ x: 0, y: 0 })
   const playback = usePlayback() // step-by-step animation of each action's results
   const startPlayback = playback.start
+  const duo = useDuo(playback) // a two-player fight (mode 'duo')
   const [xCostPrimed, setXCostPrimed] = useState(null) // { heroName, abilityIdx, abilityName, energy, minEnergy, maxEnergy }
   const isDraggingRef = useRef(false)
   const dragDestRef = useRef(null)   // mouseup coords if fired before 'move' response
@@ -43,20 +46,44 @@ export default function App() {
     return res.campaign?.phase ?? null
   }, [])
 
+  const openDuo = duo.open
+
   // Load available encounters + heroes on mount; also look for an existing campaign
   useEffect(() => {
     api.getMeta().then(setMeta).catch(console.error)
+    if (codeInAddress()) { // an invite link, or this page refreshed during a two-player fight
+      setMode('duo')
+      openDuo(codeInAddress())
+    }
     api.getState().then(setGameState).catch(console.error)
     api.campaignOpen().then(res => {
       const phase = applyCampaignOpen(res)
-      if (phase && sessionStorage.getItem(IN_CAMPAIGN_KEY)) setMode(campaignMode(phase))
+      if (phase && !codeInAddress() && sessionStorage.getItem(IN_CAMPAIGN_KEY)) setMode(campaignMode(phase))
     }).catch(console.error)
-  }, [applyCampaignOpen])
+  }, [applyCampaignOpen, openDuo])
 
   useEffect(() => {
     if (mode.startsWith('campaign_') && mode !== 'campaign_setup') sessionStorage.setItem(IN_CAMPAIGN_KEY, '1')
     else if (mode !== 'home') sessionStorage.removeItem(IN_CAMPAIGN_KEY)
   }, [mode])
+
+  // Drag-to-move, once the server has answered a 'move' with its choices (`pending`): if the mouse
+  // button is already up, finish the move with act('select' | 'cancel', square). If not, keep the
+  // choices for the mouseup handler to do it.
+  const settleDrag = useCallback(async (pending, act) => {
+    if (!isDraggingRef.current) return
+    const dest = dragDestRef.current
+    dragDestRef.current = null
+    if (dest === null) {
+      pendingRef.current = pending // read from a ref there, to avoid a stale closure
+      return
+    }
+    isDraggingRef.current = false
+    const start = dragStartRef.current
+    const isSameCell = start && dest.x === start.x && dest.y === start.y
+    if (!isSameCell && (pending?.valid_choices || []).some(c => c.x === dest.x && c.y === dest.y)) await act('select', dest)
+    else await act('cancel', {})
+  }, [])
 
   const dispatch = useCallback(async (type, extra = {}) => {
     setError(null)
@@ -65,28 +92,12 @@ export default function App() {
       const newState = await api.action(type, extra)
       setGameState(newState)
       startPlayback(newState)
-      // Handle drag-to-move: coordinate between mousedown dispatch and mouseup handler
-      if (type === 'move' && isDraggingRef.current) {
-        const dest = dragDestRef.current
-        dragDestRef.current = null
-        if (dest !== null) {
-          // Case B: mouseup already fired while API was in flight — resolve now
-          isDraggingRef.current = false
-          const valid = newState.pending_interaction?.valid_choices || []
-          const isSameCell = dragStartRef.current && dest.x === dragStartRef.current.x && dest.y === dragStartRef.current.y
-          if (!isSameCell && valid.some(c => c.x === dest.x && c.y === dest.y)) {
-            const s2 = await api.action('select', dest)
-            setGameState(s2)
-            startPlayback(s2)
-          } else {
-            const s2 = await api.action('cancel', {})
-            setGameState(s2)
-            startPlayback(s2)
-          }
-        } else {
-          // Case A: mouseup hasn't fired yet — store pending so mouseup can read it without stale closure
-          pendingRef.current = newState.pending_interaction
-        }
+      if (type === 'move') {
+        await settleDrag(newState.pending_interaction, async (next, dest) => {
+          const s = await api.action(next, dest)
+          setGameState(s)
+          startPlayback(s)
+        })
       }
     } catch (e) {
       setError(e.message)
@@ -220,26 +231,12 @@ export default function App() {
       if (phase !== 'fight') {
         setMode(`campaign_${phase}`)
       }
-      // Handle drag-to-move for campaign fight: mirror single-game drag logic
-      if (type === 'move' && isDraggingRef.current) {
-        const dest = dragDestRef.current
-        dragDestRef.current = null
-        if (dest !== null) {
-          isDraggingRef.current = false
-          const valid = cs.fight?.pending_interaction?.valid_choices || []
-          const isSameCell = dragStartRef.current && dest.x === dragStartRef.current.x && dest.y === dragStartRef.current.y
-          if (!isSameCell && valid.some(c => c.x === dest.x && c.y === dest.y)) {
-            const cs2 = await api.campaignFightAction('select', dest)
-            setCampaignState(cs2)
-            startPlayback(cs2)
-          } else {
-            const cs2 = await api.campaignFightAction('cancel', {})
-            setCampaignState(cs2)
-            startPlayback(cs2)
-          }
-        } else {
-          pendingRef.current = cs.fight?.pending_interaction
-        }
+      if (type === 'move') {
+        await settleDrag(cs.fight?.pending_interaction, async (next, dest) => {
+          const cs2 = await api.campaignFightAction(next, dest)
+          setCampaignState(cs2)
+          startPlayback(cs2)
+        })
       }
     } catch (e) {
       setError(e.message)
@@ -259,10 +256,28 @@ export default function App() {
     }
   }, [])
 
-  // Active fight state — either single game or campaign fight
+  const duoAct = duo.act
+  const duoDispatch = useCallback(async (type, extra = {}) => {
+    setError(null)
+    setLoading(true)
+    try {
+      const pending = await duoAct(type, extra)
+      if (type === 'move') await settleDrag(pending, duoAct)
+    } catch (e) {
+      setError(e.message)
+      isDraggingRef.current = false
+      dragDestRef.current = dragStartRef.current = pendingRef.current = null
+    } finally {
+      setLoading(false)
+    }
+  }, [duoAct, settleDrag])
+
+  // Active fight state — a single game, a campaign fight or a two-player one
   // While an action's animation plays, show the board as of the current step.
-  const activeFight = playback.view(mode === 'campaign_fight' ? campaignState?.fight : gameState)
-  const activeDispatch = mode === 'campaign_fight' ? campaignDispatch : dispatch
+  const activeFight = playback.view(mode === 'duo' ? duo.fight : mode === 'campaign_fight' ? campaignState?.fight : gameState)
+  const activeDispatch = mode === 'duo' ? duoDispatch : mode === 'campaign_fight' ? campaignDispatch : dispatch
+  const seat = mode === 'duo' ? duo.room?.seat : null
+  const ownHeroes = (activeFight?.heroes || []).filter(h => seat == null || h.team === seat)
 
   // Clicks resolve pending interactions during hero turn (placement handled by mousedown)
   const handleCellClick = useCallback((x, y) => {
@@ -290,7 +305,7 @@ export default function App() {
     }
 
     if (activeFight.phase !== 'hero_turn' || activeFight.pending_interaction) return
-    const hero = activeFight.heroes.find(h =>
+    const hero = ownHeroes.find(h =>
       h.activated && h.move_available && h.position?.x === x && h.position?.y === y
     )
     if (!hero) return
@@ -299,7 +314,7 @@ export default function App() {
     dragStartRef.current = { x, y }
     pendingRef.current = null
     activeDispatch('move', { hero: hero.name })
-  }, [activeFight, activeDispatch])
+  }, [activeFight, activeDispatch, seat])
 
   // Drag-to-move: mouseup on destination resolves the move.
   // Uses pendingRef (not gameState) to avoid stale closure when API responds before mouseup.
@@ -380,7 +395,7 @@ export default function App() {
       if (e.key === 'Tab' && !xCostPrimed) {
         e.preventDefault()
         if (!pending) {
-          const candidates = (activeFight?.heroes || []).filter(heroNeedsAction)
+          const candidates = ownHeroes.filter(heroNeedsAction)
           if (candidates.length > 0) {
             const curIdx = candidates.findIndex(h => h.position?.x === cursorPos.x && h.position?.y === cursorPos.y)
             const delta = e.shiftKey ? -1 : 1
@@ -391,7 +406,7 @@ export default function App() {
         return
       }
 
-      const heroAtCursor = activeFight?.heroes?.find(
+      const heroAtCursor = ownHeroes.find(
         h => h.position?.x === cursorPos.x && h.position?.y === cursorPos.y
       )
 
@@ -446,11 +461,13 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [activeFight, cursorPos, xCostPrimed, loading, activeDispatch])
+  }, [activeFight, cursorPos, xCostPrimed, loading, activeDispatch, seat])
 
   if (!meta) {
     return <div style={{ padding: 40 }}>Loading...</div>
   }
+
+  const leaveDuo = () => { duo.leave(); setError(null); setMode('home') }
 
   if (mode === 'home') {
     // After a page refresh, this tab's single-encounter fight is still on the server
@@ -459,6 +476,7 @@ export default function App() {
       <HomeScreen
         onTutorial={() => { setError(null); setMode('tutorial_setup') }}
         onSingle={() => { setError(null); setMode('single_setup') }}
+        onDuo={() => { setError(null); setMode('duo'); duo.create() }}
         onCampaign={() => { setError(null); setMode('campaign_setup') }}
         onReplay={() => { setError(null); setMode('replay') }}
         onResume={fightInProgress ? () => { setError(null); setMode('single_game') } : null}
@@ -470,6 +488,10 @@ export default function App() {
         loading={loading}
       />
     )
+  }
+
+  if (mode === 'duo' && (duo.status !== 'in' || !duo.fight)) {
+    return <DuoLobby meta={meta} duo={duo} onBack={leaveDuo} />
   }
 
   if (mode === 'replay') {
@@ -539,10 +561,13 @@ export default function App() {
     ).map(c => `${c.x},${c.y}`)
   )
 
+  // Two players: has this one asked for something that takes both?
+  const voted = (vote) => mode === 'duo' && duo.room.votes[vote].includes(seat)
+
   const heroAttackMap = {}
   const heroMoveMap = {}
   if (activeFight?.heroes) {
-    for (const h of activeFight.heroes) {
+    for (const h of ownHeroes) {
       if (h.activated && h.attack_available && h.position) {
         heroAttackMap[`${h.position.x},${h.position.y}`] = h.name
       }
@@ -588,6 +613,7 @@ export default function App() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - var(--site-bar-height, 0px))', overflow: 'hidden' }}>
       {campaignFightHeader}
+      {mode === 'duo' && <DuoHeader duo={duo} phase={activeFight.phase} onBack={leaveDuo} onError={setError} />}
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
       {/* Left: hero panel */}
       <SidePanel side="left">
@@ -598,6 +624,7 @@ export default function App() {
           dispatch={activeDispatch}
           loading={loading || playback.active}
           undoAvailable={activeFight?.undo_available}
+          duo={mode === 'duo' ? duo.room : null}
         />
       </SidePanel>
 
@@ -610,7 +637,9 @@ export default function App() {
         )}
         {activeFight?.phase === 'placement' && (
           <div style={{ background: '#1e3a5f', padding: '6px 12px', fontSize: 13 }}>
-            Placing: <strong>{activeFight.placement_next_hero}</strong> — click a blue cell
+            {activeFight.placement_next_hero
+              ? <>Placing: <strong>{activeFight.placement_next_hero}</strong> — click a blue cell</>
+              : 'Your heroes are placed. Waiting for the other player.'}
           </div>
         )}
         {fightResult?.victory && (
@@ -627,25 +656,32 @@ export default function App() {
                 onClick={() => activeDispatch('continue_fight')}
                 disabled={loading}
                 style={{ background: '#6c3483', color: '#fff', fontSize: 11, padding: '2px 8px', borderRadius: 3 }}
-              >Keep fighting</button>
+              >{voted('continue_fight') ? 'Keep fighting: waiting…' : 'Keep fighting'}</button>
             )}
             {activeFight.phase !== 'game_over' && (
               <button
                 onClick={() => activeDispatch('end_fight')}
                 disabled={loading}
                 style={{ background: '#1e6b3a', color: '#fff', fontSize: 11, padding: '2px 8px', borderRadius: 3 }}
-              >End fight</button>
+              >{voted('end_fight') ? 'End fight: waiting…' : 'End fight'}</button>
             )}
           </div>
         )}
         {activeFight?.phase === 'hero_turn' && !pending && !xCostPrimed && !fightResult?.victory && (
           <div style={{ background: '#14213a', color: '#9fb3cc', padding: '6px 12px', fontSize: 13 }}>
-            {turnHint(activeFight)}
+            {turnHint(activeFight, ownHeroes, duo.room?.activations)}
           </div>
         )}
         {pending && (
           <div style={{ background: '#1e3a5f', padding: '6px 12px', fontSize: 13, display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ flex: 1 }}>{interactionLabel(pending)} — click a highlighted cell</span>
+            {pending.can_skip && <button
+              onClick={() => activeDispatch('skip')}
+              disabled={loading}
+              style={{ background: '#1e6b3a', color: '#fff', fontSize: 11, padding: '2px 8px', borderRadius: 3 }}
+            >
+              Skip this part
+            </button>}
             {pending.cancellable !== false && <button
               onClick={() => activeDispatch('cancel')}
               disabled={loading}
@@ -686,6 +722,7 @@ export default function App() {
             <GameBoard
               mapData={activeFight.map}
               figureNotes={activeFight.figure_notes}
+              seat={seat ?? 0}
               playback={playback}
               validCoords={validCoords}
               pendingType={pending?.type || (activeFight.phase === 'placement' ? 'placement' : null)}
@@ -739,10 +776,10 @@ function heroNeedsAction(h) {
 }
 
 // One line telling a new player what they can do now
-function turnHint(fight) {
-  const waiting = fight.heroes.filter(h => !h.owner && canActivateHero(h))
-  const acting = fight.heroes.some(h => h.activated && heroNeedsAction(h))
-  const n = fight.map.heroes_activated
+function turnHint(fight, heroes, activations) {
+  const waiting = heroes.filter(h => !h.owner && canActivateHero(h))
+  const acting = heroes.some(h => h.activated && heroNeedsAction(h))
+  const n = activations ?? fight.map.heroes_activated
   const next = !waiting.length ? 'No one else can activate this turn.'
     : n === 0 ? 'Your turn: the first hero you activate is free.'
       : `Activating another hero costs ${n} energy.`

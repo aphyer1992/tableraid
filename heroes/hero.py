@@ -27,6 +27,7 @@ class Hero:
         # Pets (e.g. the Warlock's Voidwalker) are Heroes of their own so they can be
         # healed, targeted, moved and attack like any hero, but they have no energy,
         # can't be activated by hand, and act whenever their owner activates.
+        self.team = None    # which player's hero this is in a two-player fight (0 or 1)
         self.owner = None   # the Hero this pet belongs to (None for a normal hero)
         self.pets = []      # this hero's pets
         self.items = []     # Items equipped for this fight (their effects are applied separately)
@@ -115,7 +116,7 @@ class Hero:
             return 0
         # Before a hero is placed (e.g. a campaign fight's placement phase) its
         # figure isn't on a map yet: nobody has activated, so the base cost is 0.
-        cost = self.map.heroes_activated if self.map is not None else 0
+        cost = self.map.activations(self.team) if self.map is not None else 0
         if self.low_hp_activation_discount and self.figure.current_health * 2 < self.figure.max_health:
             cost -= self.low_hp_activation_discount
         return max(0, cost)
@@ -150,7 +151,7 @@ class Hero:
         self.current_energy -= cost
         self.last_activation_cost = cost
         self.activated = True
-        self.map.heroes_activated += 1
+        self.map.count_activation(self.team)
         self.move_available = True
         self.attack_available = True
         meter = getattr(self.map, 'combat_meter', None)

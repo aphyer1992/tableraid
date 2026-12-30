@@ -132,6 +132,19 @@ rather than becoming a formal base class.)
   action**; other randomness would make the re-run differ. If the result doesn't match
   the saved fingerprint (the rules changed), the fight restarts from placement.
   Settings and hosting: [HOSTING.md](HOSTING.md).
+- **Two-player fights (`duo.py`, `DuoRoom`)**: one `GameSession` with two teams of heroes
+  (`hero.team`), each with its own activation count (`Map.team_activations`). Encounters opt in
+  with `DUO_MODES`; only Sa'el does so far.
+  - Both players act at once, and commands run one at a time in the order they arrive. A command
+    carries all its choices (`picks`). If one is missing, the server runs the command on a copy of
+    the fight (`GameSession.rehearsal`), answers with the next choice and changes nothing. So a
+    half-made choice never blocks the other player, and a square that has just been taken is
+    simply no longer offered.
+  - End Turn, Restart, Keep fighting and End fight take both players' votes. Undo only works on
+    the latest action, by the player who made it.
+  - `/api/duo/events` only says that something changed; the page then fetches `/api/duo/state`.
+- **Figures bigger than a square** (`Figure.size`): `position` is the bottom-left square, and the
+  figure is in every square it covers. Measure with `Map.distance_to_figure`, not `position`.
 
 ## Frontend (`frontend/src/`, React + Vite)
 

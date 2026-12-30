@@ -5,6 +5,7 @@ end them.
 One small JSON file per game, rewritten after every command:
   <id>.fight.json     a single-encounter fight
   <id>.campaign.json  a campaign, including the fight in progress and unassigned loot
+  <id>.duo.json       a two-player fight and who is playing it (api/duo.py)
 <id> is a hash of the browser tab's session id: that id is all a player needs to control
 their game, and it comes from the client, so it's never used as a file name directly.
 A signed-in player's campaign is player-<hash of the player's id>.campaign.json instead,
@@ -31,6 +32,7 @@ import os
 import time
 
 from api.campaign_session import CampaignSession
+from api.duo import dump_room, load_room
 from api.game_session import GameSession
 from game_log import snapshot_state
 
@@ -163,7 +165,8 @@ def load_campaign(data: dict) -> tuple[CampaignSession, bool]:
 # Files
 # ---------------------------------------------------------------------------
 
-_KINDS = {'fight': (dump_fight, load_fight), 'campaign': (dump_campaign, load_campaign)}
+_KINDS = {'fight': (dump_fight, load_fight), 'campaign': (dump_campaign, load_campaign),
+          'duo': (dump_room, load_room)}
 
 
 class SessionStore:
@@ -243,7 +246,7 @@ class SessionStore:
         for entry in os.scandir(self.save_dir):
             if entry.name.startswith('player-'):
                 continue
-            if entry.name.endswith(('.fight.json', '.campaign.json', '.bad', '.tmp')):
+            if entry.name.endswith(('.fight.json', '.campaign.json', '.duo.json', '.bad', '.tmp')):
                 with contextlib.suppress(OSError):
                     if entry.stat().st_mtime < cutoff:
                         os.remove(entry.path)

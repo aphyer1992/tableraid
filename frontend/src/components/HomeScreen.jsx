@@ -3,7 +3,7 @@ import { openGuide } from './Guide.jsx'
 const referenceButton = { background: 'none', color: '#f1c40f', border: '1px solid #c8a96b', padding: '10px 32px', fontSize: 15 }
 
 export default function HomeScreen({
-  onTutorial, onSingle, onCampaign, onReplay, onResume,
+  onTutorial, onSingle, onDuo, onCampaign, onReplay, onResume,
   campaignWeek, onContinueCampaign, tabCampaignWeek, onUseTabCampaign, error, loading,
 }) {
   return (
@@ -51,6 +51,13 @@ export default function HomeScreen({
           style={{ background: '#2471a3', color: '#fff', padding: '14px 40px', fontSize: 16, borderRadius: 4, border: 'none', cursor: 'pointer' }}
         >
           Single Encounter
+        </button>
+        <button
+          onClick={onDuo}
+          disabled={loading}
+          style={{ background: '#6c3483', color: '#fff', padding: '14px 40px', fontSize: 16, borderRadius: 4, border: 'none', cursor: 'pointer' }}
+        >
+          Two Players
         </button>
         <button
           onClick={onCampaign}

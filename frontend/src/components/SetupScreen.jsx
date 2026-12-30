@@ -22,8 +22,6 @@ export default function SetupScreen({ meta, tutorial = false, onStart, onBack, e
   // Items equipped on each party slot: a list of item ids per slot
   const [loadout, setLoadout] = useState(() => Array.from({ length: maxSlots }, () => []))
 
-  const allItems = meta.items || []
-  const itemById = Object.fromEntries(allItems.map(it => [it.id, it]))
   const chosen = encounters.find(e => e.id === encounter)
   const modes = chosen?.modes || ['normal']
   const partySize = chosen?.party_size ?? maxSlots
@@ -32,23 +30,6 @@ export default function SetupScreen({ meta, tutorial = false, onStart, onBack, e
     setEncounter(id)
     const nextModes = encounters.find(e => e.id === id)?.modes || ['normal']
     if (!nextModes.includes(encounterMode)) setEncounterMode(nextModes[0])
-  }
-
-  const setSlot = (idx, name) => {
-    const next = [...party]
-    next[idx] = name
-    setParty(next)
-  }
-
-  // One item per slot: a new one replaces whatever it conflicts with
-  const addItem = (idx, itemId) => {
-    if (!itemId) return
-    setLoadout(prev => prev.map((ids, i) => (
-      i === idx ? [...ids.filter(id => !itemsConflict(itemById[id], itemById[itemId])), itemId] : ids)))
-  }
-
-  const removeItem = (idx, pos) => {
-    setLoadout(prev => prev.map((ids, i) => (i === idx ? ids.filter((_, p) => p !== pos) : ids)))
   }
 
   return (
@@ -123,64 +104,7 @@ export default function SetupScreen({ meta, tutorial = false, onStart, onBack, e
           </div>
         </div>
 
-        {/* Party builder — one class dropdown per slot */}
-        <div style={{ marginBottom: 16 }}>
-          <span style={{ fontSize: 13, color: '#aaa', display: 'block', marginBottom: 8 }}>
-            Party ({partySize} heroes) and items
-          </span>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {party.slice(0, partySize).map((heroName, idx) => (
-              <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <div {...tip(() => <HeroClassInfo heroClass={meta.hero_classes?.find(h => h.name === heroName)} />)}
-                  style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: 12, color: '#666', width: 16, textAlign: 'right' }}>{idx + 1}</span>
-                  <select
-                    value={heroName}
-                    onChange={e => setSlot(idx, e.target.value)}
-                    style={{ ...selectStyle, flex: 1 }}
-                  >
-                    {meta.heroes.map(name => (
-                      <option key={name} value={name}>{name}</option>
-                    ))}
-                  </select>
-                  {allItems.length > 0 && (
-                    <select
-                      value=""
-                      onChange={e => addItem(idx, e.target.value)}
-                      style={{ ...selectStyle, width: 150, fontSize: 12 }}
-                    >
-                      <option value="">+ Equip item…</option>
-                      {allItems.map(it => (
-                        <option key={it.id} value={it.id} title={it.description}>
-                          {it.name} ({SLOT_LABEL[it.slot] || it.slot})
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </div>
-                {loadout[idx].length > 0 && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginLeft: 24 }}>
-                    {loadout[idx].map((itemId, pos) => (
-                      <span
-                        key={pos}
-                        {...tip(itemById[itemId] && <ItemLines items={[itemById[itemId]]} />)}
-                        style={{ fontSize: 11, background: '#2c1a0e', color: '#f1c40f', border: '1px solid #6e4b1f', borderRadius: 3, padding: '1px 6px' }}
-                      >
-                        {itemById[itemId]?.name || itemId}
-                        <button
-                          onClick={() => removeItem(idx, pos)}
-                          style={{ background: 'none', border: 'none', color: '#aaa', cursor: 'pointer', fontSize: 11, padding: '0 0 0 4px' }}
-                        >
-                          ×
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
+        <PartyBuilder meta={meta} size={partySize} party={party} setParty={setParty} loadout={loadout} setLoadout={setLoadout} />
 
         {error && (
           <div style={{ color: '#f66', fontSize: 13, marginBottom: 12 }}>{error}</div>
@@ -193,6 +117,89 @@ export default function SetupScreen({ meta, tutorial = false, onStart, onBack, e
         >
           {loading ? 'Starting…' : 'Start Game'}
         </button>
+      </div>
+    </div>
+  )
+}
+
+// One class dropdown per slot, and the items each one uses. Shared with the two-player lobby.
+export function PartyBuilder({ meta, size, party, setParty, loadout, setLoadout }) {
+  const allItems = meta.items || []
+  const itemById = Object.fromEntries(allItems.map(it => [it.id, it]))
+
+  const setSlot = (idx, name) => {
+    const next = [...party]
+    next[idx] = name
+    setParty(next)
+  }
+
+  // One item per slot: a new one replaces whatever it conflicts with
+  const addItem = (idx, itemId) => {
+    if (!itemId) return
+    setLoadout(prev => prev.map((ids, i) => (
+      i === idx ? [...ids.filter(id => !itemsConflict(itemById[id], itemById[itemId])), itemId] : ids)))
+  }
+
+  const removeItem = (idx, pos) => {
+    setLoadout(prev => prev.map((ids, i) => (i === idx ? ids.filter((_, p) => p !== pos) : ids)))
+  }
+
+  return (
+    <div style={{ marginBottom: 16 }}>
+      <span style={{ fontSize: 13, color: '#aaa', display: 'block', marginBottom: 8 }}>
+        Party ({size} heroes) and items
+      </span>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {party.slice(0, size).map((heroName, idx) => (
+          <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div {...tip(() => <HeroClassInfo heroClass={meta.hero_classes?.find(h => h.name === heroName)} />)}
+              style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: 12, color: '#666', width: 16, textAlign: 'right' }}>{idx + 1}</span>
+              <select
+                value={heroName}
+                onChange={e => setSlot(idx, e.target.value)}
+                style={{ ...selectStyle, flex: 1 }}
+              >
+                {meta.heroes.map(name => (
+                  <option key={name} value={name}>{name}</option>
+                ))}
+              </select>
+              {allItems.length > 0 && (
+                <select
+                  value=""
+                  onChange={e => addItem(idx, e.target.value)}
+                  style={{ ...selectStyle, width: 150, fontSize: 12 }}
+                >
+                  <option value="">+ Equip item…</option>
+                  {allItems.map(it => (
+                    <option key={it.id} value={it.id} title={it.description}>
+                      {it.name} ({SLOT_LABEL[it.slot] || it.slot})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+            {loadout[idx].length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginLeft: 24 }}>
+                {loadout[idx].map((itemId, pos) => (
+                  <span
+                    key={pos}
+                    {...tip(itemById[itemId] && <ItemLines items={[itemById[itemId]]} />)}
+                    style={{ fontSize: 11, background: '#2c1a0e', color: '#f1c40f', border: '1px solid #6e4b1f', borderRadius: 3, padding: '1px 6px' }}
+                  >
+                    {itemById[itemId]?.name || itemId}
+                    <button
+                      onClick={() => removeItem(idx, pos)}
+                      style={{ background: 'none', border: 'none', color: '#aaa', cursor: 'pointer', fontSize: 11, padding: '0 0 0 4px' }}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
       </div>
     </div>
   )

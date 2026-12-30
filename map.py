@@ -23,6 +23,7 @@ class Map:
 
         self.encounter.setup_map(self)
         self.heroes_activated = 0
+        self.team_activations = {}  # the same per player, see activations()
         self.current_round = 1
         
         # the general condition handlers
@@ -85,7 +86,12 @@ class Map:
                 raise ValueError(f"Unknown on_occupied action: {on_occupied}")
 
 
-        self.cell_contents[coords.y][coords.x].append(figure)
+        squares = self.squares_of(figure, coords)
+        if figure.size > 1 and not all(self.coords_in_bounds(c) and not any(f.solid for f in self.get_square_contents(c))
+                                       for c in squares):
+            raise ValueError("There isn't room for a figure this big")
+        for c in squares:
+            self.cell_contents[c.y][c.x].append(figure)
         self.positions[figure] = coords
 
         if figure.figure_type == FigureType.HERO:
@@ -101,7 +107,8 @@ class Map:
         if figure not in self.figures:
             raise ValueError("Figure not found on the map")
         coords = self.positions[figure]
-        self.cell_contents[coords.y][coords.x].remove(figure)
+        for c in self.squares_of(figure):
+            self.cell_contents[c.y][c.x].remove(figure)
         del self.positions[figure]
         self.figures.remove(figure)
         self.events.trigger(GameEvent.FIGURE_REMOVED, figure=figure, coords=Coords(x=coords.x, y=coords.y))
@@ -164,8 +171,10 @@ class Map:
                     return  # the hazards killed it on the way (already removed from the map)
         
         # Execute the movement
-        self.cell_contents[old_coords.y][old_coords.x].remove(figure)
-        self.cell_contents[coords.y][coords.x].append(figure)
+        for c in self.squares_of(figure, old_coords):
+            self.cell_contents[c.y][c.x].remove(figure)
+        for c in self.squares_of(figure, coords):
+            self.cell_contents[c.y][c.x].append(figure)
         self.positions[figure] = coords
         if old_coords != coords:
             trace_path = list(path) if path else [old_coords, coords]
@@ -174,6 +183,29 @@ class Map:
 
     def get_figure_position(self, figure):
         return self.positions.get(figure)
+
+    def squares_of(self, figure, coords=None):
+        """The squares a figure covers where it is, or would cover at coords: one, unless it's big
+        (Figure.size)."""
+        if coords is None:
+            coords = self.positions[figure]
+        if figure.size == 1:
+            return [coords]
+        return [Coords(coords.x + dx, coords.y + dy) for dy in range(figure.size) for dx in range(figure.size)]
+
+    def distance_to_figure(self, coords, figure):
+        """distance_between coords and the nearest square of a figure."""
+        return min(self.distance_between(coords, c) for c in self.squares_of(figure))
+
+    def nearest_square_of(self, figure, coords):
+        """The square of a (big) figure that is nearest to coords in a straight line."""
+        return min(self.squares_of(figure), key=lambda c: (c.x - coords.x) ** 2 + (c.y - coords.y) ** 2)
+
+    def center_of(self, figure):
+        """The middle of a figure, between squares for a 2x2 one."""
+        offset = (figure.size - 1) / 2
+        position = self.positions[figure]
+        return Coords(position.x + offset, position.y + offset) if offset else position
 
     def get_square_contents(self, coords):
         return self.cell_contents[coords.y][coords.x]
@@ -214,8 +246,11 @@ class Map:
     def get_figures_by_name(self, name):
         return [figure for figure in self.figures if figure.name == name]
 
-    def get_figures_within_distance(self, coords, distance, impassible_types=None):
-        return [figure for figure in self.figures if figure.position is not None and self.distance_between(coords, figure.position, impassible_types=None) <= distance]
+    def get_figures_within_distance(self, origin, distance, impassible_types=None):
+        """origin: a square, or a figure to measure from every square of it."""
+        squares = [origin] if isinstance(origin, Coords) else self.squares_of(origin)
+        return [figure for figure in self.figures if figure.position is not None
+                and min(self.distance_to_figure(c, figure) for c in squares) <= distance]
 
     def get_squares_within_distance(self, coords, distance, impassible_types=None):
         return [square for square in self.squares if self.distance_between(coords, square, impassible_types=impassible_types) <= distance]
@@ -272,6 +307,33 @@ class Map:
             adj2_hazard += fig.hazard_damage
         
         return True, min(adj1_hazard, adj2_hazard)  # Take the lesser hazard damage of the two
+
+    def walkable_positions(self, figure, tiebreaker_target):
+        """bfs() that also works for a figure bigger than one square: (costs, came_from) for each position it can walk
+        to, by its bottom-left square. Same movement costs, but everything it covers must be free."""
+        def free(coords):
+            return all(self.coords_in_bounds(c) and not any(f.blocks(figure.impassible_types) for f in self.get_square_contents(c))
+                       for c in self.squares_of(figure, coords))
+
+        def tiebreak(coords):
+            return math.hypot(coords.x - tiebreaker_target.x, coords.y - tiebreaker_target.y)
+
+        start = figure.position
+        costs, came_from, done = {start: 0.0}, {}, set()
+        while len(done) < len(costs):
+            current = min((c for c in costs if c not in done), key=lambda c: costs[c])
+            done.add(current)
+            steps = [(c, 1) for c in self.get_horver_neighbors(current)]
+            steps += [(c, 1.5) for c in self.get_diag_neighbors(current)
+                      if free(Coords(c.x, current.y)) or free(Coords(current.x, c.y))]
+            for neighbor, step in steps:
+                if neighbor in done or not free(neighbor):
+                    continue
+                cost = costs[current] + step
+                if (neighbor not in costs or cost < costs[neighbor]
+                        or cost == costs[neighbor] and tiebreak(current) < tiebreak(came_from[neighbor])):
+                    costs[neighbor], came_from[neighbor] = cost, current
+        return {c: int(cost) for c, cost in costs.items()}, came_from  # rounded down as in bfs()
 
     def bfs(self, start, impassible_types=None, max_distance=None, target=None, return_paths=False, tiebreaker_target=None):
         if impassible_types is None:
@@ -469,7 +531,8 @@ class Map:
         hypot = math.sqrt(dx**2 + dy**2)
         dx, dy = (dx / hypot, dy / hypot)  # Normalize the direction vector
 
-        in_range = self.squares_within_distance(origin, impassible_types, distance)
+        # distance None: out to the edge of the board. The origin can then be between squares (center_of).
+        in_range = self.squares if distance is None else self.squares_within_distance(origin, impassible_types, distance)
         cone_squares = set()
         for square in in_range:
             if square == origin:
@@ -637,9 +700,20 @@ class Map:
         damage_taken = target.take_damage(physical_damage, elemental_damage, damage_source=source, reduce_health=reduce_health)
         return damage_taken
 
+    def activations(self, team=None):
+        """How many heroes have activated this round, which is what the next one costs. With two
+        players each has a team, which counts separately (Hero.team; None in a one-player fight)."""
+        return self.heroes_activated if team is None else self.team_activations.get(team, 0)
+
+    def count_activation(self, team=None):
+        self.heroes_activated += 1
+        if team is not None:
+            self.team_activations[team] = self.activations(team) + 1
+
     def begin_hero_turn(self):
         self.events.trigger(GameEvent.HERO_TURN_START)
         self.heroes_activated = 0
+        self.team_activations = {}
         with combat_trace.simultaneous():
             for hero_figure in self.get_figures_by_type(FigureType.HERO):
                 hero_figure.hero.reset_turn()

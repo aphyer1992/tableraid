@@ -84,6 +84,7 @@ def serialize_figure(figure, game_map):
         'show_health': fights,
         'hazard_damage': figure.hazard_damage,
         'position': {'x': pos.x, 'y': pos.y} if pos else None,
+        'size': figure.size,  # a big figure is listed in each square it covers; position is the bottom-left one
         'current_health': figure.current_health,
         'max_health': figure.max_health,
         'conditions': dict(figure.conditions),
@@ -93,6 +94,8 @@ def serialize_figure(figure, game_map):
         'fixed_representation': figure.fixed_representation,
         'rendering_priority': figure.targeting_parameters.get(TargetingContext.RENDERING_PRIORITY, 0),
         'effects_display': effects,
+        # Which player's hero this is, in a two-player fight
+        'team': figure.hero.team if figure.figure_type == FigureType.HERO else None,
     }
 
 
@@ -123,6 +126,7 @@ def serialize_hero(hero, game_map):
     pos = game_map.get_figure_position(fig) if fig.map else None
     return {
         'name': hero.name,
+        'team': hero.team,
         'is_dead': fig.current_health <= 0,
         'current_energy': hero.current_energy,
         'max_energy': hero.max_energy,
@@ -228,7 +232,7 @@ def _xy(coords):
 def _figure_ref(figure, game_map):
     if figure is None or not hasattr(figure, 'figure_type'):
         return None
-    pos = game_map.positions.get(figure)
+    pos = game_map.center_of(figure) if figure in game_map.positions else None  # where effects are drawn
     return {'id': getattr(figure, 'id', None), 'name': figure.name, 'type': figure.figure_type.value,
             'position': _xy(pos)}
 
@@ -253,6 +257,10 @@ def serialize_trace_step(kind, data, session):
         step['source'] = _figure_ref(data['source'], game_map)
         step['origin'] = _xy(data['origin'])
         step['radius'] = data.get('radius')  # None = whole board
+        if data['source'] in game_map.positions and data['source'].size > 1:  # from all of it, not one corner
+            step['origin'] = step['source']['position']
+            if step['radius'] is not None:
+                step['radius'] += (data['source'].size - 1) / 2
         if data.get('toward') is not None:  # a cone: drawn as an arc of the ring
             step['toward'] = _xy(data['toward'])
             step['half_angle'] = data.get('half_angle', 45)

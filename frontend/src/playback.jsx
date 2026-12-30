@@ -6,6 +6,7 @@
 // (dice / streak / slide / banner) on top", then move on. No game logic here.
 
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
+import { iconFor } from './components/Cell.jsx'
 
 // Default pace: 1 = normal, 0.5 = twice as fast. usePlayback(pace) overrides it.
 const PACE = 1
@@ -158,18 +159,32 @@ export function usePlayback(pace = PACE) {
   }, [])
   const skip = useCallback(() => setPb(null), [])
 
+  // Add to what's playing. A background one (the other player's action, in a two-player fight)
+  // waits its turn and leaves the board usable; any other pushes the background ones aside.
+  const add = useCallback((steps, background) => {
+    const beats = toBeats(steps || []).map(b => ({ ...b, background }))
+    if (!beats.length) return
+    setPb(p => {
+      if (!p) return { steps: beats, index: 0 }
+      const waiting = p.steps.slice(p.index + 1).filter(b => background || !b.background)
+      const next = { steps: [...p.steps.slice(0, p.index + 1), ...waiting, ...beats], index: p.index }
+      return !background && p.steps[p.index].background ? { ...next, index: p.index + 1 } : next
+    })
+  }, [])
+
   // Advance one step at a time.
+  const step = pb ? pb.steps[pb.index] : null
   useEffect(() => {
-    if (!pb) return
+    if (!step) return
     const t = setTimeout(() => {
       setPb(p => (p && p.index + 1 < p.steps.length ? { ...p, index: p.index + 1 } : null))
-    }, beatDuration(pb.steps[pb.index], pace))
+    }, beatDuration(step, pace))
     return () => clearTimeout(t)
-  }, [pb, pace])
+  }, [step, pace])
 
   // While playing, swallow keyboard input (capture phase, so the game's own
   // hotkeys never see it); Space / Enter / Escape skip to the end.
-  const active = pb !== null
+  const active = step !== null && !step.background
   useEffect(() => {
     if (!active) return
     const onKey = (e) => {
@@ -182,12 +197,12 @@ export function usePlayback(pace = PACE) {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [active])
 
-  const step = pb ? pb.steps[pb.index] : null
-
   // Overlay the step's board onto the live fight state; no pending interaction
-  // while playing, so nothing on the board is clickable.
+  // while playing, so nothing on the board is clickable (unless it's in the background).
   const view = useCallback(
-    (fight) => (!fight || !step ? fight : { ...fight, map: step.map, heroes: step.heroes, pending_interaction: null }),
+    (fight) => (!fight || !step ? fight
+      : step.background ? { ...fight, map: step.map }
+        : { ...fight, map: step.map, heroes: step.heroes, pending_interaction: null }),
     [step],
   )
 
@@ -197,6 +212,7 @@ export function usePlayback(pace = PACE) {
     index: pb?.index ?? 0,
     pace,
     start,
+    add,
     skip,
     view,
     hiddenFigureIds: new Set((step?.parts || []).filter(p => p.kind === 'move' && p.figure).map(p => p.figure.id)),
@@ -206,13 +222,6 @@ export function usePlayback(pace = PACE) {
 // ---------------------------------------------------------------------------
 // Overlay
 // ---------------------------------------------------------------------------
-
-const HERO_ICONS = {
-  Warrior: 'warrior', Paladin: 'paladin', Rogue: 'rogue',
-  Ranger: 'ranger', Mage: 'mage', Priest: 'priest',
-  Shaman: 'shaman', Warlock: 'warlock', Voidwalker: 'voidwalker',
-  Arcanist: 'arcanist', Druid: 'druid', Huntress: 'huntress',
-}
 
 const KEYFRAMES = `
 @keyframes tr-draw { to { stroke-dashoffset: 0; } }
@@ -244,16 +253,16 @@ export function PlaybackOverlay({ step, width, height, cellSize, onSkip, pace = 
     <div
       onClick={onSkip}
       title="Click (or press Space) to skip"
-      style={{ position: 'absolute', left: 0, top: 0, width: W, height: H, zIndex: 50, cursor: 'pointer', overflow: 'visible' }}
+      style={{ position: 'absolute', left: 0, top: 0, width: W, height: H, zIndex: 50, cursor: 'pointer', overflow: 'visible', pointerEvents: step.background ? 'none' : 'auto' }}
     >
       <style>{KEYFRAMES}</style>
       {step.parts.map((part, i) => (
         <Part key={i} part={part} map={step.map} center={center} cellSize={cellSize} W={W} H={H} pace={pace} />
       ))}
-      <div style={{
+      {!step.background && <div style={{
         position: 'absolute', right: 4, bottom: 2, fontSize: 10, color: 'rgba(255,255,255,0.55)',
         textShadow: '0 0 2px #000', pointerEvents: 'none',
-      }}>Space / click to skip</div>
+      }}>Space / click to skip</div>}
     </div>
   )
 }
@@ -321,9 +330,10 @@ function Part({ part, map, center, cellSize, W, H, pace }) {
 function MoveToken({ step, map, center, cellSize, pace }) {
   const ref = useRef(null)
   const fig = findFigure(step.map || map, step.figure?.id) || {}
-  const icon = fig.icon || HERO_ICONS[fig.name]
-  const size = cellSize - 10
-  const pts = step.path.map(center)
+  const icon = fig.name && iconFor(fig)
+  const across = fig.size ?? 1 // a 2x2 figure's path is that of its bottom-left square
+  const size = across * cellSize - 10
+  const pts = step.path.map(p => center({ x: p.x + (across - 1) / 2, y: p.y + (across - 1) / 2 }))
 
   useLayoutEffect(() => {
     const el = ref.current
