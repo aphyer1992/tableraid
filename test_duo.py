@@ -22,7 +22,7 @@ from fastapi import HTTPException
 
 import api.main as server
 import encounters.card_effects_sael as sael_cards
-from api.duo import DuoRoom, Listeners
+from api.duo import DuoRoom, Listeners, dump_room, load_room
 from api.game_session import GameSession
 from api.serializers import serialize_session
 from api.session_store import SessionStore
@@ -418,6 +418,37 @@ def test_melee_on_the_first_turn():
     room.command(0, 'move', 'Warrior', picks=[(6, 5)])
     assert hero(room, 'Warrior').figure.position == Coords(6, 5)
     assert room.command(0, 'attack', 'Warrior')['valid_choices']
+
+
+def test_hero_names():
+    room = DuoRoom()
+    room.join(), room.join()
+    items = [[] for _ in PARTY]
+    names = ['', 'Blizzard', '  Heal\n bot  ', 'x' * 50, 'Healbot', '']
+    room.set_party(0, PARTY, items, True, names)
+    refused(room.set_party, 1, PARTY, items, True, ['Bob'], says='Pick 6 heroes')
+    room.set_party(1, PARTY, items, True, ['Healbot', '', '', '', 'WARRIOR', ''])
+    mine, theirs = ([h.name for h in room.session.heroes if h.team == seat] for seat in (0, 1))
+    assert mine == ['Warrior', 'Blizzard', 'Heal bot', 'x' * 16, 'Healbot', 'Priest'], mine
+    assert theirs == ['Healbot 2', 'Paladin', 'Rogue', 'Ranger', 'WARRIOR 2', 'Priest 2'], theirs
+    zone = iter(room.session.map.encounter.get_deployment_zone())
+    for seat in [0, 1] * 6:
+        x, y = next(zone)
+        room.command(seat, 'place_hero', x=x, y=y)
+    assert len(room.session.map.get_figures_by_name('Blizzard')) == 1  # the real one, not the hero
+    room.command(1, 'activate', 'Healbot 2')
+    refused(room.command, 1, 'activate', 'Healbot')
+    figure = next(f for row in room.view(0, BOTH)['fight']['map']['cells'] for c in row for f in c['figures'] if f['name'] == 'Healbot')
+    assert figure['archetype'] == 'Mage'
+    for _ in range(2):  # and they survive a save
+        saved, resumed = load_room(json.loads(json.dumps(dump_room(room))))
+        assert resumed and [h.name for h in saved.session.heroes] == [h.name for h in room.session.heroes]
+        for seat in (0, 1):
+            room.command(seat, 'end_turn')
+    pets = DuoRoom()
+    pets.join(), pets.join()
+    pets.set_party(0, ['Warlock'] + PARTY[1:], items, True)
+    refused(pets.set_party, 1, PARTY, items, True, ['Voidwalker'] + [''] * 5, says="pet's name")
 
 
 def test_frost_breath_reaches_the_edge():

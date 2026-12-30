@@ -614,6 +614,7 @@ class DuoSeatRequest(BaseModel):
 class DuoPartyRequest(DuoSeatRequest):
     heroes: list[str]
     items: list[list[str]]
+    names: Optional[list[str]] = None
     ready: bool
 
 
@@ -699,7 +700,7 @@ def duo_state(req: DuoSeatRequest):
 @app.post("/api/duo/party")
 @one_at_a_time
 def duo_party(req: DuoPartyRequest):
-    return duo_command(req, lambda room, seat: room.set_party(seat, req.heroes, req.items, req.ready))
+    return duo_command(req, lambda room, seat: room.set_party(seat, req.heroes, req.items, req.ready, req.names))
 
 
 @app.post("/api/duo/free_seat")

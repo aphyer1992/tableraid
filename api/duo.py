@@ -98,15 +98,16 @@ class DuoRoom:
 
     # ------------------------------------------------------------------ choosing parties
 
-    def set_party(self, seat: int, heroes: list, items: list, ready: bool):
-        """A player's party. The fight starts when both are ready."""
+    def set_party(self, seat: int, heroes: list, items: list, ready: bool, names: list = None):
+        """A player's party; names has what they call each hero, or '' to go by its class. The fight starts when both are ready."""
         if self.session is not None:
             raise ValueError("The fight has already started")
         size = ENCOUNTER_REGISTRY[self.encounter].PARTY_SIZE
-        if len(heroes) != size or len(items) != size:
+        names = names or [''] * size
+        if len(heroes) != size or len(items) != size or len(names) != size:
             raise ValueError(f"Pick {size} heroes")
         before = self.parties[seat], self.ready[seat]
-        self.parties[seat], self.ready[seat] = {'heroes': heroes, 'items': items}, ready
+        self.parties[seat], self.ready[seat] = {'heroes': heroes, 'items': items, 'names': names}, ready
         try:
             # Also with one player ready, so that a party that can't be used is refused to whoever picked it
             session = self._new_session() if all(self.ready) else None
@@ -119,7 +120,8 @@ class DuoRoom:
     def _new_session(self):
         session = GameSession(allow_overtime=True)
         session.start_simple(self.encounter, self.parties[0]['heroes'] + self.parties[1]['heroes'], mode=self.mode,
-                             items=self.parties[0]['items'] + self.parties[1]['items'])
+                             items=self.parties[0]['items'] + self.parties[1]['items'],
+                             names=[n for p in self.parties for n in p.get('names') or [''] * len(p['heroes'])])
         return session
 
     def leave_fight(self):

@@ -129,6 +129,7 @@ function HeroCard({ hero, isHeroTurn, pending, dispatch, loading }) {
       {/* Row 1: name · hp · energy · extras */}
       <div {...tip(() => <HeroInfo hero={hero} />)} style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 2 }}>
         <span style={{ fontWeight: 700, fontSize: 12, minWidth: 52 }}>{hero.name}{isDead && ' 💀'}</span>
+        {!hero.name.includes(hero.archetype) && <span style={{ fontSize: 11, color: '#aaa' }}>{hero.archetype}</span>}
         <span style={{ fontSize: 11, color: hpColor, whiteSpace: 'nowrap' }}>
           {hero.current_health}/{hero.max_health}
         </span>

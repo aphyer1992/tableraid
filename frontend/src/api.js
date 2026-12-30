@@ -79,8 +79,8 @@ export const api = {
   duoCreate: () => request('/duo/create', { method: 'POST', body: JSON.stringify({}) }),
   duoJoin: (code, token = null) => request('/duo/join', { method: 'POST', body: JSON.stringify({ code, token }) }),
   duoState: (seat) => request('/duo/state', { method: 'POST', body: JSON.stringify(seat) }),
-  duoParty: (seat, heroes, items, ready) =>
-    request('/duo/party', { method: 'POST', body: JSON.stringify({ ...seat, heroes, items, ready }) }),
+  duoParty: (seat, heroes, items, names, ready) =>
+    request('/duo/party', { method: 'POST', body: JSON.stringify({ ...seat, heroes, items, names, ready }) }),
   duoAction: (seat, action) => request('/duo/action', { method: 'POST', body: JSON.stringify({ ...seat, ...action }) }),
   duoFreeSeat: (seat) => request('/duo/free_seat', { method: 'POST', body: JSON.stringify(seat) }),
   duoLeaveFight: (seat) => request('/duo/leave_fight', { method: 'POST', body: JSON.stringify(seat) }),

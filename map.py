@@ -244,7 +244,8 @@ class Map:
         return figures
 
     def get_figures_by_name(self, name):
-        return [figure for figure in self.figures if figure.name == name]
+        """Enemies, markers and so on. Never heroes: players can name theirs anything."""
+        return [figure for figure in self.figures if figure.name == name and figure.figure_type != FigureType.HERO]
 
     def get_figures_within_distance(self, origin, distance, impassible_types=None):
         """origin: a square, or a figure to measure from every square of it."""

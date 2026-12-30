@@ -96,6 +96,7 @@ def serialize_figure(figure, game_map):
         'effects_display': effects,
         # Which player's hero this is, in a two-player fight
         'team': figure.hero.team if figure.figure_type == FigureType.HERO else None,
+        'archetype': figure.hero.archetype['name'] if figure.figure_type == FigureType.HERO else None,
     }
 
 

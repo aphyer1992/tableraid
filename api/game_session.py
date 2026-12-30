@@ -25,16 +25,24 @@ from game_events import GameEvent
 from api.game_controller import GameController
 from game_log import attach_game_log, logged_action
 
-def _resolve_display_names(archetype_names: list[str]) -> list[tuple[str, str]]:
-    """Auto-number duplicate archetypes: ['Mage','Rogue','Mage'] → [('Mage','Mage'),('Rogue','Rogue'),('Mage','Mage 2')]"""
-    from collections import Counter
-    counts = Counter(archetype_names)
-    seen = {}
+MAX_HERO_NAME = 16
+
+
+def _resolve_display_names(archetype_names: list[str], custom_names: list[str] = None) -> list[tuple[str, str]]:
+    """Auto-number duplicate archetypes: ['Mage','Rogue','Mage'] → [('Mage','Mage'),('Rogue','Rogue'),('Mage','Mage 2')]
+    custom_names, if given, has a name the player chose for each hero, or '' to go by its class.
+    Everything refers to a hero by name, so chosen names that clash are numbered too."""
+    taken = set()
     result = []
-    for name in archetype_names:
-        seen[name] = seen.get(name, 0) + 1
-        suffix = '' if counts[name] == 1 or seen[name] == 1 else f' {seen[name]}'
-        result.append((name, name + suffix))
+    for archetype, custom in zip(archetype_names, custom_names or [''] * len(archetype_names)):
+        custom = ' '.join(c for c in (custom or '').split() if c.isprintable())[:MAX_HERO_NAME].strip()
+        base = name = custom or archetype
+        number = 1
+        while name.casefold() in taken:
+            number += 1
+            name = f'{base} {number}'
+        taken.add(name.casefold())
+        result.append((archetype, name))
     return result
 
 def _with_pets(heroes: list[Hero]) -> list[Hero]:
@@ -194,6 +202,10 @@ class GameSession:
             for i, hero in enumerate(self.heroes):
                 hero.team = i // encounter_class.PARTY_SIZE
         self.heroes = _with_pets(self.heroes)
+        names = [h.name.casefold() for h in self.heroes]
+        clash = next((h.name for h in self.heroes if h.is_pet and names.count(h.name.casefold()) > 1), None)
+        if clash:
+            raise ValueError(f"{clash} is a pet's name in this fight. Choose another name for your hero.")
         self.controller = GameController(self.map, self.heroes)
 
         # Expose controller as map.ui so encounter card effects can call it
@@ -317,12 +329,12 @@ class GameSession:
             self.game_log.end_fight('victory', damage=self.boss_damage(), milestone=self.damage_milestone())
 
     def start_simple(self, encounter_name: str, hero_names: list[str], mode: str = 'normal',
-                     items: list[list[str]] = None):
+                     items: list[list[str]] = None, names: list[str] = None):
         """Convenience wrapper: accepts a plain list of archetype names, auto-numbers duplicates.
         items, if given, is one list of item ids per hero (same order as hero_names); a hero
-        uses one per slot, the last one listed."""
+        uses one per slot, the last one listed. names: see _resolve_display_names."""
         from items import active_item_ids
-        specs = _resolve_display_names(hero_names)
+        specs = _resolve_display_names(hero_names, names)
         if items is not None and len(items) != len(specs):
             raise ValueError("Need one item list per hero")
         self.start(encounter_name, specs, mode=mode)

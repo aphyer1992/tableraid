@@ -81,6 +81,7 @@ export function FigureInfo({ figure, notes = [] }) {
   return (
     <div>
       <Title side={figure.stats && `${figure.current_health}/${figure.max_health} HP`}>{displayName(figure.name)}</Title>
+      {figure.archetype && figure.archetype !== figure.name && <div style={{ color: DIM }}>{figure.archetype}</div>}
       {figure.stats && <StatLines stats={figure.stats} />}
       {figure.hazard_damage > 0 && notes.length === 0 && (
         <div>A hero takes {damageParts(0, figure.hazard_damage)} damage each time they move onto a square like

@@ -69,6 +69,7 @@ function PartyLobby({ meta, duo, onBack }) {
   const saved = room.parties[room.seat]
   const [party, setParty] = useState(() => saved?.heroes ?? Array.from({ length: size }, (_, i) => meta.heroes[i % meta.heroes.length]))
   const [loadout, setLoadout] = useState(() => saved?.items ?? Array.from({ length: size }, () => []))
+  const [names, setNames] = useState(() => saved?.names ?? Array.from({ length: size }, () => ''))
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
   const other = otherPlayer(room)
@@ -89,7 +90,7 @@ function PartyLobby({ meta, duo, onBack }) {
   return (
     <div style={page}>
       <h1 style={{ fontSize: 36, letterSpacing: 2 }}>TABLERAID</h1>
-      <div style={box}>
+      <div style={{ ...box, width: 560 }}>
         <button onClick={onBack} style={backLink}>← Back</button>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
           <h2 style={{ fontSize: 18 }}>Two Players: {encounter.name}</h2>
@@ -124,12 +125,13 @@ function PartyLobby({ meta, duo, onBack }) {
         </div>
 
         <fieldset disabled={ready || busy} style={{ border: 'none', padding: 0, margin: 0, opacity: ready ? 0.6 : 1 }}>
-          <PartyBuilder meta={meta} size={size} party={party} setParty={setParty} loadout={loadout} setLoadout={setLoadout} />
+          <PartyBuilder meta={meta} size={size} party={party} setParty={setParty} loadout={loadout} setLoadout={setLoadout}
+            names={names} setNames={setNames} />
         </fieldset>
 
         {error && <div style={{ color: '#f66', fontSize: 13, marginBottom: 12 }}>{error}</div>}
         <button
-          onClick={() => send(seat => api.duoParty(seat, party, loadout, !ready))}
+          onClick={() => send(seat => api.duoParty(seat, party, loadout, names, !ready))}
           disabled={busy}
           style={button(ready ? '#555' : '#27ae60')}
         >

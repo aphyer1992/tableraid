@@ -24,8 +24,8 @@ const HERO_ICONS = {
 // In a two-player fight: this page's own heroes, and the other player's
 export const teamColor = (team, seat) => (team === seat ? '#1f66c7' : '#17803a')
 
-// A second hero of a class is called e.g. 'Warrior 2'
-export const iconFor = (f) => f.icon || HERO_ICONS[f.name.replace(/ \d+$/, '')]
+// By class, since a hero can be called anything
+export const iconFor = (f) => f.icon || HERO_ICONS[f.archetype]
 
 const TYPE_COLORS = {
   hero: '#1b4f8a',
