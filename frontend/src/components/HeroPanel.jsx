@@ -65,7 +65,7 @@ export default function HeroPanel({ heroes, phase, pending, dispatch, loading, u
 }
 
 const GroupTitle = ({ color, children }) => (
-  <div style={{ color, fontSize: 11, fontWeight: 700, margin: '8px 2px 4px' }}>{children}</div>
+  <div style={{ background: color, color: '#fff', borderRadius: 3, fontSize: 11, fontWeight: 700, padding: '2px 6px', margin: '8px 0 4px' }}>{children}</div>
 )
 
 // Items that hold a charge, keyed by the active_effects entry that tracks it.

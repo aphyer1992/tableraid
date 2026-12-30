@@ -409,6 +409,17 @@ def test_big_boss_reach_and_movement():
     check_big_boss(m)
 
 
+def test_melee_on_the_first_turn():
+    """From the front row, a hero with Move 3 can walk up to Sa'el and hit her."""
+    room = make_room()
+    assert {y for _, y in room.session.map.encounter.get_deployment_zone()} == {0, 1, 2}
+    put(room, 'Warrior', 6, 2)
+    room.command(0, 'activate', 'Warrior')
+    room.command(0, 'move', 'Warrior', picks=[(6, 5)])
+    assert hero(room, 'Warrior').figure.position == Coords(6, 5)
+    assert room.command(0, 'attack', 'Warrior')['valid_choices']
+
+
 def test_frost_breath_reaches_the_edge():
     room = make_room()
     m, boss = room.session.map, sael_of(room)

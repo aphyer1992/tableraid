@@ -6,7 +6,7 @@
 // (dice / streak / slide / banner) on top", then move on. No game logic here.
 
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
-import { iconFor } from './components/Cell.jsx'
+import { iconFor, teamColor } from './components/Cell.jsx'
 
 // Default pace: 1 = normal, 0.5 = twice as fast. usePlayback(pace) overrides it.
 const PACE = 1
@@ -244,7 +244,7 @@ function findFigure(map, id) {
   return null
 }
 
-export function PlaybackOverlay({ step, width, height, cellSize, onSkip, pace = PACE }) {
+export function PlaybackOverlay({ step, width, height, cellSize, onSkip, pace = PACE, seat = 0 }) {
   const center = (p) => ({ x: (p.x + 0.5) * cellSize, y: (height - 1 - p.y + 0.5) * cellSize })
   const W = width * cellSize
   const H = height * cellSize
@@ -257,7 +257,7 @@ export function PlaybackOverlay({ step, width, height, cellSize, onSkip, pace = 
     >
       <style>{KEYFRAMES}</style>
       {step.parts.map((part, i) => (
-        <Part key={i} part={part} map={step.map} center={center} cellSize={cellSize} W={W} H={H} pace={pace} />
+        <Part key={i} part={part} map={step.map} center={center} cellSize={cellSize} W={W} H={H} pace={pace} seat={seat} />
       ))}
       {!step.background && <div style={{
         position: 'absolute', right: 4, bottom: 2, fontSize: 10, color: 'rgba(255,255,255,0.55)',
@@ -267,11 +267,11 @@ export function PlaybackOverlay({ step, width, height, cellSize, onSkip, pace = 
   )
 }
 
-function Part({ part, map, center, cellSize, W, H, pace }) {
+function Part({ part, map, center, cellSize, W, H, pace, seat }) {
   const pos = part.figure?.position
   switch (part.kind) {
     case 'move':
-      return <MoveToken step={part} map={map} center={center} cellSize={cellSize} pace={pace} />
+      return <MoveToken step={part} map={map} center={center} cellSize={cellSize} pace={pace} seat={seat} />
     case 'attack':
       return part.source?.position && part.target?.position ? (
         <AttackStreak from={center(part.source.position)} to={center(part.target.position)}
@@ -327,12 +327,13 @@ function Part({ part, map, center, cellSize, W, H, pace }) {
   }
 }
 
-function MoveToken({ step, map, center, cellSize, pace }) {
+function MoveToken({ step, map, center, cellSize, pace, seat }) {
   const ref = useRef(null)
   const fig = findFigure(step.map || map, step.figure?.id) || {}
   const icon = fig.name && iconFor(fig)
   const across = fig.size ?? 1 // a 2x2 figure's path is that of its bottom-left square
   const size = across * cellSize - 10
+  const team = fig.team == null ? null : teamColor(fig.team, seat) // two players: slides with its square
   const pts = step.path.map(p => center({ x: p.x + (across - 1) / 2, y: p.y + (across - 1) / 2 }))
 
   useLayoutEffect(() => {
@@ -351,8 +352,8 @@ function MoveToken({ step, map, center, cellSize, pace }) {
     <div ref={ref} style={{
       position: 'absolute', left: 0, top: 0, width: size, height: size,
       transform: `translate(${start.x - size / 2}px, ${start.y - size / 2}px)`,
-      borderRadius: '50%', boxShadow: '0 0 10px rgba(255,255,255,0.5)',
-      background: fig.cell_color || '#333', display: 'flex', alignItems: 'center', justifyContent: 'center',
+      borderRadius: team ? 0 : '50%', boxShadow: `${team ? `0 0 0 5px ${team}, ` : ''}0 0 10px rgba(255,255,255,0.5)`,
+      background: team || fig.cell_color || '#333', display: 'flex', alignItems: 'center', justifyContent: 'center',
       color: '#fff', fontSize: 12, fontWeight: 700, pointerEvents: 'none',
     }}>
       {fig.fixed_representation

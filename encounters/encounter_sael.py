@@ -97,11 +97,13 @@ class EncounterSael(EncounterBase):
     # each counter gives her attacks +1 Physical damage, and 2 blizzards.
     #   blizzard_start: where the first blizzard starts on the track; any others are
     #     spaced evenly after it (heroic: 3 and 9 o'clock).
+    #   deployment_rows: how many rows at the bottom heroes can start in.
     #   blizzard_inset: how many squares in from the edge the track runs.
     #   cold_physical_bonus: +Physical damage on Sa'el's attacks per Biting Cold counter.
     COMMON = {'board_size': 11, 'boss_size': 1, 'boss_start': (5, 5), 'boss_icon': 'sael', 'boss_physical': 4,
               'tail_lash': 0, 'avalanche_attacks': 3, 'frost_tomb_targets': 1, 'ice_collapse_targets': 2,
-              'frost_breath_range': 4, 'blizzard_radius': 2, 'blizzard_inset': 2}
+              'frost_breath_range': 4, 'blizzard_radius': 2, 'blizzard_inset': 2,
+              'deployment_rows': 2}
     TUNING = {
         NORMAL: {**COMMON, 'boss_health': 100, 'storm_shield': 10, 'elemental_health': 5, 'frost_tomb_health': 5,
                  'num_blizzards': 1, 'blizzard_start': (5, 8),
@@ -117,7 +119,8 @@ class EncounterSael(EncounterBase):
               'starting_biting_cold': 0, 'cold_physical_bonus': 0,
               'board_size': 14, 'boss_size': 2, 'boss_start': (6, 6), 'boss_icon': 'sael_dragon', 'boss_physical': 5,
               'tail_lash': 3, 'avalanche_attacks': 5, 'frost_tomb_targets': 2, 'ice_collapse_targets': 4,
-              'frost_breath_range': None, 'blizzard_radius': 3, 'blizzard_inset': 3},
+              'frost_breath_range': None, 'blizzard_radius': 3, 'blizzard_inset': 3,
+              'deployment_rows': 3},
     }
 
     def __init__(self, mode=NORMAL):
@@ -261,8 +264,8 @@ class EncounterSael(EncounterBase):
     def get_deployment_zone(self):
         zone = []
         for x in range(0, self.tuning['board_size']):
-            zone.append((x, 0))
-            zone.append((x, 1))
+            for y in range(self.tuning['deployment_rows']):
+                zone.append((x, y))
         
         return zone
 

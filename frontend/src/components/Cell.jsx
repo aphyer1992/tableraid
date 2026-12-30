@@ -22,7 +22,7 @@ const HERO_ICONS = {
 }
 
 // In a two-player fight: this page's own heroes, and the other player's
-export const teamColor = (team, seat) => (team === seat ? '#f1c40f' : '#3fc1c9')
+export const teamColor = (team, seat) => (team === seat ? '#1f66c7' : '#17803a')
 
 // A second hero of a class is called e.g. 'Warrior 2'
 export const iconFor = (f) => f.icon || HERO_ICONS[f.name.replace(/ \d+$/, '')]
@@ -65,7 +65,10 @@ export default function Cell({ x, y, figures, isValid, pendingType, specialColor
 
   // Background: marker cell_color bleeds through even when a hero/boss is on top
   const markerWithColor = figures.find(f => f.type === 'marker' && f.cell_color)
-  if (markerWithColor) bg = markerWithColor.cell_color
+  // Two players: the square shows whose hero is on it, and a marker there frames it instead
+  const teamHero = figures.find(f => f.team != null)
+  if (teamHero) bg = teamColor(teamHero.team, seat)
+  else if (markerWithColor) bg = markerWithColor.cell_color
   else if (mainFigure?.cell_color) bg = mainFigure.cell_color
   else if (mainFigure) bg = TYPE_COLORS[mainFigure.type] || bg
 
@@ -90,6 +93,7 @@ export default function Cell({ x, y, figures, isValid, pendingType, specialColor
     cursor: isValid ? 'pointer' : 'default',
     flexShrink: 0,
     background: bg,
+    boxShadow: teamHero && markerWithColor ? `inset 0 0 0 3px ${markerWithColor.cell_color}` : 'none',
     userSelect: 'none',
     outline: isCursor ? '2px solid rgba(255,255,255,0.85)' : 'none',
     outlineOffset: '-2px',
@@ -136,7 +140,8 @@ export default function Cell({ x, y, figures, isValid, pendingType, specialColor
       {overlayColor && (
         <div style={{
           position: 'absolute', inset: 0,
-          background: overlayColor,
+          // Framed rather than tinted when a player's hero is here, to keep the square's own color
+          ...(teamHero ? { boxShadow: `inset 0 0 0 3px ${overlayColor.replace(/[\d.]+\)$/, '1)')}` } : { background: overlayColor }),
           pointerEvents: 'none',
           zIndex: across > 1 ? 4 : 'auto',
         }} />
@@ -182,8 +187,6 @@ export default function Cell({ x, y, figures, isValid, pendingType, specialColor
                     width: terrainFigures.length ? 36 : 50 * across,
                     height: terrainFigures.length ? 36 : 50 * across,
                     borderRadius: '50%',
-                    // Two players: whose hero it is
-                    boxShadow: mainFigure.team == null ? 'none' : `0 0 0 3px ${teamColor(mainFigure.team, seat)}`,
                     display: 'block',
                     position: 'relative',
                     zIndex: 2,

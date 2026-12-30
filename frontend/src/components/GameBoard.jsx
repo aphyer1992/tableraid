@@ -179,6 +179,7 @@ export default function GameBoard({ mapData, validCoords, pendingType, onCellCli
           cellSize={CELL_SIZE}
           onSkip={playback.skip}
           pace={playback.pace}
+          seat={seat}
         />
       )}
     </div>
