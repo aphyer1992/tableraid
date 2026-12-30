@@ -457,6 +457,7 @@ export default function App() {
     const fightInProgress = gameState && !['idle', 'game_over'].includes(gameState.phase)
     return (
       <HomeScreen
+        onTutorial={() => { setError(null); setMode('tutorial_setup') }}
         onSingle={() => { setError(null); setMode('single_setup') }}
         onCampaign={() => { setError(null); setMode('campaign_setup') }}
         onReplay={() => { setError(null); setMode('replay') }}
@@ -475,10 +476,11 @@ export default function App() {
     return <ReplayScreen onBack={() => setMode('home')} />
   }
 
-  if (mode === 'single_setup') {
+  if (mode === 'single_setup' || mode === 'tutorial_setup') {
     return (
       <SetupScreen
         meta={meta}
+        tutorial={mode === 'tutorial_setup'}
         onStart={handleStart}
         onBack={() => setMode('home')}
         error={error}

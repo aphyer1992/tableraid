@@ -70,8 +70,13 @@ rather than becoming a formal base class.)
   in the same action aren't marked; cancelling one just declines it.
   Undo and Restart Round are refused while an enemy effect is waiting on a
   choice (phase `enemy_turn`).
-- **Party size**: `MAX_PARTY_SIZE` (6, pets not counted) in `game_session.py`
-  applies to every fight, and to campaign party selection.
+- **Party size**: each encounter's `PARTY_SIZE` (6 by default, pets not counted) is
+  the most heroes `GameSession.start` accepts. Campaign party selection uses
+  `MAX_PARTY_SIZE`, which is that default.
+- **Tutorial fights**: an encounter with `TUTORIAL = True` (Mr. Smite) is an ordinary
+  single fight, started through `/api/start`. The page lists it under Tutorial instead
+  of Single Encounter, using `party_size`, `tutorial` and `suggested_party` from
+  `/api/meta`. It's kept out of `CAMPAIGN_FIGHTS`, so it never affects a campaign.
 - **`campaign_session.py` — `CampaignSession`**: the persistent layer above a
   single fight. Holds `roster` (list of hero dicts with `hero_id`,
   `archetype`, `display_name`, `loot`), `week`, and `phase` (`hub` / `fight` /

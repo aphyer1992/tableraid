@@ -43,6 +43,8 @@ HERO_NAMES = [
     "rampart_gate", "fireball_marker", "burning",
     # Aveliss
     "aveliss", "consort", "death_bolt",
+    # Mr. Smite (tutorial)
+    "smite",
     # Sa'el / Comorragh markers
     "frost_tomb", "ice_marker", "meteor_marker",
     # Across the Wall

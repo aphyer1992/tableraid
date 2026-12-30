@@ -82,7 +82,7 @@ export function FigureInfo({ figure, notes = [] }) {
     <div>
       <Title side={figure.stats && `${figure.current_health}/${figure.max_health} HP`}>{displayName(figure.name)}</Title>
       {figure.stats && <StatLines stats={figure.stats} />}
-      {figure.hazard_damage > 0 && (
+      {figure.hazard_damage > 0 && notes.length === 0 && (
         <div>A hero takes {damageParts(0, figure.hazard_damage)} damage each time they move onto a square like
           this. Standing still on it doesn't hurt.</div>
       )}

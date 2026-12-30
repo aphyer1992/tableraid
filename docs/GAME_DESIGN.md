@@ -7,7 +7,7 @@ This describes the *rules and design intent* of Tableraid, as opposed to
 ## Core loop
 
 A **campaign** is a series of weekly boss **encounters** ("fights"). Each fight
-is played on an 11x11 grid, alternating **hero turn** and **boss turn** until
+is played on a grid (usually 11x11), alternating **hero turn** and **boss turn** until
 either all bosses/minions or all heroes are dead.
 
 ## The central tension: hero activation economy

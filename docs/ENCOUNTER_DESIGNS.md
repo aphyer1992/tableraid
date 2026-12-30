@@ -51,6 +51,23 @@ Current heroic tuning. Heroic is meant to be much harder: heroic Sa'el may be ha
 - **Sa'el** (Andrew's numbers): everything has 50% more HP (Sa'el 150, Storm Shield 15, Frost Elementals 7, Frost Tomb 8); she starts with 1 Biting Cold counter, and each counter gives her attacks +1 Physical damage; two blizzards, starting at 3 and 9 o'clock.
 - **Comorragh** (Andrew's numbers, not playtested): 50% more HP (Comorragh 180, Doomguards 9, Rite of Flame shield 15); Champion attacks deal 7 Physical (normal 5), Inferno attacks 3 Physical + 3 Elemental (normal 2 + 2), so an Inferno hit procs Hellfire; any Hellfire proc that leaves a hero on 6+ Burning (8 -> 11 included) makes them explode for 6 Elemental to themself and every adjacent hero (doesn't proc Hellfire); one extra meteor falls each round.
 
+## Mr. Smite (tutorial, not in the campaign)
+
+Played from Tutorial on the home screen. 9x9 board, 4 heroes, 60 HP, 4+/4+, Move 3.
+He attacks with one weapon at a time: Twin Swords (4 Physical), Firebombs (1 Physical,
+and marks a hero's square; the bomb leaves Fire there and on
+every adjacent square), Colossal Hammer (10 Physical, Move 1). Every 4th round he
+War Stomps instead of acting (1 Physical to all heroes, +1 each time), then switches to
+the next weapon: Swords 1-3, Firebombs 5-7, Hammer 9-11, Swords 13-15, ...
+
+Not in Andrew's notes, so assumptions for now:
+
+1. The Firebomb marks a **random** hero, even if he couldn't reach anyone to attack.
+2. It lands at the start of the next enemy turn, including a War Stomp round.
+3. **Fire lasts all fight** and burns Mr. Smite too. Walking onto it and ending the turn
+   on it each deal 1 Elemental. Fire from two bombs doesn't stack.
+4. No heroic version and no loot.
+
 ## Blazing Ramparts
 
 Gauntlet-style encounter resembling Across the Wall: fight your way through

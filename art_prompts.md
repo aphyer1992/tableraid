@@ -65,6 +65,13 @@ Her theme colour is a murky, sickly green (not the healing green), so the prompt
 
 ---
 
+## Mr. Smite (tutorial boss, done)
+
+**Mr. Smite** (`smite.png`)
+> fierce minotaur pirate brute, front-facing bull head with dark brown fur, broad snout with a heavy brass nose ring, large curved ivory horns, glowing amber eyes, scarred brow, red bandana, studded leather collar, deep teal-blue background, circular fantasy game token, close-up head portrait filling a round medallion, thick dark metal ring border, everything contained inside the circle, nothing crossing the border, bold flat icon style, plain white outside the circle, centered, square
+
+---
+
 ## 3. New hero classes (from new_characters.txt)
 
 The existing classes aren't people: each is a class symbol on a coloured disc (Warrior is crossed swords over a shield, Paladin a glowing hammer, Rogue a hooded face over a dagger, Ranger a bow and arrow, Mage a fire staff, Priest a golden sun). These follow that pattern, with each one given a different background colour so they're easy to tell apart on the board. Use the negative prompt from the top, plus "person, face, character, hands".

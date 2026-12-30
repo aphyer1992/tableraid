@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Tableraid is a turn-based tabletop-style boss-battle simulation: heroes fight bosses/minions on an 11x11 grid with D&D-style movement rules. The core engine (`map.py`, `figure.py`, `heroes/`, `encounters/`, `items/`, `events.py`, `conditions.py`, `combat_helpers.py`) is pure Python with no UI dependency, driven by **`frontend/` + `api/`** — a React/Vite web frontend talking to a FastAPI backend.
+Tableraid is a turn-based tabletop-style boss-battle simulation: heroes fight bosses/minions on a grid (11x11 unless the encounter says otherwise) with D&D-style movement rules. The core engine (`map.py`, `figure.py`, `heroes/`, `encounters/`, `items/`, `events.py`, `conditions.py`, `combat_helpers.py`) is pure Python with no UI dependency, driven by **`frontend/` + `api/`** — a React/Vite web frontend talking to a FastAPI backend.
 
 An earlier tkinter UI (`ui.py`) has been removed; the `GameController` interface (`hero_move`, `hero_attack`, `choose_friendly_target`, `execute_attack`, ...) it used to share with the web controller is still duck-typed rather than a formal base class, which is why effect code never imports FastAPI directly — it just calls these methods on whatever controller is passed in.
 
@@ -42,6 +42,7 @@ python test_sael_items.py   # Sa'el loot items (Icicle Shards)
 python test_item_slots.py   # one item per slot, swapping, old saves
 python test_campaign_modes.py # normal/heroic encounters, single-fight items, campaign runs + final fight
 python test_placeholder_fights.py # line of sight + Blazing Ramparts + placeholder Aveliss
+python test_smite.py        # Mr. Smite, the tutorial fight + per-encounter party size
 python test_hazard_enemy.py # diagnostic script for a specific hazard-pathfinding edge case
 
 # Game logs — every web-app fight is logged to logs/<time>_<encounter>.jsonl (format: game_log.py docstring)
@@ -81,7 +82,7 @@ React + Vite, no game logic of its own — every action posts to `/api/action` o
 ## Adding new content
 
 - **New hero**: add an archetype dict to `heroes/hero_archetypes.py`; add abilities in `ability.py` with effects in `ability_effects.py`.
-- **New encounter**: subclass `EncounterBase`, implement `setup_map()` and `perform_boss_turn()`, add a `card_effects_*.py` file, and target the `GameController` interface. Accept `mode` in `__init__`, list `MODES`, and put normal/heroic numbers in `TUNING`. For a campaign fight, register it under its id in `CAMPAIGN_FIGHTS` (see docs/ENCOUNTER_DESIGNS.md). Explain its figures to players in `get_figure_notes()` (and `get_figure_attack()` if an attack isn't just the figure's stats), with numbers from `TUNING` or the constants the effect uses. Its cards go in the encyclopedia through `get_card_reference()`, which by default lists `self.card_list`.
+- **New encounter**: subclass `EncounterBase`, implement `setup_map()` and `perform_boss_turn()`, add a `card_effects_*.py` file, and target the `GameController` interface. Accept `mode` in `__init__`, list `MODES`, and put normal/heroic numbers in `TUNING`. Set `PARTY_SIZE` if it doesn't take 6 heroes, and `TUTORIAL = True` for a tutorial fight (listed under Tutorial on the home screen, never in the campaign). For a campaign fight, register it under its id in `CAMPAIGN_FIGHTS` (see docs/ENCOUNTER_DESIGNS.md). Explain its figures to players in `get_figure_notes()` (and `get_figure_attack()` if an attack isn't just the figure's stats), with numbers from `TUNING` or the constants the effect uses. Its cards go in the encyclopedia through `get_card_reference()`, which by default lists `self.card_list`.
 - **New item**: add it to its boss's `items/<boss>_items.py` `ALL_ITEMS`, rate it per hero in `items/item_ratings.py`, then run `python item_coverage.py` to regenerate [docs/ITEM_COVERAGE.md](docs/ITEM_COVERAGE.md) (`--check` fails on unrated items).
 - **New condition**: add to the `Condition` enum in `game_conditions.py`, add a listener in `conditions.py`, add display config (icon plus the name and explanation players read) in `effects_display.py`.
 - Effect/card code should call the controller's duck-typed methods (`hero_attack`, `execute_attack`, etc.) rather than assuming a concrete controller — this is what keeps the engine UI-agnostic.

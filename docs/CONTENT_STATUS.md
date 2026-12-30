@@ -8,6 +8,7 @@ and actual encounter code as the source of truth if this disagrees.
 
 | Encounter | File | Status |
 |---|---|---|
+| Mr. Smite | `encounter_smite.py` | **Built to Andrew's design, not playtested.** Tutorial fight for 4 heroes, outside the campaign. Normal only, no loot. The Hammer's 10 damage is meant to be kited, not tanked. |
 | Sa'el, Frozen Queen | `encounter_sael.py` | **Balanced, complete.** Reference implementation for what a finished fight looks like. |
 | Comorragh, Hellfire Sentinel | `encounter_como.py` | **Balanced, complete.** |
 | Blazing Ramparts | `encounter_ramparts.py` | **Built to ramparts.txt, not playtested.** In the campaign; heroic is +50% HP only and it has no loot table yet (`IN_PROGRESS = True`). |

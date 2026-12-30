@@ -163,7 +163,8 @@ function Basics({ meta, goTo }) {
 
       <H>For your first fight</H>
       <List>
-        <li>Choose a Single Encounter against Sa'el on Normal. Bring a Warrior or Paladin to take hits and a Priest to heal.</li>
+        <li>Choose Tutorial on the home screen to fight Mr. Smite with 4 heroes. After that, try a Single Encounter against Sa'el on Normal.</li>
+        <li>Bring a Warrior or Paladin to take hits and a Priest to heal.</li>
         <li>Enemies go for whoever is easiest to reach. Keep your sturdy hero closest and the others further back.</li>
         <li>Undo takes back your last action, and Restart takes back the whole turn. Use them to try things out.</li>
       </List>

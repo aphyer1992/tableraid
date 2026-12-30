@@ -66,6 +66,7 @@ def _bosses():
         'id': i,
         'name': names.get(i) or get_encounter_display_name(i),
         'in_campaign': i in names,
+        'tutorial': ENCOUNTER_REGISTRY[i].TUTORIAL,
         'unfinished': (getattr(ENCOUNTER_REGISTRY[i], 'PLACEHOLDER', False)
                        or getattr(ENCOUNTER_REGISTRY[i], 'IN_PROGRESS', False)),
         'cards': {mode: _boss_cards(ENCOUNTER_REGISTRY[i], mode) for mode in ENCOUNTER_REGISTRY[i].MODES},

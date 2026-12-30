@@ -41,7 +41,7 @@ function Boss({ boss, mode, setMode, itemById, lootRolls }) {
         ))}
       </div>
       {boss.unfinished && <Note>This fight is still being made, so its cards and loot will change.</Note>}
-      {!boss.in_campaign && <Note>Not part of the campaign. You can play it as a Single Encounter.</Note>}
+      {!boss.in_campaign && <Note>Not part of the campaign. You can play it {boss.tutorial ? 'from Tutorial on the home screen' : 'as a Single Encounter'}.</Note>}
 
       {sections.length === 0 && <><Heading>Cards</Heading><Note>None yet.</Note></>}
       {sections.map(section => (

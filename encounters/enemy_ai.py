@@ -66,6 +66,8 @@ def basic_action(map, figure):
     return 0
 
 def make_enemy_move(game_map, enemy, player, move_range=None, impassible_types=None):
+    """Move enemy toward player until it's adjacent or out of movement.
+    Returns the squares it stepped onto, in order (empty if it didn't move)."""
     if move_range is None:
         move_range = enemy.move
     if impassible_types is None:
@@ -74,7 +76,7 @@ def make_enemy_move(game_map, enemy, player, move_range=None, impassible_types=N
     # Check if enemy is already in attack range
     if chebyshev(enemy.position, player.position) <= enemy.attack_range:
         print(f"Enemy AI: {enemy.name} is already in range ({chebyshev(enemy.position, player.position)} <= {enemy.attack_range}), not moving.")
-        return
+        return []
     
     def occupied(square):
         # Enemies may path through allies, but must not end their move on another figure's square.
@@ -132,4 +134,5 @@ def make_enemy_move(game_map, enemy, player, move_range=None, impassible_types=N
 
     for square in path_to_walk:
         game_map.move_figure(enemy, square)
+    return path_to_walk
     

@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from map import Map
 from figure import FigureType
+from encounters.encounter_base import EncounterBase
 from heroes.hero import Hero
 from heroes.hero_archetypes import hero_archetypes
 from game_state_snapshot import GameStateSnapshot
@@ -71,6 +72,11 @@ try:
     ENCOUNTER_REGISTRY['across'] = EncounterAcross
 except Exception:
     pass
+try:
+    from encounters.encounter_smite import EncounterSmite
+    ENCOUNTER_REGISTRY['smite'] = EncounterSmite
+except Exception:
+    pass
 # Placeholder scaffolding for campaign fights 3 and 4 (PLACEHOLDER = True on the
 # class): playable from single-encounter mode, skipped by campaign runs until finished.
 try:
@@ -106,7 +112,7 @@ def get_encounter_display_name(encounter_id: str) -> str:
 # TABLERAID_LOG_DIR overrides it (set it to 'off' to disable files).
 DEFAULT_LOG_DIR = os.environ.get('TABLERAID_LOG_DIR') or None
 
-MAX_PARTY_SIZE = 6  # most heroes in any fight (pets like the Voidwalker don't count)
+MAX_PARTY_SIZE = EncounterBase.PARTY_SIZE  # a campaign party; each encounter can set its own PARTY_SIZE
 
 UNDO_STACK_MAX = 30  # defensive cap only; a round realistically pushes well under this
 
@@ -156,14 +162,14 @@ class GameSession:
             raise ValueError(f"Unknown hero class(es): {missing}")
         if not hero_specs:
             raise ValueError("No heroes selected")
-        if len(hero_specs) > MAX_PARTY_SIZE:
-            raise ValueError(f"At most {MAX_PARTY_SIZE} heroes can fight")
+        encounter_class = ENCOUNTER_REGISTRY[encounter_name]
+        if len(hero_specs) > encounter_class.PARTY_SIZE:
+            raise ValueError(f"At most {encounter_class.PARTY_SIZE} heroes can fight")
 
         selected_specs = [(archetype_by_name[arch], disp) for arch, disp in hero_specs]
 
         self.rng_seed = seed if seed is not None else random.SystemRandom().randrange(2 ** 32)
         random.seed(self.rng_seed)  # before the encounter is built: it shuffles its deck
-        encounter_class = ENCOUNTER_REGISTRY[encounter_name]
         if mode not in encounter_class.MODES:
             raise ValueError(f"{get_encounter_display_name(encounter_name)} has no {mode} mode")
         self.mode = mode
@@ -571,7 +577,9 @@ class GameSession:
             self.undo_stack = [self.undo_stack[0]] + self.undo_stack[-(UNDO_STACK_MAX - 1):]
 
     def get_encounters(self) -> list[dict]:
-        return [{'id': k, 'name': get_encounter_display_name(k), 'modes': list(cls.MODES)}
+        return [{'id': k, 'name': get_encounter_display_name(k), 'modes': list(cls.MODES),
+                 'party_size': cls.PARTY_SIZE, 'tutorial': cls.TUTORIAL,
+                 'suggested_party': list(cls.SUGGESTED_PARTY or [])}
                 for k, cls in ENCOUNTER_REGISTRY.items()]
 
     def get_hero_archetypes(self) -> list[str]:

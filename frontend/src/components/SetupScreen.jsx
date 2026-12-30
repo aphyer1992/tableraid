@@ -3,30 +3,34 @@ import { tip } from './Tooltip.jsx'
 import { HeroClassInfo, ItemLines, SLOT_LABEL, itemsConflict } from './Info.jsx'
 import { HelpButton, EncyclopediaButton } from './Guide.jsx'
 
-const PARTY_SIZE = 6
-
 const selectStyle = {
   padding: '4px 8px', background: '#0f3460', color: '#eee',
   border: '1px solid #333', borderRadius: 4, fontSize: 13,
 }
 
-export default function SetupScreen({ meta, onStart, onBack, error, loading }) {
-  const [encounter, setEncounter] = useState(meta.encounters[0]?.id || '')
+// tutorial: list the tutorial fights, which Single Encounter leaves out
+export default function SetupScreen({ meta, tutorial = false, onStart, onBack, error, loading }) {
+  const encounters = meta.encounters.filter(e => e.tutorial === tutorial)
+  const maxSlots = Math.max(...encounters.map(e => e.party_size))
+  const [encounter, setEncounter] = useState(encounters[0]?.id || '')
   const [encounterMode, setEncounterMode] = useState('normal')
-  // Party is an ordered list of 6 class names (may repeat)
+  // Party is an ordered list of class names (may repeat), long enough for the biggest fight
+  // listed. Only the first partySize of them are shown and sent.
   const [party, setParty] = useState(
-    Array.from({ length: PARTY_SIZE }, (_, i) => meta.heroes[i % meta.heroes.length] || meta.heroes[0])
+    Array.from({ length: maxSlots }, (_, i) => encounters[0].suggested_party[i] ?? meta.heroes[i % meta.heroes.length])
   )
   // Items equipped on each party slot: a list of item ids per slot
-  const [loadout, setLoadout] = useState(() => Array.from({ length: PARTY_SIZE }, () => []))
+  const [loadout, setLoadout] = useState(() => Array.from({ length: maxSlots }, () => []))
 
   const allItems = meta.items || []
   const itemById = Object.fromEntries(allItems.map(it => [it.id, it]))
-  const modes = meta.encounters.find(e => e.id === encounter)?.modes || ['normal']
+  const chosen = encounters.find(e => e.id === encounter)
+  const modes = chosen?.modes || ['normal']
+  const partySize = chosen?.party_size ?? maxSlots
 
   const chooseEncounter = (id) => {
     setEncounter(id)
-    const nextModes = meta.encounters.find(e => e.id === id)?.modes || ['normal']
+    const nextModes = encounters.find(e => e.id === id)?.modes || ['normal']
     if (!nextModes.includes(encounterMode)) setEncounterMode(nextModes[0])
   }
 
@@ -64,7 +68,7 @@ export default function SetupScreen({ meta, onStart, onBack, error, loading }) {
           </button>
         )}
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
-          <h2 style={{ fontSize: 18 }}>New Game</h2>
+          <h2 style={{ fontSize: 18 }}>{tutorial ? 'Tutorial' : 'New Game'}</h2>
           <div style={{ display: 'flex', gap: 6 }}>
             <HelpButton tab="heroes" label="Meet the heroes" />
             <EncyclopediaButton boss={encounter} mode={encounterMode} />
@@ -79,7 +83,7 @@ export default function SetupScreen({ meta, onStart, onBack, error, loading }) {
             onChange={e => chooseEncounter(e.target.value)}
             style={{ width: '100%', padding: '6px 8px', background: '#0f3460', color: '#eee', border: '1px solid #333', borderRadius: 4 }}
           >
-            {meta.encounters.map(enc => (
+            {encounters.map(enc => (
               <option key={enc.id} value={enc.id}>{enc.name}</option>
             ))}
           </select>
@@ -112,13 +116,13 @@ export default function SetupScreen({ meta, onStart, onBack, error, loading }) {
           </div>
         </div>
 
-        {/* Party builder — 6 slots, each a class dropdown */}
+        {/* Party builder — one class dropdown per slot */}
         <div style={{ marginBottom: 16 }}>
           <span style={{ fontSize: 13, color: '#aaa', display: 'block', marginBottom: 8 }}>
-            Party ({PARTY_SIZE} heroes) and items
+            Party ({partySize} heroes) and items
           </span>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {party.map((heroName, idx) => (
+            {party.slice(0, partySize).map((heroName, idx) => (
               <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 <div {...tip(() => <HeroClassInfo heroClass={meta.hero_classes?.find(h => h.name === heroName)} />)}
                   style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -176,7 +180,7 @@ export default function SetupScreen({ meta, onStart, onBack, error, loading }) {
         )}
 
         <button
-          onClick={() => onStart(encounter, party, encounterMode, loadout)}
+          onClick={() => onStart(encounter, party.slice(0, partySize), encounterMode, loadout.slice(0, partySize))}
           disabled={loading || !encounter}
           style={{ background: '#27ae60', color: '#fff', width: '100%', padding: '10px 0', fontSize: 15 }}
         >

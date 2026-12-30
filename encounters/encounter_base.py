@@ -10,6 +10,13 @@ class EncounterBase:
     # self.tuning[key] so normal and heroic differ only here wherever possible
     # (anything that can't be a number can branch on self.heroic instead).
     TUNING = {}
+    # Most heroes this fight takes (pets like the Voidwalker don't count).
+    PARTY_SIZE = 6
+    # A tutorial fight is played from the home screen's Tutorial, and isn't listed under
+    # Single Encounter. Leave it out of CAMPAIGN_FIGHTS.
+    TUTORIAL = False
+    # Hero classes the setup screen starts with, or None for the first few in the list.
+    SUGGESTED_PARTY = None
 
     def __init__(self, mode=NORMAL):
         self.name = "Base Encounter"
