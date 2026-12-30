@@ -655,6 +655,18 @@ def replay_seek(req: ReplaySeekRequest, session_id: str = Query(...)):
 
 _frontend_dist = os.path.join(os.path.dirname(__file__), '..', 'frontend', 'dist')
 
+
+class FrontendFiles(StaticFiles):
+    """Has browsers check for a newer page every time (a quick "not changed" when there isn't one).
+    Without this they may keep an old page after an update, which can't draw what the new engine sends.
+    Files in assets/ have a new name whenever they change, so those can be kept."""
+    def file_response(self, full_path, *args, **kwargs):
+        response = super().file_response(full_path, *args, **kwargs)
+        in_assets = os.path.basename(os.path.dirname(full_path)) == 'assets'
+        response.headers['Cache-Control'] = 'public, max-age=31536000, immutable' if in_assets else 'no-cache'
+        return response
+
+
 if os.path.isdir(_frontend_dist):
-    app.mount("/", StaticFiles(directory=_frontend_dist, html=True), name="frontend")
+    app.mount("/", FrontendFiles(directory=_frontend_dist, html=True), name="frontend")
 
