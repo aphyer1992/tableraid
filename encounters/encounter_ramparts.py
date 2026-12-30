@@ -229,7 +229,7 @@ class EncounterRamparts(EncounterBase):
         return None
 
     def is_drop(self, coords):
-        return any(f.name == DROP_NAME for f in self.map.get_square_contents(coords))
+        return any(f.is_called(DROP_NAME) for f in self.map.get_square_contents(coords))
 
     def outermost_walkable(self, y, side):
         xs = range(BOARD_WIDTH) if side == 'left' else range(BOARD_WIDTH - 1, -1, -1)
@@ -582,11 +582,11 @@ class EncounterRamparts(EncounterBase):
         if kind:
             return [ADD_CONFIGS[kind]['description'],
                     "Immune to fire, Deep Breath and the other fight effects."] + flame_note
-        if figure.name == GATE_NAME:
+        if figure.is_called(GATE_NAME):
             return ["Blocks the way until Ssevatis falls back."]
-        if figure.name == DROP_NAME:
+        if figure.is_called(DROP_NAME):
             return ["A drop off the wall. Nobody can enter it."]
-        if figure.name == FIREBALL_NAME:
+        if figure.is_called(FIREBALL_NAME):
             return [f"Lands next enemy turn: {self.tuning['fireball_damage']} Elemental damage to a hero on this square, "
                     f"{self.tuning['fireball_splash']} to heroes next to it, and leaves fire here."]
         if figure.figure_type == FigureType.BOSS:

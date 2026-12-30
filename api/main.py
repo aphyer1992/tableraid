@@ -243,6 +243,7 @@ class StartRequest(BaseModel):
     heroes: list[str]
     mode: str = 'normal'
     items: Optional[list[list[str]]] = None  # item ids per hero, same order as heroes
+    names: Optional[list[str]] = None  # what the player calls each hero, or '' to go by its class
 
 
 class ActionRequest(BaseModel):
@@ -256,6 +257,7 @@ class ActionRequest(BaseModel):
 
 class CampaignCreateRequest(BaseModel):
     roster: list[str]
+    names: Optional[list[str]] = None
 
 
 class CampaignPartyRequest(BaseModel):
@@ -277,6 +279,12 @@ class CampaignImportRequest(BaseModel):
 
 class CampaignRosterAddRequest(BaseModel):
     archetype: str
+    name: Optional[str] = None
+
+
+class CampaignRenameRequest(BaseModel):
+    hero_id: str
+    name: str
 
 
 class CampaignLootAssignRequest(BaseModel):
@@ -321,7 +329,7 @@ def start_game(req: StartRequest, session_id: str = Query(...)):
     """Start (or restart) a game with a given encounter and hero roster."""
     session = GameSession(allow_overtime=True)
     try:
-        session.start_simple(req.encounter, req.heroes, mode=req.mode, items=req.items)
+        session.start_simple(req.encounter, req.heroes, mode=req.mode, items=req.items, names=req.names)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     sessions[session_id] = session  # only once it started: a refused start keeps the old game
@@ -427,7 +435,7 @@ def campaign_open(req: CampaignOpenRequest, session_id: str = Depends(campaign_i
 def campaign_create(req: CampaignCreateRequest, session_id: str = Depends(campaign_id)):
     cs = CampaignSession()
     try:
-        cs.create(req.roster)
+        cs.create(req.roster, req.names)
     except ValueError as e:
         raise HTTPException(400, str(e))
     campaign_sessions[session_id] = cs  # a refused create keeps the old campaign
@@ -569,7 +577,20 @@ def campaign_roster_add(req: CampaignRosterAddRequest, session_id: str = Depends
     if cs is None:
         raise HTTPException(404, NO_CAMPAIGN)
     try:
-        cs.add_roster_hero(req.archetype)
+        cs.add_roster_hero(req.archetype, req.name)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return serialize_campaign_response(cs)
+
+
+@app.post("/api/campaign/roster/rename")
+@command
+def campaign_roster_rename(req: CampaignRenameRequest, session_id: str = Depends(campaign_id)):
+    cs = find_campaign(session_id)
+    if cs is None:
+        raise HTTPException(404, NO_CAMPAIGN)
+    try:
+        cs.rename_hero(req.hero_id, req.name)
     except ValueError as e:
         raise HTTPException(400, str(e))
     return serialize_campaign_response(cs)

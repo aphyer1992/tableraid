@@ -22,6 +22,8 @@ export default function SetupScreen({ meta, tutorial = false, onStart, onBack, e
   // Items equipped on each party slot: a list of item ids per slot
   const [loadout, setLoadout] = useState(() => Array.from({ length: maxSlots }, () => []))
 
+  const [names, setNames] = useState(() => Array.from({ length: maxSlots }, () => ''))
+
   const chosen = encounters.find(e => e.id === encounter)
   const modes = chosen?.modes || ['normal']
   const partySize = chosen?.party_size ?? maxSlots
@@ -39,7 +41,7 @@ export default function SetupScreen({ meta, tutorial = false, onStart, onBack, e
     }}>
       <h1 style={{ fontSize: 36, letterSpacing: 2 }}>TABLERAID</h1>
 
-      <div style={{ background: '#16213e', padding: 24, borderRadius: 8, minWidth: 380 }}>
+      <div style={{ background: '#16213e', padding: 24, borderRadius: 8, width: 560 }}>
         {onBack && (
           <button
             onClick={onBack}
@@ -104,14 +106,15 @@ export default function SetupScreen({ meta, tutorial = false, onStart, onBack, e
           </div>
         </div>
 
-        <PartyBuilder meta={meta} size={partySize} party={party} setParty={setParty} loadout={loadout} setLoadout={setLoadout} />
+        <PartyBuilder meta={meta} size={partySize} party={party} setParty={setParty} loadout={loadout} setLoadout={setLoadout}
+          names={names} setNames={setNames} />
 
         {error && (
           <div style={{ color: '#f66', fontSize: 13, marginBottom: 12 }}>{error}</div>
         )}
 
         <button
-          onClick={() => onStart(encounter, party.slice(0, partySize), encounterMode, loadout.slice(0, partySize))}
+          onClick={() => onStart(encounter, party.slice(0, partySize), encounterMode, loadout.slice(0, partySize), names.slice(0, partySize))}
           disabled={loading || !encounter}
           style={{ background: '#27ae60', color: '#fff', width: '100%', padding: '10px 0', fontSize: 15 }}
         >
@@ -122,8 +125,13 @@ export default function SetupScreen({ meta, tutorial = false, onStart, onBack, e
   )
 }
 
-// One class dropdown per slot, and the items each one uses. Shared with the two-player lobby,
-// where heroes can also be named (names, setNames).
+// What to call a hero; left blank, it goes by its class
+export const NameInput = ({ value, onChange, label = 'Name', ...rest }) => (
+  <input value={value} onChange={e => onChange(e.target.value)} placeholder="Name (optional)" aria-label={label}
+    maxLength={16} style={{ ...selectStyle, width: 130, fontSize: 12 }} {...rest} />
+)
+
+// One class dropdown per slot, and the items each one uses. Shared with the two-player lobby.
 export function PartyBuilder({ meta, size, party, setParty, loadout, setLoadout, names, setNames }) {
   const allItems = meta.items || []
   const itemById = Object.fromEntries(allItems.map(it => [it.id, it]))
@@ -165,16 +173,8 @@ export function PartyBuilder({ meta, size, party, setParty, loadout, setLoadout,
                   <option key={name} value={name}>{name}</option>
                 ))}
               </select>
-              {names && (
-                <input
-                  value={names[idx]}
-                  onChange={e => setNames(names.map((n, i) => (i === idx ? e.target.value : n)))}
-                  placeholder="Name (optional)"
-                  aria-label={`Name for hero ${idx + 1}`}
-                  maxLength={16}
-                  style={{ ...selectStyle, width: 130, fontSize: 12 }}
-                />
-              )}
+              <NameInput value={names[idx]} label={`Name for hero ${idx + 1}`}
+                onChange={name => setNames(names.map((n, i) => (i === idx ? name : n)))} />
               {allItems.length > 0 && (
                 <select
                   value=""

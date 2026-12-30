@@ -289,7 +289,7 @@ function Campaign({ meta, goTo }) {
         <li>You get two runs a week: one on Normal and one on Heroic, which is much harder. Each starts at the first fight and keeps its own
           progress.</li>
         <li>Pick up to {max_party_size} heroes from your roster and press Confirm Party. You can change the party between fights, and
-          recruit new heroes whenever you're at the campaign screen.</li>
+          recruit or rename heroes whenever you're at the campaign screen.</li>
         <li>Win, and that run moves on to the next fight. Lose or resign, and that run is over until next week. The other run isn't affected.</li>
         <li>Heroes who die are back for the next fight. Everyone starts each fight with full health and energy.</li>
         <li>The week ends when both runs are over, or when you press End Week. Both runs then go back to the first fight.</li>

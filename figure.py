@@ -60,6 +60,10 @@ class Figure:
         )
         return hero_figure
 
+    def is_called(self, name):
+        """Whether it's the enemy, marker etc. with this name. Never a hero: players can name theirs anything."""
+        return self.name == name and self.figure_type != FigureType.HERO
+
     @property
     def solid(self):
         """Takes up its square: nobody else can stop there."""

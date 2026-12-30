@@ -132,6 +132,9 @@ rather than becoming a formal base class.)
   action**; other randomness would make the re-run differ. If the result doesn't match
   the saved fingerprint (the rules changed), the fight restarts from placement.
   Settings and hosting: [HOSTING.md](HOSTING.md).
+- **Hero names**: players can name their heroes (`hero_name` in `game_session.py` tidies and
+  numbers them), so never tell figures apart by `name` alone: use `Figure.is_called`, which is
+  never true of a hero, and `hero.archetype['name']` for a hero's class.
 - **Two-player fights (`duo.py`, `DuoRoom`)**: one `GameSession` with two teams of heroes
   (`hero.team`), each with its own activation count (`Map.team_activations`). Encounters opt in
   with `DUO_MODES`; only Sa'el does so far.

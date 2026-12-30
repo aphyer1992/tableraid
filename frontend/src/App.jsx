@@ -113,11 +113,11 @@ export default function App() {
     }
   }, [])
 
-  const handleStart = useCallback(async (encounter, heroes, encounterMode = 'normal', items = null) => {
+  const handleStart = useCallback(async (encounter, heroes, encounterMode = 'normal', items = null, names = null) => {
     setError(null)
     setLoading(true)
     try {
-      const newState = await api.start(encounter, heroes, encounterMode, items)
+      const newState = await api.start(encounter, heroes, encounterMode, items, names)
       setGameState(newState)
       setMode('single_game')
     } catch (e) {
@@ -128,7 +128,7 @@ export default function App() {
   }, [])
 
   // Campaign handlers
-  const handleCampaignStart = useCallback(async (roster) => {
+  const handleCampaignStart = useCallback(async (roster, names) => {
     setError(null)
     setLoading(true)
     try {
@@ -137,7 +137,7 @@ export default function App() {
       const phase = applyCampaignOpen(current)
       if (phase && phase !== 'finished' && !window.confirm(
         `You have a campaign in Week ${current.campaign.week}. Starting a new one replaces it for good. Continue?`)) return
-      const cs = await api.campaignCreate(roster)
+      const cs = await api.campaignCreate(roster, names)
       setCampaignState(cs)
       setMode('campaign_hub')
     } catch (e) {
@@ -173,7 +173,9 @@ export default function App() {
       } else if (actionName === 'loot_assign') {
         cs = await api.campaignLootAssign(payload.assignments)
       } else if (actionName === 'add_hero') {
-        cs = await api.campaignRosterAdd(payload.archetype)
+        cs = await api.campaignRosterAdd(payload.archetype, payload.name)
+      } else if (actionName === 'rename') {
+        cs = await api.campaignRosterRename(payload.hero_id, payload.name)
       } else if (actionName === 'farm') {
         cs = await api.campaignFightFarm(payload.mode)
       } else if (actionName === 'end_week') {

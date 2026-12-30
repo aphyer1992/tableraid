@@ -597,18 +597,18 @@ class EncounterDarkstar(EncounterBase):
             return ["Each enemy turn: Shooting Stars fly, then he moves toward the nearest hero and attacks, then his card (shown on "
                     "the right) takes effect.",
                     f"Event Horizon: Radius {self.radius(figure)}. He heals {t['devour_heal']} HP for each star it swallows."]
-        if figure.name == BLACK_HOLE:
+        if figure.is_called(BLACK_HOLE):
             return [f"Event Horizon: Radius {self.radius(figure)}. " + self._hole_text()]
-        if figure.name == FALLING_STAR:
+        if figure.is_called(FALLING_STAR):
             return ["Never moves by itself, and heroes can stand on it. Destroy it before an Event Horizon reaches it, or all heroes "
                     f"take {t['falling_damage']} Elemental damage."]
-        if figure.name == SHOOTING_STAR:
+        if figure.is_called(SHOOTING_STAR):
             return [f"Moves {t['star_move']} along the arrow before Darkstar acts. Can't be targeted. Stop on its square to bounce it "
                     f"where you like, at the cost of Burning {t['burn']}."]
-        if figure.name == FORMING_HOLE:
+        if figure.is_called(FORMING_HOLE):
             return [f"A Black Hole opens here at the end of the coming enemy turn. A hero still on this square takes {t['hole_damage']} "
                     "Physical damage right away. Move away!"]
-        if figure.name == INCOMING_FLARE:
+        if figure.is_called(INCOMING_FLARE):
             return [f"Goes off at the end of the coming enemy turn: {t['flare_damage']} Elemental damage to a hero on this square, and "
                     f"every hero within Range 1 (this square included) becomes Burning {t['burn']}."]
         return []

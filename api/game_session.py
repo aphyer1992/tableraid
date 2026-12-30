@@ -28,21 +28,29 @@ from game_log import attach_game_log, logged_action
 MAX_HERO_NAME = 16
 
 
+def hero_name(custom: str, archetype: str, taken) -> str:
+    """What to call a hero: the name the player chose, tidied, or its class if that's blank. Everything
+    refers to a hero by name, so one that's already in `taken` gets a number ('Mage 2')."""
+    custom = ' '.join(word for word in (custom or '').split() if word.isprintable())[:MAX_HERO_NAME].strip()
+    base = name = custom or archetype
+    taken = {t.casefold() for t in taken}
+    number = 1
+    while name.casefold() in taken:
+        number += 1
+        name = f'{base} {number}'
+    return name
+
+
 def _resolve_display_names(archetype_names: list[str], custom_names: list[str] = None) -> list[tuple[str, str]]:
-    """Auto-number duplicate archetypes: ['Mage','Rogue','Mage'] → [('Mage','Mage'),('Rogue','Rogue'),('Mage','Mage 2')]
-    custom_names, if given, has a name the player chose for each hero, or '' to go by its class.
-    Everything refers to a hero by name, so chosen names that clash are numbered too."""
-    taken = set()
+    """Name a party: ['Mage','Rogue','Mage'] → [('Mage','Mage'),('Rogue','Rogue'),('Mage','Mage 2')]
+    custom_names, if given, has the name the player chose for each hero, or ''."""
+    if custom_names is None:
+        custom_names = [''] * len(archetype_names)
+    if len(custom_names) != len(archetype_names):
+        raise ValueError("Need one name per hero (it can be blank)")
     result = []
-    for archetype, custom in zip(archetype_names, custom_names or [''] * len(archetype_names)):
-        custom = ' '.join(c for c in (custom or '').split() if c.isprintable())[:MAX_HERO_NAME].strip()
-        base = name = custom or archetype
-        number = 1
-        while name.casefold() in taken:
-            number += 1
-            name = f'{base} {number}'
-        taken.add(name.casefold())
-        result.append((archetype, name))
+    for archetype, custom in zip(archetype_names, custom_names):
+        result.append((archetype, hero_name(custom, archetype, [name for _, name in result])))
     return result
 
 def _with_pets(heroes: list[Hero]) -> list[Hero]:

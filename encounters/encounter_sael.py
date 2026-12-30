@@ -206,19 +206,19 @@ class EncounterSael(EncounterBase):
                     "on the right, and the blizzard moves again.",
                     "Unless her card changes it, her basic action is part of it: she moves toward the nearest hero and attacks.",
                     *([self._tail_lash_text()] if self.tuning['tail_lash'] else [])]
-        if figure.name == 'Blizzard':
+        if figure.is_called('Blizzard'):
             return [f"Moves one square clockwise twice each enemy turn, before and after Sa'el acts. Each time, it deals "
                     f"{BLIZZARD_DAMAGE} Elemental damage to every hero within Range {self.tuning['blizzard_radius']}."]
-        if figure.name == 'Frost Elemental':
+        if figure.is_called('Frost Elemental'):
             return ["Acts before Sa'el each enemy turn: moves toward the nearest hero and attacks."]
-        if figure.name == 'Frost Tomb':
+        if figure.is_called('Frost Tomb'):
             return [f"There's a hero trapped inside. Destroy the tomb to free them. Until then they take {FROST_TOMB_DAMAGE} "
                     f"Elemental damage at the start of every hero turn and enemy turn."]
-        if figure.name == 'Incoming Ice':
+        if figure.is_called('Incoming Ice'):
             (p, e), (adj_p, adj_e) = ICE_COLLAPSE_DIRECT, ICE_COLLAPSE_ADJACENT
             return [f"Ice falls here at the start of the next enemy turn: {p} Physical + {e} Elemental damage to a hero on this "
                     f"square, {adj_p} Physical + {adj_e} Elemental to heroes next to it. Then the square is blocked. Move away!"]
-        if figure.name == 'ICEFALL':
+        if figure.is_called('ICEFALL'):
             return ["Fallen ice. Nobody can move through it."]
         if figure.get_effect('entombed'):
             return ["Trapped in a Frost Tomb: can't activate. Can be healed, but enemies can't target them."]

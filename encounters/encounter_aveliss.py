@@ -46,7 +46,7 @@ def _is_aveliss(source):
 
 def consort_true_damage_listener(figure, roll_data, damage_source=None, **kwargs):
     """A Doomed Consort gets no defense against Aveliss: every die she rolls at it lands."""
-    if figure.name == CONSORT_NAME and _is_aveliss(damage_source):
+    if figure.is_called(CONSORT_NAME) and _is_aveliss(damage_source):
         roll_data['value'] = 0  # a defense roll blocks on roll >= defense, so 0 never blocks
 
 
@@ -202,7 +202,7 @@ class EncounterAveliss(EncounterBase):
                 hero.add_effect('aveliss_threat_drop', None, overwrite=True)
 
     def _consort_death_listener(self, figure, **kwargs):
-        if figure.name != CONSORT_NAME:
+        if not figure.is_called(CONSORT_NAME):
             return
         if self.enraged:
             self.enraged = False
@@ -270,7 +270,7 @@ class EncounterAveliss(EncounterBase):
             attacks = 1 + (self.tuning['enrage_extra_attacks'] if self.enraged else 0)
             return [f"Each enemy turn: her Death Bolt lands, the Consorts act, she plays the card shown on the right, moves "
                     f"toward the nearest hero and attacks{f' {attacks} times' if attacks > 1 else ''}, then aims another Death Bolt."]
-        if figure.name == CONSORT_NAME:
+        if figure.is_called(CONSORT_NAME):
             return ["Moves toward the nearest hero and attacks. Aveliss's own damage to it ignores its defenses, and it can "
                     "block her Death Bolt.", "Killing one ends her Enrage."]
         return []

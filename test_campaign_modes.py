@@ -339,6 +339,48 @@ def test_save_round_trip_and_old_saves():
     print("✓ test_save_round_trip_and_old_saves")
 
 
+def test_hero_names():
+    cs = CampaignSession()
+    cs.create(['Priest', 'Warlock', 'Warrior', 'Priest'], ['Healbot', '', '', 'healbot'])
+    names = lambda: [r['display_name'] for r in cs.roster]
+    assert names() == ['Healbot', 'Warlock', 'Warrior', 'healbot 2']
+    cs.add_roster_hero('Mage', ' Pyro ')
+    cs.add_roster_hero('Warrior')
+    assert names()[-2:] == ['Pyro', 'Warrior 2']
+    cs.rename_hero(cs.roster[2]['hero_id'], 'Fire')
+    cs.rename_hero(cs.roster[5]['hero_id'], '')  # back to its class, which is free now
+    cs.rename_hero(cs.roster[4]['hero_id'], 'Pyro')  # its own name isn't taken
+    assert names() == ['Healbot', 'Warlock', 'Fire', 'healbot 2', 'Pyro', 'Warrior']
+    assert [r['display_name'] for r in CampaignSession.from_save(cs.export_save()).roster] == names()
+    # A pet's name can't be used in the same fight, and saying so leaves the campaign as it was
+    cs.rename_hero(cs.roster[0]['hero_id'], 'Voidwalker')
+    cs.select_party([r['hero_id'] for r in cs.roster])
+    try:
+        cs.start_fight(NORMAL)
+        assert False
+    except ValueError as e:
+        assert "pet's name" in str(e) and cs.phase == 'hub'
+    cs.rename_hero(cs.roster[0]['hero_id'], 'Healbot')
+    cs.start_fight(NORMAL)
+    assert [h.name for h in cs.current_fight.heroes if not h.is_pet] == names()
+    try:
+        cs.rename_hero(cs.roster[0]['hero_id'], 'Nope')
+        assert False
+    except ValueError:
+        pass
+    print("✓ test_hero_names")
+
+
+def test_a_hero_can_share_an_enemys_name():
+    s = GameSession()
+    s.start_simple('smite', ['Warrior', 'Paladin', 'Priest', 'Mage'], names=['', '', '', 'Fire'])
+    place_all(s)
+    mage = next(h for h in s.heroes if h.name == 'Fire').figure
+    assert s.map.encounter.fire_at(mage.position) is None and not s.map.get_figures_by_name('Fire')
+    assert not s.map.encounter.get_figure_notes(mage)
+    print("✓ test_a_hero_can_share_an_enemys_name")
+
+
 if __name__ == "__main__":
     test_heroic_tuning()
     test_heroic_hellfire_explosion()
@@ -350,4 +392,6 @@ if __name__ == "__main__":
     test_milestone_loot_rolls()
     test_farming()
     test_save_round_trip_and_old_saves()
+    test_hero_names()
+    test_a_hero_can_share_an_enemys_name()
     print("\n🎉 All campaign mode tests passed!")

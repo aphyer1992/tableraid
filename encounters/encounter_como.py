@@ -248,9 +248,9 @@ class EncounterComo(EncounterBase):
                     f"{self.tuning['meteors_per_round']} more at random heroes.",
                     f"He changes form after {swap_in} more card{'' if swap_in == 1 else 's'}, which changes his attack and defenses.",
                     lava_heal]
-        if figure.name == 'Doomguard':
+        if figure.is_called('Doomguard'):
             return ["Acts first each enemy turn: moves toward the nearest hero and attacks.", lava_heal]
-        if figure.name == 'Incoming Meteor':
+        if figure.is_called('Incoming Meteor'):
             notes = ["Lands next enemy turn. " + METEOR_TEXT]
             if self.spawn_doomguard_on_meteor:
                 notes.append("The first meteor to land also brings a Doomguard.")

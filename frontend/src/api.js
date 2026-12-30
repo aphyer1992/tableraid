@@ -40,14 +40,14 @@ export const api = {
   getMeta: () => request('/meta'),
   getState: () => request('/state'),
   // mode: 'normal' | 'heroic'; items: one list of item ids per hero (same order as heroes)
-  start: (encounter, heroes, mode = 'normal', items = null) =>
-    request('/start', { method: 'POST', body: JSON.stringify({ encounter, heroes, mode, items }) }),
+  start: (encounter, heroes, mode = 'normal', items = null, names = null) =>
+    request('/start', { method: 'POST', body: JSON.stringify({ encounter, heroes, mode, items, names }) }),
   action: (type, extra = {}) =>
     request('/action', { method: 'POST', body: JSON.stringify({ type, ...extra }) }),
 
   // Campaign
-  campaignCreate: (roster) =>
-    request('/campaign/create', { method: 'POST', body: JSON.stringify({ roster }) }),
+  campaignCreate: (roster, names) =>
+    request('/campaign/create', { method: 'POST', body: JSON.stringify({ roster, names }) }),
   campaignState: () => request('/campaign/state'),
   // Who is playing ({ player: { name } | null }) and their campaign, if any
   campaignOpen: (use_tab_campaign = false) =>
@@ -69,8 +69,10 @@ export const api = {
     request('/campaign/loot/assign', { method: 'POST', body: JSON.stringify({ assignments }) }),
   campaignFightResign: () =>
     request('/campaign/fight/resign', { method: 'POST', body: JSON.stringify({}) }),
-  campaignRosterAdd: (archetype) =>
-    request('/campaign/roster/add', { method: 'POST', body: JSON.stringify({ archetype }) }),
+  campaignRosterAdd: (archetype, name) =>
+    request('/campaign/roster/add', { method: 'POST', body: JSON.stringify({ archetype, name }) }),
+  campaignRosterRename: (hero_id, name) =>
+    request('/campaign/roster/rename', { method: 'POST', body: JSON.stringify({ hero_id, name }) }),
   campaignExport: () => request('/campaign/export'),
   campaignImport: (save_string) =>
     request('/campaign/import', { method: 'POST', body: JSON.stringify({ save_string }) }),

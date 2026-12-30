@@ -92,7 +92,7 @@ def como_aim_meteor(map, encounter):
     heroes_without_meteors = []
     for hero in target_heroes:
         figures_at_position = map.get_square_contents(hero.position)
-        has_meteor = any(fig.name == "Incoming Meteor" for fig in figures_at_position)
+        has_meteor = any(fig.is_called("Incoming Meteor") for fig in figures_at_position)
         if not has_meteor:
             heroes_without_meteors.append(hero)
     

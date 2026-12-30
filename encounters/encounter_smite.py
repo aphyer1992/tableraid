@@ -111,7 +111,7 @@ class EncounterSmite(EncounterBase):
 
     def fire_at(self, coords):
         """The Fire on a square, or None."""
-        return next((f for f in self.map.get_square_contents(coords) if f.name == FIRE_NAME), None)
+        return next((f for f in self.map.get_square_contents(coords) if f.is_called(FIRE_NAME)), None)
 
     def _burn(self, figure, fires):
         """Damage from the Fires in `fires` (a list, one entry per time it burns; None = no fire)."""
@@ -207,9 +207,9 @@ class EncounterSmite(EncounterBase):
             return [f"Holding: {self.weapon_cards[self.weapon]['name']}.",
                     f"Each enemy turn he moves toward the nearest hero and attacks. Every {t['stomp_every']} rounds he "
                     "War Stomps instead, then switches weapon."]
-        if figure.name == FIREBOMB_NAME:
+        if figure.is_called(FIREBOMB_NAME):
             return [f"Lands next enemy turn: {t['bomb_direct']} Elemental damage to a hero on this square, "
                     f"{t['bomb_splash']} to heroes next to it, and leaves Fire on all of those squares."]
-        if figure.name == FIRE_NAME:
+        if figure.is_called(FIRE_NAME):
             return [self.fire_text]
         return []

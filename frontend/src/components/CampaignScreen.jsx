@@ -3,6 +3,7 @@ import { api } from '../api.js'
 import { tip } from './Tooltip.jsx'
 import { HeroClassInfo, ItemLines, SLOT_LABEL, itemsConflict } from './Info.jsx'
 import { HelpButton, EncyclopediaButton } from './Guide.jsx'
+import { NameInput } from './SetupScreen.jsx'
 
 export default function CampaignScreen({ campaignState, onAction, onFightStart, onHome, signedIn, availableHeroes, heroClasses, error, loading }) {
   const { campaign } = campaignState
@@ -117,8 +118,12 @@ function RunTrack({ run }) {
   )
 }
 
+const renameButton = { background: '#2c3e50', color: '#ccc', fontSize: 11, padding: '2px 8px', borderRadius: 3 }
+
 function HubPanel({ roster, weekParty, maxParty, runs, onAction, onFightStart, availableHeroes, heroClasses, loading }) {
   const [selectedIds, setSelectedIds] = useState(new Set(weekParty))
+  const [recruitName, setRecruitName] = useState('')
+  const [renaming, setRenaming] = useState(null) // { hero_id, name } while typing a new name
   const [recruitArchetype, setRecruitArchetype] = useState(availableHeroes[0] || '')
 
   const toggle = (id) => setSelectedIds(prev => {
@@ -127,6 +132,11 @@ function HubPanel({ roster, weekParty, maxParty, runs, onAction, onFightStart, a
     else if (next.size < maxParty) next.add(id)
     return next
   })
+
+  const saveName = () => {
+    onAction('rename', renaming)
+    setRenaming(null)
+  }
 
   const partyConfirmed = weekParty.length > 0
   const selectionChanged = selectedIds.size !== weekParty.length ||
@@ -153,8 +163,29 @@ function HubPanel({ roster, weekParty, maxParty, runs, onAction, onFightStart, a
                 {...tip(() => <HeroClassInfo heroClass={heroClasses.find(h => h.name === r.archetype)} items={r.loot.filter(it => it.active)} />)}
                 style={{ display: 'flex', alignItems: 'center', gap: 12 }}
               >
-                <span style={{ fontWeight: 700, minWidth: 90, color: selected ? '#f1c40f' : '#eee' }}>{r.display_name}</span>
+                {renaming?.hero_id === r.hero_id ? (
+                  <span onClick={e => e.stopPropagation()} style={{ display: 'flex', gap: 6 }}>
+                    <NameInput value={renaming.name} autoFocus placeholder={r.archetype} label={`New name for ${r.display_name}`}
+                      onChange={name => setRenaming({ ...renaming, name })}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') saveName()
+                        if (e.key === 'Escape') setRenaming(null)
+                      }} />
+                    <button onClick={saveName} disabled={loading} style={renameButton}>Save</button>
+                    <button onClick={() => setRenaming(null)} style={renameButton}>Cancel</button>
+                  </span>
+                ) : (
+                  <span style={{ fontWeight: 700, minWidth: 90, color: selected ? '#f1c40f' : '#eee' }}>{r.display_name}</span>
+                )}
                 <span style={{ fontSize: 11, color: '#666' }}>({r.archetype})</span>
+                {renaming?.hero_id !== r.hero_id && (
+                  <button
+                    onClick={e => { e.stopPropagation(); setRenaming({ hero_id: r.hero_id, name: r.display_name }) }}
+                    style={{ ...renameButton, marginLeft: 'auto' }}
+                  >
+                    Rename
+                  </button>
+                )}
               </div>
               <HeroItems hero={r} loading={loading} onEquip={(item) => onAction('equip', { hero_id: r.hero_id, item_id: item.id })} />
             </div>
@@ -174,8 +205,9 @@ function HubPanel({ roster, weekParty, maxParty, runs, onAction, onFightStart, a
           >
             {availableHeroes.map(h => <option key={h} value={h}>{h}</option>)}
           </select>
+          <NameInput value={recruitName} onChange={setRecruitName} label="Name for the new hero" disabled={loading} />
           <button
-            onClick={() => onAction('add_hero', { archetype: recruitArchetype })}
+            onClick={() => { onAction('add_hero', { archetype: recruitArchetype, name: recruitName }); setRecruitName('') }}
             disabled={loading}
             style={{ background: '#1a5276', color: '#fff', border: 'none', borderRadius: 4, padding: '6px 14px', fontSize: 13, cursor: 'pointer', opacity: loading ? 0.5 : 1, whiteSpace: 'nowrap' }}
           >

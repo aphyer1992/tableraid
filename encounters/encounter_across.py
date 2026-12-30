@@ -312,7 +312,7 @@ class EncounterAcross(EncounterBase):
         if kind == CharrMinionType.SCOUT.value:
             return [f"Runs to the {figure.get_effect('scout_direction')} edge of the board without attacking. If it gets there, "
                     f"it marks a hero and another Scout appears."]
-        if figure.name == 'Firestorm Marker':
+        if figure.is_called('Firestorm Marker'):
             return ["Explodes at the start of the next enemy turn, hurting heroes on this square and next to it. Move away!"]
         notes = []
         if figure.get_effect('marked'):

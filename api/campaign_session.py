@@ -12,7 +12,7 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from api.game_session import GameSession, _resolve_display_names, ENCOUNTER_REGISTRY, OVERTIME_MILESTONE_STEP, MAX_PARTY_SIZE
+from api.game_session import GameSession, _resolve_display_names, hero_name, ENCOUNTER_REGISTRY, OVERTIME_MILESTONE_STEP, MAX_PARTY_SIZE
 from figure import FigureType
 from items import active_item_ids
 
@@ -146,8 +146,8 @@ class CampaignSession:
     # Campaign setup
     # -------------------------------------------------------------------------
 
-    def create(self, roster_archetypes: list[str]):
-        """Build roster from archetype names. Duplicates auto-numbered."""
+    def create(self, roster_archetypes: list[str], names: list[str] = None):
+        """Build roster from archetype names. names: what to call them, see _resolve_display_names."""
         from heroes.hero_archetypes import hero_archetypes
         valid = {a['name'] for a in hero_archetypes}
         invalid = [a for a in roster_archetypes if a not in valid]
@@ -156,7 +156,7 @@ class CampaignSession:
         if not roster_archetypes:
             raise ValueError("Roster must have at least one hero")
 
-        specs = _resolve_display_names(roster_archetypes)
+        specs = _resolve_display_names(roster_archetypes, names)
         self.roster = [
             {'hero_id': str(uuid.uuid4()), 'archetype': arch, 'display_name': disp, 'loot': []}
             for arch, disp in specs
@@ -415,7 +415,7 @@ class CampaignSession:
     # Roster management
     # -------------------------------------------------------------------------
 
-    def add_roster_hero(self, archetype: str):
+    def add_roster_hero(self, archetype: str, name: str = None):
         """Add a new hero to the roster at the hub between weeks."""
         if self.phase != 'hub':
             raise ValueError("Can only add heroes at the hub")
@@ -423,12 +423,7 @@ class CampaignSession:
         valid = {a['name'] for a in hero_archetypes}
         if archetype not in valid:
             raise ValueError(f"Unknown hero archetype: {archetype}")
-        existing_display = {r['display_name'] for r in self.roster}
-        candidate = archetype
-        n = 1
-        while candidate in existing_display:
-            n += 1
-            candidate = f"{archetype} {n}"
+        candidate = hero_name(name, archetype, [r['display_name'] for r in self.roster])
         self.roster.append({
             'hero_id': str(uuid.uuid4()),
             'archetype': archetype,
@@ -436,6 +431,19 @@ class CampaignSession:
             'loot': [],
         })
         self.log.append(f"Added {candidate} to roster.")
+
+    def rename_hero(self, hero_id: str, name: str):
+        """Call a roster hero something else; blank goes back to its class."""
+        if self.phase != 'hub':
+            raise ValueError("Heroes can only be renamed at the hub")
+        entry = next((r for r in self.roster if r['hero_id'] == hero_id), None)
+        if entry is None:
+            raise ValueError(f"Unknown hero id: {hero_id}")
+        before = entry['display_name']
+        entry['display_name'] = hero_name(name, entry['archetype'],
+                                          [r['display_name'] for r in self.roster if r is not entry])
+        if entry['display_name'] != before:
+            self.log.append(f"{before} is now called {entry['display_name']}.")
 
     # -------------------------------------------------------------------------
     # Save / Load
