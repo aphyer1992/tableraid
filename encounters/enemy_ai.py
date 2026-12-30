@@ -81,7 +81,7 @@ def make_enemy_move(game_map, enemy, player, move_range=None, impassible_types=N
     def occupied(square):
         # Enemies may path through allies, but must not end their move on another figure's square.
         return square != enemy.position and any(
-            f is not enemy and f.figure_type != FigureType.MARKER
+            f is not enemy and f.solid
             for f in game_map.get_square_contents(square))
 
     # Get all adjacent squares to the player, preferring ones nobody else is standing on

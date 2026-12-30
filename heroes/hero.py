@@ -69,7 +69,7 @@ class Hero:
         valid_destinations = {}
         for coords, info in path_info.items():
             square_contents = self.map.get_square_contents(coords)
-            blocking_figures = [f for f in square_contents if f.figure_type != FigureType.MARKER]
+            blocking_figures = [f for f in square_contents if f.solid]
             if not blocking_figures:
                 valid_destinations[coords] = info
         

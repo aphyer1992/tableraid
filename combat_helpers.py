@@ -5,6 +5,12 @@ from figure import FigureType
 from game_targeting import TargetingContext
 
 
+def targets_by_square(targets):
+    """{square: target} for a player's choice of target. Where several share a square (Falling
+    Stars), the one with the least health left."""
+    return {t.position: t for t in sorted(targets, key=lambda t: -t.current_health)}
+
+
 def aoe_attack(attacker, ui_or_map, range, physical_damage=0, elemental_damage=0, 
                target_type=None, after_attack_callback=None):
     """Execute an attack against all valid targets within range

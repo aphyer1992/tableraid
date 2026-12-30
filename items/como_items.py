@@ -141,7 +141,7 @@ def straight_line_destinations(figure, distance):
             if coords == start:
                 continue
             # Can pass through allies, but not end on anything solid
-            if any(f.figure_type != FigureType.MARKER for f in fight_map.get_square_contents(coords)):
+            if any(f.solid for f in fight_map.get_square_contents(coords)):
                 continue
             destinations[coords] = info
     return destinations

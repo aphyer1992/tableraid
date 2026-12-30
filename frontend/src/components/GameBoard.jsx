@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import Cell from './Cell.jsx'
+import BoardOverlay from './BoardOverlay.jsx'
 import { PlaybackOverlay } from '../playback.jsx'
 
 const CELL_SIZE = 60
@@ -28,7 +29,8 @@ export default function GameBoard({ mapData, validCoords, pendingType, onCellCli
   // Cell highlights are computed encounter-side and cover everything from
   // static terrain coloring to a moving hazard's danger zone and next-move
   // preview. "ground" replaces a cell's base color; "zone" tints it with a
-  // translucent overlay; "icon" overlays a fading preview image.
+  // translucent overlay; "icon" overlays a fading preview image. BoardOverlay draws the
+  // "ring" and "arrow" ones.
   const groundColors = {}
   const zoneColors = {}
   const cellIcons = {}
@@ -160,6 +162,7 @@ export default function GameBoard({ mapData, validCoords, pendingType, onCellCli
       : undefined}>
     <div style={{ border: '2px solid #444', display: 'inline-block', position: 'relative', verticalAlign: 'top' }}>
       {rows}
+      <BoardOverlay highlights={cell_highlights} width={width} height={height} cellSize={CELL_SIZE} />
       {boardSprites.map((s, i) => {
         const { x, y } = s.coords[0]
         return renderSprite(s, `sprite-${i}`, x * CELL_SIZE, (height - y - (s.h ?? 1)) * CELL_SIZE)

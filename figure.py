@@ -13,7 +13,7 @@ class FigureType(Enum):
 
 
 class Figure:
-    def __init__(self, name, figure_type, health=None, physical_def=0, elemental_def=0, move=0, physical_dmg=0, elemental_dmg=0, attack_range=1, fixed_representation=None, cell_color=None, icon=None, hazard_damage=0, attack_color=None):
+    def __init__(self, name, figure_type, health=None, physical_def=0, elemental_def=0, move=0, physical_dmg=0, elemental_dmg=0, attack_range=1, fixed_representation=None, cell_color=None, icon=None, hazard_damage=0, attack_color=None, shares_square=False):
         self.name = name
         self.figure_type = figure_type
         self.max_health = health if health is not None else 1
@@ -25,6 +25,7 @@ class Figure:
         self.elemental_dmg = elemental_dmg
         self.attack_range = attack_range
         self.hazard_damage = hazard_damage  # Elemental damage taken when moving through this square
+        self.shares_square = shares_square  # others can move through and stand on its square (Falling Stars)
         self.impassible_types = [FigureType.OBSTACLE]
         if self.figure_type in [FigureType.BOSS, FigureType.MINION]:
             self.impassible_types.append(FigureType.HERO)
@@ -55,6 +56,15 @@ class Figure:
             attack_color=hero_archetype.get('attack_color'),
         )
         return hero_figure
+
+    @property
+    def solid(self):
+        """Takes up its square: nobody else can stop there."""
+        return self.figure_type != FigureType.MARKER and not self.shares_square
+
+    def blocks(self, impassible_types):
+        """Whether it's in the way of a figure that can't pass through `impassible_types`."""
+        return self.figure_type in impassible_types and not self.shares_square
 
     @property
     def position(self):

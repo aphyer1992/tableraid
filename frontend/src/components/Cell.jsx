@@ -36,6 +36,7 @@ const VALID_COLORS = {
   hero_move: 'rgba(80,220,100,0.55)',
   hero_attack: 'rgba(240,60,60,0.55)',
   choose_friendly_target: 'rgba(80,220,100,0.55)',
+  bounce: 'rgba(255,220,100,0.45)',
   default: 'rgba(100,180,255,0.45)',
 }
 
@@ -176,9 +177,9 @@ export default function Cell({ x, y, figures, isValid, pendingType, specialColor
                     zIndex: 2,
                   }}
                 />
-                {terrainFigures.map(terrain => (
+                {terrainFigures.length > 0 && <div style={{ display: 'flex', marginTop: -6, position: 'relative', zIndex: 1 }}>{terrainFigures.map(terrain => (
                   <img
-                    key={terrain.name}
+                    key={terrain.id}
                     src={`/images/${iconFor(terrain)}.png`}
                     alt={terrain.name}
                     style={{
@@ -186,14 +187,11 @@ export default function Cell({ x, y, figures, isValid, pendingType, specialColor
                       height: 18,
                       borderRadius: '50%',
                       display: 'block',
-                      position: 'relative',
-                      zIndex: 1,
-                      marginTop: -6,
                       opacity: 0.9,
                       border: '1px solid rgba(255,255,255,0.35)',
                     }}
                   />
-                ))}
+                ))}</div>}
                 {mainFigure.show_health && mainFigure.max_health > 0 && (
                   <HealthBar current={mainFigure.current_health} max={mainFigure.max_health} />
                 )}

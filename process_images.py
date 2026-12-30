@@ -45,6 +45,8 @@ HERO_NAMES = [
     "aveliss", "consort", "death_bolt",
     # Mr. Smite (tutorial)
     "smite",
+    # Darkstar (experimental)
+    "darkstar", "black_hole", "shooting_star", "falling_star", "solar_flare",
     # Sa'el / Comorragh markers
     "frost_tomb", "ice_marker", "meteor_marker",
     # Across the Wall

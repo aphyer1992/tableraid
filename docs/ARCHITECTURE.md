@@ -77,6 +77,13 @@ rather than becoming a formal base class.)
   single fight, started through `/api/start`. The page lists it under Tutorial instead
   of Single Encounter, using `party_size`, `tutorial` and `suggested_party` from
   `/api/meta`. It's kept out of `CAMPAIGN_FIGHTS`, so it never affects a campaign.
+- **Experimental fights**: `EXPERIMENTAL = True` (Darkstar) is the same, but listed under
+  Single Encounter in a group of its own.
+- **Pausing the enemy turn**: an effect that asks the player something halfway through the
+  enemy turn (Darkstar's Shooting Stars) keeps the rest of the turn as a list of steps and
+  sets `encounter.turn_paused`. `Map.execute_boss_turn` then stops before the end-of-turn
+  events, and the encounter calls `Map.finish_boss_turn()` once the steps are done. An effect
+  that asks at the very end of the turn (Visage of Terror) doesn't need this.
 - **`campaign_session.py` — `CampaignSession`**: the persistent layer above a
   single fight. Holds `roster` (list of hero dicts with `hero_id`,
   `archetype`, `display_name`, `loot`), `week`, and `phase` (`hub` / `fight` /

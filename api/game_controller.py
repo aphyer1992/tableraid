@@ -11,6 +11,7 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import combat_trace
+from combat_helpers import targets_by_square
 from figure import FigureType
 from coords import Coords
 from game_events import GameEvent
@@ -108,7 +109,7 @@ class GameController:
         if not targets:
             return
 
-        targets_dict = {t.position: t for t in targets}
+        targets_dict = targets_by_square(targets)
 
         trace_color = combat_trace.current_color()  # the casting ability's colour, for when this resolves
         def _resolve(coords_obj):

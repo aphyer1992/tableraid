@@ -3,7 +3,7 @@ from figure import FigureType
 from game_conditions import Condition
 from game_targeting import TargetingContext
 from game_events import GameEvent
-from combat_helpers import aoe_attack
+from combat_helpers import aoe_attack, targets_by_square
 from event_helpers import modify_stat_temporarily
 
 def warrior_taunt(figure, energy_spent, ui=None):
@@ -181,7 +181,7 @@ def _enemy_targets_in_range(figure, rng):
 def _attack_with_followup(figure, ui, rng, physical, elemental, followup=None):
     """Pick an enemy within `rng` and attack it; then followup(target, target_pos, dmg_dealt).
     Like ui.hero_attack, but remembers where the target stood (it may die from the hit)."""
-    targets = {t.position: t for t in _enemy_targets_in_range(figure, rng)}
+    targets = targets_by_square(_enemy_targets_in_range(figure, rng))
     if not targets:
         return
     trace_color = combat_trace.current_color()  # the casting ability's colour, for when this resolves
@@ -259,7 +259,7 @@ def _dead_pets(hero):
 def _empty_adjacent_squares(figure):
     squares = []
     for c in figure.map.get_horver_neighbors(figure.position) + figure.map.get_diag_neighbors(figure.position):
-        if not [f for f in figure.map.get_square_contents(c) if f.figure_type != FigureType.MARKER]:
+        if not [f for f in figure.map.get_square_contents(c) if f.solid]:
             squares.append(c)
     return squares
 

@@ -83,9 +83,16 @@ export default function SetupScreen({ meta, tutorial = false, onStart, onBack, e
             onChange={e => chooseEncounter(e.target.value)}
             style={{ width: '100%', padding: '6px 8px', background: '#0f3460', color: '#eee', border: '1px solid #333', borderRadius: 4 }}
           >
-            {encounters.map(enc => (
+            {encounters.filter(e => !e.experimental).map(enc => (
               <option key={enc.id} value={enc.id}>{enc.name}</option>
             ))}
+            {encounters.some(e => e.experimental) && (
+              <optgroup label="Experimental (not in the campaign)">
+                {encounters.filter(e => e.experimental).map(enc => (
+                  <option key={enc.id} value={enc.id}>{enc.name}</option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </label>
 

@@ -15,6 +15,12 @@ class EncounterBase:
     # A tutorial fight is played from the home screen's Tutorial, and isn't listed under
     # Single Encounter. Leave it out of CAMPAIGN_FIGHTS.
     TUTORIAL = False
+    # Trying an idea out: playable from Single Encounter in a group of its own, and marked as
+    # unfinished in the encyclopedia. Leave it out of CAMPAIGN_FIGHTS.
+    EXPERIMENTAL = False
+    # True while perform_boss_turn has stopped halfway for a player's choice. The encounter then
+    # calls map.finish_boss_turn() when it has done the rest.
+    turn_paused = False
     # Hero classes the setup screen starts with, or None for the first few in the list.
     SUGGESTED_PARTY = None
 
@@ -29,6 +35,9 @@ class EncounterBase:
     @property
     def heroic(self):
         return getattr(self, 'mode', NORMAL) == HEROIC
+
+    def on_choice_resolved(self):
+        """Called after the player has answered or declined a choice, whoever asked for it."""
 
     def get_boss_display_info(self):
         """
@@ -93,6 +102,11 @@ class EncounterBase:
               Translucent overlay, e.g. a hazard's current danger area.
           {'kind': 'icon', 'coords': [Coords, ...], 'image': <name>, 'opacity': <0-1>}
               Preview icon overlay, e.g. a hazard's next-move warning.
+          {'kind': 'ring', 'coords': [Coords, ...], 'color': <css color>, 'label': <text>, 'dashed': <bool>}
+              An outlined area with a light tint. Overlapping rings all stay readable, and squares
+              in two or more solid ones show how many. label and dashed are optional.
+          {'kind': 'arrow', 'coords': [Coords, ...], 'color': <css color>, 'uncertain': <bool>}
+              A path from the first square to the last. uncertain: ends in a '?'.
         Any of them can carry a 'tip': a sentence shown when the player points at one of
         those squares.
         See api/serializers.serialize_map for how these are turned into JSON.

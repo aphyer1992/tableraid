@@ -58,7 +58,7 @@ class Map:
         if not self.coords_in_bounds(coords):
             raise ValueError("Coordinates out of bounds")
         current_contents = self.cell_contents[coords.y][coords.x]
-        blocking = [c for c in current_contents if c.figure_type != FigureType.MARKER]
+        blocking = [c for c in current_contents if c.solid]
         if blocking:
             if on_occupied == 'displace':
                 assert(len(blocking) == 1), "There should be at most one blocking figure in a square"
@@ -255,8 +255,8 @@ class Map:
         adj2 = Coords(from_coords.x, to_coords.y)
         
         # Check both adjacent squares
-        adj1_blocked = any(figure.figure_type in impassible_types for figure in self.cell_contents[adj1.y][adj1.x])
-        adj2_blocked = any(figure.figure_type in impassible_types for figure in self.cell_contents[adj2.y][adj2.x])
+        adj1_blocked = any(figure.blocks(impassible_types) for figure in self.cell_contents[adj1.y][adj1.x])
+        adj2_blocked = any(figure.blocks(impassible_types) for figure in self.cell_contents[adj2.y][adj2.x])
         
         # If both squares are blocked, cannot move diagonally
         if adj1_blocked and adj2_blocked:
@@ -306,7 +306,7 @@ class Map:
             for neighbor in self.get_horver_neighbors(current):
                 if (
                     neighbor not in visited
-                    and (neighbor == target or not any(figure.figure_type in impassible_types for figure in self.cell_contents[neighbor.y][neighbor.x]))
+                    and (neighbor == target or not any(figure.blocks(impassible_types) for figure in self.cell_contents[neighbor.y][neighbor.x]))
                 ):
                     queue.append((neighbor, cost + 1))
                     _set_parent(neighbor, cost + 1)
@@ -315,7 +315,7 @@ class Map:
                 if (
                     neighbor not in visited
                     and can_move
-                    and (neighbor == target or not any(figure.figure_type in impassible_types for figure in self.cell_contents[neighbor.y][neighbor.x]))
+                    and (neighbor == target or not any(figure.blocks(impassible_types) for figure in self.cell_contents[neighbor.y][neighbor.x]))
                 ):
                     queue.append((neighbor, cost + 1.5))
                     _set_parent(neighbor, cost + 1.5)
@@ -404,7 +404,7 @@ class Map:
                     if (dx, dy) not in valid_directions:
                         continue
                 
-                if not any(fig.figure_type in impassible_types for fig in self.cell_contents[neighbor.y][neighbor.x]):
+                if not any(fig.blocks(impassible_types) for fig in self.cell_contents[neighbor.y][neighbor.x]):
                     new_cost = current_cost + 1
                     new_hazard = current_hazard + self._get_hazard_damage(neighbor, figure)
                     new_path = path + [neighbor]
@@ -423,7 +423,7 @@ class Map:
                 
                 can_move, crossing_hazard = self.can_move_diagonal(current, neighbor, impassible_types)
                 if (can_move and
-                    not any(fig.figure_type in impassible_types for fig in self.cell_contents[neighbor.y][neighbor.x])):
+                    not any(fig.blocks(impassible_types) for fig in self.cell_contents[neighbor.y][neighbor.x])):
                     # D&D rules: first diagonal costs 1, second costs 2, third costs 1, etc.
                     diag_cost = 2 if next_diag_expensive else 1
                     new_cost = current_cost + diag_cost
@@ -610,7 +610,7 @@ class Map:
                 # Check for impassible terrain or figures
                 # you can move through an ally but not knockback through them
                 impassible_types = {FigureType.OBSTACLE, FigureType.HERO, FigureType.BOSS, FigureType.MINION}
-                if any(f.figure_type in impassible_types for f in self.cell_contents[new_y][new_x]):
+                if any(f.blocks(impassible_types) for f in self.cell_contents[new_y][new_x]):
                     collided = True
             
             if not collided:
@@ -659,7 +659,12 @@ class Map:
                 self.events.trigger(GameEvent.START_FIGURE_ACTION, figure=figure)
 
         self.encounter.perform_boss_turn()
+        if not self.encounter.turn_paused:
+            self.finish_boss_turn()
 
+    def finish_boss_turn(self):
+        """The end of the enemy turn. An encounter that paused its turn for a player's choice
+        (EncounterBase.turn_paused) calls this once the turn is over."""
         with combat_trace.simultaneous():
             for figure in self.get_figures_by_type([FigureType.BOSS, FigureType.MINION]):
                 self.events.trigger(GameEvent.END_FIGURE_ACTION, figure=figure)

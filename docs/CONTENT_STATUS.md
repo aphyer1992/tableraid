@@ -13,6 +13,7 @@ and actual encounter code as the source of truth if this disagrees.
 | Comorragh, Hellfire Sentinel | `encounter_como.py` | **Balanced, complete.** |
 | Blazing Ramparts | `encounter_ramparts.py` | **Built to ramparts.txt, not playtested.** In the campaign; heroic is +50% HP only and it has no loot table yet (`IN_PROGRESS = True`). |
 | Aveliss the Seducer | `encounter_aveliss.py` | **Placeholder.** Consorts, Death Bolt (line of sight), Enrage and Chain of Demise run; 3 deck cards are TBD fillers. Not in campaign runs yet. |
+| Darkstar | `encounter_darkstar.py` | **Experimental, built to Andrew's design, not playtested.** Black hole boss outside the campaign, in the Experimental group under Single Encounter. Normal only, no loot. Tokens are simple drawings, not OpenArt art. |
 | Across the Wall | `encounter_across.py` | **In design, not balanced/complete.** A two-phase gauntlet-then-boss fight (12-card gauntlet of Charr minions, then Bonfazz Burntfur spawns). More content/tuning expected here. |
 
 Sa'el and Comorragh also have a heroic mode (first-pass tuning, not balanced).

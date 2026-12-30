@@ -278,7 +278,8 @@ class PlaytestGame:
             else:
                 label = f"Choose ({x},{y}): {self._describe_cell(x, y)}"
             actions.append(Action(f"select:{x},{y}", label, 'select', x=x, y=y))
-        actions.append(Action("cancel", "Cancel this action (refunds it)", 'cancel'))
+        if pi.get('cancellable') is not False:
+            actions.append(Action("cancel", "Cancel this action (refunds it)", 'cancel'))
         return actions
 
     def _describe_cell(self, x, y):
@@ -336,6 +337,8 @@ class PlaytestGame:
             # is an engine bug: stop the game and keep the traceback for the report.
             self._fail(traceback.format_exc())
 
+        if action.kind == 'flee' and self.phase == 'hero_turn' and self.map.current_round != record.round:
+            self._new_round_record()
         if action.kind in ('place', 'flee') and self.phase == 'hero_turn':
             self._round_start_index = len(self.history)  # placement / enemy-turn choices can't be undone
         self._undo_false_gauntlet_victory()
@@ -359,7 +362,7 @@ class PlaytestGame:
         self.session.action_end_turn()
         record.hp_after_boss = self.hp_table()
         record.engine_output = list(self.last_output)
-        if self.phase != 'game_over':
+        if self.phase != 'game_over' and self.map.current_round != record.round:  # else it's paused for a choice
             self._new_round_record()
 
     def _new_round_record(self):

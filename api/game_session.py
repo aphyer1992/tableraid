@@ -77,6 +77,11 @@ try:
     ENCOUNTER_REGISTRY['smite'] = EncounterSmite
 except Exception:
     pass
+try:
+    from encounters.encounter_darkstar import EncounterDarkstar
+    ENCOUNTER_REGISTRY['darkstar'] = EncounterDarkstar
+except Exception:
+    pass
 # Placeholder scaffolding for campaign fights 3 and 4 (PLACEHOLDER = True on the
 # class): playable from single-encounter mode, skipped by campaign runs until finished.
 try:
@@ -469,9 +474,11 @@ class GameSession:
             raise ValueError("The fight is over")
         if self.controller is None or self.controller.pending_interaction is None:
             raise ValueError("No pending interaction to resolve")
+        in_enemy_turn = self.phase == 'enemy_turn'  # finishing it can win the fight (Burn on the boss)
         self.controller.resolve_selection(x, y)
+        self.map.encounter.on_choice_resolved()
         self.log_messages.append(f"Selected ({x},{y})")
-        if (self.phase == 'enemy_turn' and self.controller.pending_interaction is None):
+        if in_enemy_turn and self.phase != 'game_over' and self.controller.pending_interaction is None:
             self._start_next_round()  # the enemy turn's last choice is done
 
     @logged_action
@@ -494,6 +501,8 @@ class GameSession:
     def _start_next_round(self):
         if self.phase == 'enemy_turn':
             self.phase = 'hero_turn'
+        if self.phase == 'victory':
+            self._phase_before_victory = 'hero_turn'
         self.map.begin_hero_turn()
         self.undo_stack = [self._take_snapshot()]
         self.log_messages.append(f"Round {self.map.current_round} begins")
@@ -543,6 +552,7 @@ class GameSession:
         if pi.get('undo'):
             self._restore_snapshot(self.undo_stack.pop())
         self.controller.pending_interaction = None
+        self.map.encounter.on_choice_resolved()
         self.log_messages.append("Action cancelled")
 
     # -------------------------------------------------------------------------
@@ -579,6 +589,7 @@ class GameSession:
     def get_encounters(self) -> list[dict]:
         return [{'id': k, 'name': get_encounter_display_name(k), 'modes': list(cls.MODES),
                  'party_size': cls.PARTY_SIZE, 'tutorial': cls.TUTORIAL,
+                 'experimental': cls.EXPERIMENTAL,
                  'suggested_party': list(cls.SUGGESTED_PARTY or [])}
                 for k, cls in ENCOUNTER_REGISTRY.items()]
 

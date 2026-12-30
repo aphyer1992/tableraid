@@ -68,6 +68,33 @@ Not in Andrew's notes, so assumptions for now:
    on it each deal 1 Elemental. Fire from two bombs doesn't stack.
 4. No heroic version and no loot.
 
+## Darkstar (experimental, not in the campaign)
+
+Under Single Encounter, in the Experimental group (`EXPERIMENTAL = True`). 11x11 board,
+6 heroes, 150 HP, 5+/5+, Move 3, 2 Physical + 2 Elemental. His full rules and cards are in
+the encyclopedia; numbers are in `TUNING` in `encounters/encounter_darkstar.py`.
+
+Not in Andrew's notes, so assumptions for now:
+
+1. **Supernova** is always the last card, then the deck is reshuffled. `SUPERNOVA_LAST = False`
+   shuffles it in instead.
+2. **Start:** Darkstar in the middle, heroes in the bottom two rows, Shooting Stars at the top
+   of the second column from each side, heading down (`SHOOTING_STAR_STARTS`).
+3. **Enemy turn order:** Shooting Stars fly, he moves and attacks, his card, marked squares go
+   off, Black Holes deal 4, Event Horizons deal 1, a Falling Star lands. So a hero still
+   standing where a Black Hole opens takes its damage right away.
+4. **Event Horizons hurt at the end of both the hero turn and the enemy turn**, and overlapping
+   ones each deal their damage.
+5. **A star in several Event Horizons** goes to the nearest centre, Darkstar on a tie. A star
+   inside one is swallowed before it can hit a hero.
+6. **A hero hits a Shooting Star by stopping on its square**, not by walking through it.
+   A bounce moves the star to the chosen square at once, using its Move if it has any left.
+7. **A Shooting Star that reaches a corner** always leaves it diagonally.
+8. **Solar Flare** also makes the hero in the middle Burning.
+9. **Interstellar Pull** stops as soon as a hero is inside an Event Horizon. Heroes don't
+   push through each other.
+10. No heroic version and no loot.
+
 ## Blazing Ramparts
 
 Gauntlet-style encounter resembling Across the Wall: fight your way through
