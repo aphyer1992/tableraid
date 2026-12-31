@@ -10,6 +10,8 @@ def condition_turn_end_listener(figure):
     # Create a copy of conditions to avoid "dictionary changed during iteration" errors
     conditions_copy = dict(figure.conditions.items())
     for condition, duration in conditions_copy.items():
+        if figure not in figure.map.figures:
+            return  # killed by the condition before this one
         if condition == Condition.BURN.value:
             print(f"DEBUG: Applying burn damage to {figure.name}")
             figure.map.deal_damage("Burning condition", figure, physical_damage=0, elemental_damage=1)

@@ -71,7 +71,8 @@ def activate_ash_walkers(encounter, map, minion_type_value):
                     damage_amount = LIFE_SIPHON_DAMAGE
                     is_life_siphon = True
                 
-                # Deal damage to primary target
+                # Deal damage to primary target (grab its square first in case this kills it)
+                target_pos = target_hero.position
                 damage_dealt = map.deal_damage(minion, target_hero, physical_damage=0, elemental_damage=damage_amount)
                 
                 # Life Siphon healing
@@ -82,7 +83,7 @@ def activate_ash_walkers(encounter, map, minion_type_value):
                 # Check for splash damage effect (from Suffering card)
                 splash_range = minion.get_effect('splash_damage')
                 if splash_range:
-                    nearby_heroes = map.get_figures_within_distance(target_hero.position, splash_range)
+                    nearby_heroes = map.get_figures_within_distance(target_pos, splash_range)
                     splash_targets = [h for h in nearby_heroes if h.figure_type == FigureType.HERO and h != target_hero]
                     
                     if splash_targets:

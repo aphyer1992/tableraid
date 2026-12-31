@@ -21,7 +21,11 @@ from figure import Figure, FigureType
 from game_conditions import Condition
 import encounters.card_effects_sael as sael_cards
 import encounters.card_effects_como as como_cards
+import encounters.card_effects_across as across_cards
+from encounters.encounter_across import CharrMinionType
 from encounters.encounter_como import como_special_cards
+from encounters.minions_across import activate_ash_walkers
+from heroes.ability_effects import mage_fire_nova, warlock_drain_life
 
 
 # ---------------------------------------------------------------------------
@@ -188,6 +192,29 @@ def test_eye_of_the_storm_knocks_back_4_without_health_loss():
     print("✓ test_eye_of_the_storm_knocks_back_4_without_health_loss")
 
 
+def test_eye_of_the_storm_biting_cold_kill():
+    """The knockback has nobody to move if the Biting Cold it set off killed the hero. The
+    others are still hit."""
+    for mode in ('normal', 'heroic', 'duo'):
+        s = GameSession()
+        s.log_dir = 'off'
+        party = ['Warrior', 'Mage', 'Priest', 'Rogue', 'Ranger']
+        s.start_simple('sael', party * (2 if mode == 'duo' else 1), mode=mode)
+        while s.placement_queue:
+            s.action_place_hero(s.placement_zone[0].x, s.placement_zone[0].y)
+        m = s.map
+        sael = m.get_figures_by_type(FigureType.BOSS)[0]
+        warrior, others = s.heroes[0].figure, [h.figure for h in s.heroes[1:]]
+        warrior.current_health = 1
+        for other in others:
+            other.current_health = other.max_health = 50
+        with patched(sael_cards, 'sael_basic_action', lambda *a: None), forced_rolls(1):
+            sael_cards.sael_eye_of_the_storm(m, sael)
+        assert warrior not in m.figures, f"{mode}: Biting Cold should have killed the Warrior"
+        assert all(f in m.figures and f.current_health < 50 for f in others), f"{mode}: everyone else is hit too"
+    print("✓ test_eye_of_the_storm_biting_cold_kill")
+
+
 def test_biting_cold_no_proc_without_counters():
     s = started_session('sael', ['Warrior', 'Mage'], [Coords(1, 1), Coords(9, 1)])
     m = s.map
@@ -275,6 +302,110 @@ def test_champion_pierce_stops_at_range_3():
     print("✓ test_champion_pierce_stops_at_range_3")
 
 
+# ---------------------------------------------------------------------------
+# Effects that carry on after a hero they involve has died
+# ---------------------------------------------------------------------------
+
+def across_session(heroes, spots):
+    """Across the Wall with an empty board except for the heroes, and no card in play."""
+    s = started_session('across', heroes, spots)
+    for minion in s.map.get_figures_by_type(FigureType.MINION):
+        s.map.remove_figure(minion)
+    return s
+
+
+def test_burn_kill_stops_bleed():
+    """A hero killed by Burning isn't hit by their Bleed as well."""
+    s = started_session('sael', ['Warrior', 'Mage'], [Coords(1, 1), Coords(9, 1)])
+    m = s.map
+    warrior = hero_fig(s, 'Warrior')
+    warrior.current_health = 1
+    warrior.conditions = {Condition.BURN.value: 3, Condition.BLEED.value: 3}
+    hits = []
+    m.events.register('damage_taken', lambda damage_source, **kwargs: hits.append(damage_source))
+    with forced_rolls(1):
+        m.end_hero_turn()
+    assert warrior not in m.figures
+    assert hits == ["Burning condition"], hits
+    print("✓ test_burn_kill_stops_bleed")
+
+
+def test_incendiary_bonds_kills_its_target_first():
+    """The bonds still hit the heroes around a target who dies to them."""
+    s = across_session(['Warrior', 'Mage'], [Coords(4, 4), Coords(5, 4)])
+    m = s.map
+    warrior, mage = hero_fig(s, 'Warrior'), hero_fig(s, 'Mage')
+    boss = Figure("Bonfazz Burntfur", FigureType.BOSS, health=50)
+    m.add_figure(boss, Coords(10, 9))
+    with patched(random, 'choice', lambda options: warrior):
+        across_cards.boss_incendiary_bonds(m, boss)
+    warrior.current_health = 1
+    hp = mage.current_health
+    with forced_rolls(1):
+        m.events.trigger('boss_turn_start')
+    assert warrior not in m.figures
+    assert mage.current_health == hp - 3 and mage.get_condition(Condition.BURN) == 3
+    print("✓ test_incendiary_bonds_kills_its_target_first")
+
+
+def test_suffering_splash_after_target_dies():
+    """An Ash Walker's Suffering splash is centred on where its target stood, even if they died."""
+    s = across_session(['Warrior', 'Mage'], [Coords(4, 4), Coords(6, 4)])
+    m = s.map
+    warrior, mage = hero_fig(s, 'Warrior'), hero_fig(s, 'Mage')
+    kind = CharrMinionType.ASH_WALKER
+    m.encounter.spawn_minion(m, kind, Coords(2, 5))
+    across_cards.across_suffering(m)
+    warrior.current_health = 1
+    hp = mage.current_health
+    with forced_rolls(1):
+        activate_ash_walkers(m.encounter, m, kind.value)
+    assert warrior not in m.figures
+    assert mage.current_health == hp - 3
+    print("✓ test_suffering_splash_after_target_dies")
+
+
+def test_riposte_kills_attacker_mid_attack():
+    """Fire Nova hits two Blade Storms, and the first one's Riposte kills the Mage. Drain Life
+    doesn't heal a Warlock who died to it."""
+    kind = CharrMinionType.BLADE_STORM
+    s = across_session(['Mage'], [Coords(4, 4)])
+    m, mage = s.map, hero_fig(s, 'Mage')
+    storms = [m.encounter.spawn_minion(m, kind, c) for c in (Coords(4, 5), Coords(5, 4))]
+    across_cards.across_riposte(m)
+    across_cards.across_whirling_defense(m)
+    mage.current_health = 1
+    with forced_rolls(1):
+        mage_fire_nova(mage, 2, ui=s.controller)
+    assert mage not in m.figures
+    assert all(storm.current_health == 8 for storm in storms), "the whole blast still lands"
+
+    s = across_session(['Warlock', 'Warrior'], [Coords(4, 4), Coords(1, 1), Coords(9, 1)])
+    m, warlock = s.map, hero_fig(s, 'Warlock')
+    m.encounter.spawn_minion(m, kind, Coords(4, 5))
+    across_cards.across_riposte(m)
+    warlock.current_health = 1
+    with forced_rolls(1):
+        warlock_drain_life(warlock, 1, ui=s.controller)
+        s.controller.resolve_selection(4, 5)
+    assert warlock not in m.figures and warlock.current_health == 0
+    print("✓ test_riposte_kills_attacker_mid_attack")
+
+
+def test_two_ignite_arrows_after_target_dies():
+    """Once Ignite Arrows has been played twice, the first explosion can kill the target of the second."""
+    s = across_session(['Warrior', 'Mage'], [Coords(4, 4), Coords(9, 1)])
+    m, warrior = s.map, hero_fig(s, 'Warrior')
+    stalker = m.encounter.spawn_minion(m, CharrMinionType.STALKER, Coords(4, 7))
+    across_cards.across_ignite_arrows(m)
+    across_cards.across_ignite_arrows(m)
+    warrior.current_health = 1
+    with forced_rolls(1):
+        m.deal_damage(stalker, warrior, physical_damage=1, elemental_damage=0)
+    assert warrior not in m.figures
+    print("✓ test_two_ignite_arrows_after_target_dies")
+
+
 if __name__ == "__main__":
     test_ice_collapse_hero_dies_on_marker()
     test_frozen_servants_on_occupied_spawns()
@@ -282,8 +413,14 @@ if __name__ == "__main__":
     test_biting_cold_on_knockback_only_hits()
     test_biting_cold_proc_is_defended_and_never_chains()
     test_eye_of_the_storm_knocks_back_4_without_health_loss()
+    test_eye_of_the_storm_biting_cold_kill()
     test_biting_cold_no_proc_without_counters()
     test_visage_prompts_flee_and_cornered_hero_loses_health()
     test_visage_pauses_enemy_turn_then_starts_round()
     test_champion_pierce_stops_at_range_3()
+    test_burn_kill_stops_bleed()
+    test_incendiary_bonds_kills_its_target_first()
+    test_suffering_splash_after_target_dies()
+    test_riposte_kills_attacker_mid_attack()
+    test_two_ignite_arrows_after_target_dies()
     print("\n🎉 All boss card tests passed!")

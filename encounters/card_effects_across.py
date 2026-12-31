@@ -90,7 +90,8 @@ def across_ignite_arrows(map):
             damage_source.figure_type == FigureType.MINION and
             damage_source.get_effect('minion_type') == CharrMinionType.STALKER.value and
             damage_source.get_effect('ignite_arrows') and
-            figure.figure_type == FigureType.HERO):
+            figure.figure_type == FigureType.HERO and
+            figure.position is not None):  # something else set off by this hit may have killed them
             
             # 1 Elemental to the target and every hero adjacent to it (range 1 incl. its own square)
             blast_positions = ([figure.position] + map.get_horver_neighbors(figure.position) +
@@ -121,6 +122,7 @@ def across_riposte(map):
             damage_source.figure_type == FigureType.HERO and
             figure.figure_type == FigureType.MINION and
             figure.get_effect('minion_type') == CharrMinionType.BLADE_STORM.value and
+            damage_source.position is not None and  # an earlier Riposte to the same ability may have killed them
             map.distance_between(damage_source.position, figure.position) <= 1):
             
             print(f"{figure.name} ripostes against {damage_source.name}!")
@@ -169,6 +171,7 @@ def across_whirling_defense(map):
             figure.figure_type == FigureType.MINION and
             figure.get_effect('minion_type') == CharrMinionType.STALKER.value and
             damage_source.figure_type == FigureType.HERO and
+            damage_source.position is not None and
             map.distance_between(figure.position, damage_source.position) > 1):
             
             # Boost defense roll by 2
@@ -296,9 +299,10 @@ def boss_incendiary_bonds(map, boss):
         
         # Damage all heroes within range 2
         all_heroes = map.get_figures_by_type(FigureType.HERO)
+        origin = target.position  # it may kill the target before the others are hit
         with combat_trace.simultaneous():
             for hero in all_heroes:
-                if map.distance_between(target.position, hero.position) <= 2:
+                if map.distance_between(origin, hero.position) <= 2:
                     print(f"Incendiary Bonds detonate on {hero.name}!")
                     map.deal_damage(boss, hero, physical_damage=0, elemental_damage=3)
                     hero.add_condition(Condition.BURN, 3, incremental=False)

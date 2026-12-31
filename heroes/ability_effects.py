@@ -242,7 +242,7 @@ def shaman_stoneskin(figure, energy_spent, ui=None):
 
 def warlock_drain_life(figure, energy_spent, ui=None):
     def drain(target, target_squares, dmg):
-        if dmg > 0:
+        if dmg > 0 and figure in figure.map.figures:  # Riposte may have killed them
             figure.heal(dmg, source=figure)
     _attack_with_followup(figure, ui, 4, 0, 2 + energy_spent, drain)
 

@@ -258,5 +258,5 @@ def sael_eye_of_the_storm(map, sael):
         for hero in heroes:
             # doesn't actually deal damage, just knocks back.
             dmg_dealt = map.deal_damage(sael, hero, physical_damage=0, elemental_damage=4, reduce_health=False)
-            if dmg_dealt > 0:
+            if dmg_dealt > 0 and hero in map.figures:  # Biting Cold may have killed them
                 map.knock_back(hero, knockback_origin=map.nearest_square_of(sael, hero.position), knockback_distance=dmg_dealt)
