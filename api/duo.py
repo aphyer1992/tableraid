@@ -1,5 +1,5 @@
 """
-Two players in one fight: 6 heroes each, both acting in the same hero turn.
+Two players in one fight, each with their own heroes, both acting in the same hero turn.
 
 A DuoRoom is one such game: who holds its two seats, the parties they picked, and the
 GameSession they share. The routes are in api/main.py (/api/duo/...), which runs one command
@@ -102,7 +102,7 @@ class DuoRoom:
         """A player's party; names has what they call each hero, or '' to go by its class. The fight starts when both are ready."""
         if self.session is not None:
             raise ValueError("The fight has already started")
-        size = ENCOUNTER_REGISTRY[self.encounter].PARTY_SIZE
+        size = ENCOUNTER_REGISTRY[self.encounter].DUO_PARTY_SIZE
         names = names or [''] * size
         if len(heroes) != size or len(items) != size or len(names) != size:
             raise ValueError(f"Pick {size} heroes")
@@ -313,7 +313,15 @@ def load_room(data: dict) -> tuple[DuoRoom, bool]:
     for field in _SAVED:
         setattr(room, field, data[field])
     if data['fight'] is not None:
-        room.session, resumed = load_fight(data['fight'])
+        try:
+            room.session, resumed = load_fight(data['fight'])
+        except ValueError as e:  # e.g. the fight takes another number of heroes now: pick parties again
+            print(f"[duo] fight dropped: {e!r}")
+            room.ready, resumed = [False, False], False
+    size = ENCOUNTER_REGISTRY[room.encounter].DUO_PARTY_SIZE
+    for seat, party in enumerate(room.parties):
+        if party and len(party['heroes']) != size:
+            room.parties[seat], room.ready[seat] = None, False
     room.restarted = not resumed
     return room, resumed
 

@@ -65,7 +65,7 @@ export function DuoLobby({ meta, duo, onBack }) {
 function PartyLobby({ meta, duo, onBack }) {
   const { room } = duo
   const encounter = meta.encounters.find(e => e.id === room.encounter)
-  const size = encounter.party_size
+  const size = encounter.duo_party_size
   const saved = room.parties[room.seat]
   const [party, setParty] = useState(() => saved?.heroes ?? Array.from({ length: size }, (_, i) => meta.heroes[i % meta.heroes.length]))
   const [loadout, setLoadout] = useState(() => saved?.items ?? Array.from({ length: size }, () => []))

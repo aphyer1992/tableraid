@@ -33,7 +33,7 @@ from game_conditions import Condition
 from game_log import snapshot_state
 from game_targeting import TargetingContext
 
-PARTY = ['Warrior', 'Paladin', 'Rogue', 'Ranger', 'Mage', 'Priest']
+PARTY = ['Warrior', 'Paladin', 'Rogue', 'Ranger', 'Mage']
 BOTH = [True, True]
 
 
@@ -82,7 +82,7 @@ def put(room, name, x, y):
 def test_teams_and_energy():
     room = make_room(place=False)
     s = room.session
-    assert [h.team for h in s.heroes] == [0] * 6 + [1] * 6
+    assert [h.team for h in s.heroes] == [0] * 5 + [1] * 5
     assert room.view(1, BOTH)['fight']['placement_next_hero'] == 'Warrior 2'
     room = make_room()
     assert room.session.phase == 'hero_turn'
@@ -96,7 +96,7 @@ def test_teams_and_energy():
     # A pet belongs to its owner's player
     pets = make_room((PARTY, ['Warlock'] + PARTY[1:]), place=False).session
     assert pets._get_hero('Voidwalker').team == 1
-    refused(make_room, (['Warlock'] * 6, ['Warlock'] * 6 + ['Mage']), says='Pick 6')
+    refused(make_room, (['Warlock'] * 5, ['Warlock'] * 6), says='Pick 5')
 
 
 def test_choosing_is_private():
@@ -214,6 +214,21 @@ def test_save_and_replay():
     assert [s.team for s in loaded.session.undo_stack[1:]] == [s.team for s in room.session.undo_stack[1:]]
 
 
+def test_saves_from_when_parties_were_bigger():
+    room = make_room()
+    old = json.loads(json.dumps(dump_room(room)))
+    for party in old['parties']:
+        for key in ('heroes', 'items', 'names'):
+            party[key].append(party[key][0])
+    old['fight']['party'].append(['Priest', 'Priest'])
+    loaded, resumed = quiet(load_room, old)
+    assert not resumed and loaded.restarted and loaded.session is None and loaded.ready == [False, False]
+    assert loaded.view(0, BOTH)['duo']['parties'] == [None, None] and loaded.seats == room.seats
+    for seat in (0, 1):  # and they can go again
+        loaded.set_party(seat, PARTY, [[] for _ in PARTY], True)
+    assert loaded.session.phase == 'placement'
+
+
 def play_round(room, rng):
     """Both players do random things, then end the turn."""
     for _ in range(60):
@@ -248,7 +263,8 @@ def check_big_boss(m):
         for square in m.squares:
             contents = m.get_square_contents(square)
             assert contents.count(boss) == (square in squares)
-            assert sum(f.solid for f in contents) <= 1 or any(f.name == 'Frost Tomb' for f in contents), contents
+            solid = [f for f in contents if f.solid and not (boss in contents and f.name == 'ICEFALL')]
+            assert len(solid) <= 1 or any(f.name == 'Frost Tomb' for f in contents), contents
 
 
 def test_whole_fights():
@@ -256,7 +272,7 @@ def test_whole_fights():
     cards, phases = set(), set()
     for seed in range(2):
         random.seed(seed)
-        room = quiet(make_room, (PARTY, ['Shaman', 'Warlock', 'Arcanist', 'Ranger', 'Mage', 'Rogue']))
+        room = quiet(make_room, (PARTY, ['Shaman', 'Warlock', 'Arcanist', 'Ranger', 'Priest']))
         rng = random.Random(seed)
         for _ in range(12):
             if room.session.phase == 'game_over':
@@ -278,14 +294,14 @@ def sael_of(room):
 def test_sael_numbers():
     room = make_room()
     m, boss = room.session.map, sael_of(room)
-    assert (m.width, m.height) == (14, 14) and boss.size == 2 and boss.icon == 'sael_dragon'
-    assert (boss.max_health, boss.physical_dmg, boss.elemental_dmg) == (200, 5, 0)
+    assert (m.width, m.height) == (12, 12) and boss.size == 2 and boss.icon == 'sael_dragon'
+    assert (boss.max_health, boss.physical_dmg, boss.elemental_dmg, boss.position) == (200, 5, 0, Coords(5, 5))
     track = m.encounter.blizzard_track
-    assert len(set(track)) == len(track) == 28 and {c.x for c in track} == set(range(3, 11))
-    assert m.encounter.tuning['blizzard_radius'] == 3
+    assert len(set(track)) == len(track) == 28 and {c.x for c in track} == set(range(2, 10))
+    assert m.encounter.tuning['blizzard_radius'] == 2
     sael_cards.sael_frozen_servants(m, boss)
     elementals = m.get_figures_by_name('Frost Elemental')
-    assert [f.max_health for f in elementals] == [10, 10] and {f.position.x for f in elementals} == {0, 13}
+    assert [f.max_health for f in elementals] == [10, 10] and {f.position.x for f in elementals} == {0, 11}
     quiet(sael_cards.sael_frost_tomb, m, boss)
     assert [f.max_health for f in m.get_figures_by_name('Frost Tomb')] == [5, 5]
     quiet(sael_cards.sael_ice_collapse, m, boss)
@@ -298,7 +314,7 @@ def test_sael_numbers():
     boss = solo.map.get_figures_by_type(FigureType.BOSS)[0]
     assert (solo.map.width, boss.size, boss.max_health, boss.physical_dmg, boss.position) == (11, 1, 100, 4, Coords(5, 5))
     refused(GameSession().start_simple, 'sael', PARTY * 2, says='At most 6')
-    refused(GameSession().start_simple, 'sael', PARTY, mode='duo', says='needs 6')
+    refused(GameSession().start_simple, 'sael', PARTY, mode='duo', says='needs 5')
 
 
 class Attacks:
@@ -312,7 +328,7 @@ class Attacks:
 def test_every_card():
     for card in sael_cards_of(make_room()):
         room = make_room()
-        put(room, 'Warrior', 8, 7)
+        put(room, 'Warrior', 7, 6)
         m = room.session.map
         quiet(card['function'], m, sael_of(room))
         check_big_boss(m)
@@ -326,10 +342,10 @@ def sael_cards_of(room):
 def test_tail_lash():
     for alone in (False, True):
         room = make_room()
-        m, boss = room.session.map, sael_of(room)  # covers (6,6) to (7,7)
-        put(room, 'Warrior', 8, 7)
+        m, boss = room.session.map, sael_of(room)  # covers (5,5) to (6,6)
+        put(room, 'Warrior', 7, 6)
         if not alone:
-            put(room, 'Mage', 5, 5)
+            put(room, 'Mage', 4, 4)
         hero(room, 'Warrior').figure.targeting_parameters[TargetingContext.TARGETING_PRIORITY] = 1
         hits = Attacks(m)
         quiet(sael_cards.sael_basic_action, m, boss)
@@ -355,10 +371,10 @@ def test_support_skills_reach_the_other_players_heroes():
         ('Shaman', 'Stoneskin', None, 'defense'), ('Arcanist', 'Arcane Link', 1, 'energy'),
     ]
     for caster, skill, energy, effect in skills:
-        room = make_room(([caster] + PARTY[1:3] + ['Mage', 'Mage', 'Mage'], ['Warrior', 'Warrior', 'Rogue'] + ['Warlock'] * 3), place=True)
+        room = make_room(([caster] + PARTY[1:3] + ['Mage', 'Mage'], ['Warrior', 'Warrior', 'Rogue'] + ['Warlock'] * 2), place=True)
         target = next(h for h in room.session.heroes if h.archetype['name'] == 'Rogue' and h.team == 1)
-        put(room, caster, 4, 4)
-        put(room, target.name, 5, 5)
+        put(room, caster, 3, 3)
+        put(room, target.name, 4, 4)
         target.figure.current_health, target.current_energy = 1, 0
         defense = target.figure.physical_def
         index = next(i for i, a in enumerate(hero(room, caster).abilities) if a.name == skill)
@@ -366,11 +382,11 @@ def test_support_skills_reach_the_other_players_heroes():
         ask = lambda picks, skip=False: room.command(0, 'cast_ability', caster, ability_index=index, energy=energy, picks=picks, skip=skip)
         choice = ask([])
         if choice:
-            assert (5, 5) in {(c['x'], c['y']) for c in choice['valid_choices']}, skill
-            choice = ask([(5, 5)])
+            assert (4, 4) in {(c['x'], c['y']) for c in choice['valid_choices']}, skill
+            choice = ask([(4, 4)])
         if skill == 'Spirit Link':
-            assert ask([(5, 5), (5, 6)]) is None
-            assert target.figure.position == Coords(5, 6)
+            assert ask([(4, 4), (4, 5)]) is None
+            assert target.figure.position == Coords(4, 5)
         else:
             assert choice is None, skill
         assert {'heal': target.figure.current_health > 1, 'regen': target.figure.get_condition(Condition.REGEN),
@@ -380,43 +396,71 @@ def test_support_skills_reach_the_other_players_heroes():
 def test_big_boss_reach_and_movement():
     room = make_room()
     m, boss = room.session.map, sael_of(room)
-    put(room, 'Warrior', 8, 7)
-    put(room, 'Mage', 7, 11)
+    put(room, 'Warrior', 7, 6)
+    put(room, 'Mage', 6, 10)
     room.command(0, 'activate', 'Warrior')
     choice = room.command(0, 'attack', 'Warrior')
     assert len(choice['valid_choices']) == 4  # any of her squares
     room.command(0, 'activate', 'Mage')
     assert room.command(0, 'attack', 'Mage')['valid_choices']  # range 4 to her nearest square, 5 to her position
     free = room.command(0, 'move', 'Warrior')['valid_choices']
-    assert not {(c['x'], c['y']) for c in free} & {(6, 6), (7, 6), (6, 7), (7, 7)}
+    assert not {(c['x'], c['y']) for c in free} & {(5, 5), (6, 5), (5, 6), (6, 6)}
     # She walks up to a hero, all of her fitting, and can't get through a gap one square wide
     mage = hero(room, 'Mage').figure
     for f in m.get_figures_by_type(FigureType.HERO):
         if f.name not in ('Warrior', 'Mage'):
             m.remove_figure(f)
-    put(room, 'Warrior', 0, 1)
+    put(room, 'Warrior', 0, 0)
     quiet(make_enemy_move, m, boss, mage)
     assert reach(m, boss, mage) == 1
     check_big_boss(m)
     from figure import Figure
-    for x in range(14):
-        if x != 5:
-            for f in list(m.get_square_contents(Coords(x, 3))):
+    for x in range(12):
+        if x != 4:
+            for f in list(m.get_square_contents(Coords(x, 2))):
                 m.remove_figure(f)
-            m.add_figure(Figure('Wall', FigureType.OBSTACLE), Coords(x, 3))
+            m.add_figure(Figure('Wall', FigureType.OBSTACLE), Coords(x, 2))
+    boss.impassible_types.append(FigureType.OBSTACLE)  # she walks over ice, but a wall is a good test
     path = quiet(make_enemy_move, m, boss, hero(room, 'Warrior').figure, move_range=50)
-    assert boss.position.y == 4 and path, boss.position  # as close as she can get
+    assert boss.position.y == 3 and path, boss.position  # as close as she can get
     check_big_boss(m)
+
+
+def test_boss_walks_over_ice():
+    from figure import Figure
+    room = make_room()
+    m, boss = room.session.map, sael_of(room)
+    warrior = hero(room, 'Warrior').figure
+    put(room, 'Warrior', 6, 2)
+    for f in m.get_figures_by_type(FigureType.HERO):
+        if f is not warrior:
+            m.remove_figure(f)
+    for square in m.squares:  # everywhere but under the two of them
+        if not any(f.solid for f in m.get_square_contents(square)):
+            m.add_figure(Figure('ICEFALL', FigureType.OBSTACLE), square)
+    ice = len(m.get_figures_by_name('ICEFALL'))
+    hits = Attacks(m)
+    quiet(sael_cards.sael_basic_action, m, boss)
+    assert reach(m, boss, warrior) == 1 and hits.made[0] == ('Warrior', 5, 0)
+    assert len(m.get_figures_by_name('ICEFALL')) == ice  # she doesn't break it
+    check_big_boss(m)
+    room.command(0, 'activate', 'Warrior')
+    assert (6, 3) in {(c['x'], c['y']) for c in room.command(0, 'attack', 'Warrior')['valid_choices']}  # still hittable
+    # Heroes still can't cross it, and nor can Sa'el in the regular fight
+    assert {(c['x'], c['y']) for c in room.command(0, 'move', 'Warrior')['valid_choices']} <= {(6, 2)}
+    solo = GameSession()
+    solo.start_simple('sael', PARTY)
+    assert FigureType.OBSTACLE in solo.map.get_figures_by_type(FigureType.BOSS)[0].impassible_types
 
 
 def test_melee_on_the_first_turn():
     """From the front row, a hero with Move 3 can walk up to Sa'el and hit her."""
     room = make_room()
-    assert {y for _, y in room.session.map.encounter.get_deployment_zone()} == {0, 1, 2}
-    put(room, 'Warrior', 6, 2)
+    assert {y for _, y in room.session.map.encounter.get_deployment_zone()} == {0, 1}
+    put(room, 'Warrior', 6, 1)
     room.command(0, 'activate', 'Warrior')
-    room.command(0, 'move', 'Warrior', picks=[(6, 5)])
-    assert hero(room, 'Warrior').figure.position == Coords(6, 5)
+    room.command(0, 'move', 'Warrior', picks=[(6, 4)])
+    assert hero(room, 'Warrior').figure.position == Coords(6, 4)
     assert room.command(0, 'attack', 'Warrior')['valid_choices']
 
 
@@ -424,15 +468,15 @@ def test_hero_names():
     room = DuoRoom()
     room.join(), room.join()
     items = [[] for _ in PARTY]
-    names = ['', 'Blizzard', '  Heal\n bot  ', 'x' * 50, 'Healbot', '']
+    names = ['', 'Blizzard', '  Heal\n bot  ', 'x' * 50, 'Healbot']
     room.set_party(0, PARTY, items, True, names)
-    refused(room.set_party, 1, PARTY, items, True, ['Bob'], says='Pick 6 heroes')
-    room.set_party(1, PARTY, items, True, ['Healbot', '', '', '', 'WARRIOR', ''])
+    refused(room.set_party, 1, PARTY, items, True, ['Bob'], says='Pick 5 heroes')
+    room.set_party(1, PARTY, items, True, ['Healbot', '', '', '', 'WARRIOR'])
     mine, theirs = ([h.name for h in room.session.heroes if h.team == seat] for seat in (0, 1))
-    assert mine == ['Warrior', 'Blizzard', 'Heal bot', 'x' * 16, 'Healbot', 'Priest'], mine
-    assert theirs == ['Healbot 2', 'Paladin', 'Rogue', 'Ranger', 'WARRIOR 2', 'Priest 2'], theirs
+    assert mine == ['Warrior', 'Blizzard', 'Heal bot', 'x' * 16, 'Healbot'], mine
+    assert theirs == ['Healbot 2', 'Paladin', 'Rogue', 'Ranger', 'WARRIOR 2'], theirs
     zone = iter(room.session.map.encounter.get_deployment_zone())
-    for seat in [0, 1] * 6:
+    for seat in [0, 1] * 5:
         x, y = next(zone)
         room.command(seat, 'place_hero', x=x, y=y)
     assert len(room.session.map.get_figures_by_name('Blizzard')) == 1  # the real one, not the hero
@@ -448,15 +492,15 @@ def test_hero_names():
     pets = DuoRoom()
     pets.join(), pets.join()
     pets.set_party(0, ['Warlock'] + PARTY[1:], items, True)
-    refused(pets.set_party, 1, PARTY, items, True, ['Voidwalker'] + [''] * 5, says="pet's name")
+    refused(pets.set_party, 1, PARTY, items, True, ['Voidwalker'] + [''] * 4, says="pet's name")
 
 
 def test_frost_breath_reaches_the_edge():
     room = make_room()
     m, boss = room.session.map, sael_of(room)
-    put(room, 'Warrior', 8, 7)
-    put(room, 'Mage', 13, 8)
-    put(room, 'Rogue', 0, 7)
+    put(room, 'Warrior', 7, 6)
+    put(room, 'Mage', 11, 7)
+    put(room, 'Rogue', 0, 6)
     hits = Attacks(m)
     quiet(sael_cards.sael_frost_breath, m, boss)
     breath = {name for name, _, elemental in hits.made if elemental == 3}
@@ -467,17 +511,17 @@ def test_frost_breath_reaches_the_edge():
 def test_knock_back_from_a_big_boss():
     room = make_room()
     m, boss = room.session.map, sael_of(room)
-    put(room, 'Warrior', 8, 7)
+    put(room, 'Warrior', 7, 6)
     warrior = hero(room, 'Warrior').figure
     m.knock_back(warrior, m.nearest_square_of(boss, warrior.position), 2)
-    assert warrior.position == Coords(10, 7)
+    assert warrior.position == Coords(9, 6)
 
 
 def test_big_figure_serialized():
     room = make_room()
     state = serialize_session(room.session)
     cells = [(c['x'], c['y']) for row in state['map']['cells'] for c in row for f in c['figures'] if f['type'] == 'boss']
-    assert sorted(cells) == [(6, 6), (6, 7), (7, 6), (7, 7)]
+    assert sorted(cells) == [(5, 5), (5, 6), (6, 5), (6, 6)]
     assert {f['team'] for row in state['map']['cells'] for c in row for f in c['figures'] if f['type'] == 'hero'} == {0, 1}
 
 
@@ -506,9 +550,9 @@ def test_routes():
         return cls(code=code, token=who['token'], **kwargs)
     assert status(server.duo_state, server.DuoSeatRequest(code=code, token='x')) == 403
     party = {'heroes': PARTY, 'items': [[] for _ in PARTY], 'ready': True}
-    assert status(server.duo_party, ask(first, server.DuoPartyRequest, **{**party, 'heroes': PARTY[:5]})) == 400
+    assert status(server.duo_party, ask(first, server.DuoPartyRequest, **{**party, 'heroes': PARTY[:4]})) == 400
     assert server.duo_party(ask(first, server.DuoPartyRequest, **party))['fight'] is None
-    bad = {**party, 'heroes': ['Nobody'] * 6}
+    bad = {**party, 'heroes': ['Nobody'] * 5}
     assert status(server.duo_party, ask(second, server.DuoPartyRequest, **bad)) == 400
     fight = server.duo_party(ask(second, server.DuoPartyRequest, **party))['fight']
     assert fight['phase'] == 'placement'

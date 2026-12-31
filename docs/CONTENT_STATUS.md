@@ -17,7 +17,7 @@ and actual encounter code as the source of truth if this disagrees.
 | Across the Wall | `encounter_across.py` | **In design, not balanced/complete.** A two-phase gauntlet-then-boss fight (12-card gauntlet of Charr minions, then Bonfazz Burntfur spawns). More content/tuning expected here. |
 
 Sa'el and Comorragh also have a heroic mode (first-pass tuning, not balanced).
-Sa'el also has a two-player mode, 6 heroes each, outside the campaign (Andrew's numbers, not playtested).
+Sa'el also has a two-player mode, 5 heroes each, outside the campaign (Andrew's numbers, not playtested).
 The campaign order and the designs for the four unbuilt fights (Blazing
 Ramparts, Aveliss the Seducer, Twin Dragons, Heart of Corruption) are in
 [ENCOUNTER_DESIGNS.md](ENCOUNTER_DESIGNS.md). Across the Wall is playable from

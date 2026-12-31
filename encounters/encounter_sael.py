@@ -93,17 +93,19 @@ sael_cards = [
 class EncounterSael(EncounterBase):
     MODES = (NORMAL, HEROIC)
     DUO_MODES = (DUO,)
+    DUO_PARTY_SIZE = 5
     # Heroic: everything has 50% more HP, Sa'el starts with 1 Biting Cold counter,
     # each counter gives her attacks +1 Physical damage, and 2 blizzards.
     #   blizzard_start: where the first blizzard starts on the track; any others are
     #     spaced evenly after it (heroic: 3 and 9 o'clock).
+    #   walks_over_ice: whether Sa'el can move through and stop on the ice left by Ice Collapse.
     #   deployment_rows: how many rows at the bottom heroes can start in.
     #   blizzard_inset: how many squares in from the edge the track runs.
     #   cold_physical_bonus: +Physical damage on Sa'el's attacks per Biting Cold counter.
     COMMON = {'board_size': 11, 'boss_size': 1, 'boss_start': (5, 5), 'boss_icon': 'sael', 'boss_physical': 4,
               'tail_lash': 0, 'avalanche_attacks': 3, 'frost_tomb_targets': 1, 'ice_collapse_targets': 2,
               'frost_breath_range': 4, 'blizzard_radius': 2, 'blizzard_inset': 2,
-              'deployment_rows': 2}
+              'deployment_rows': 2, 'walks_over_ice': False}
     TUNING = {
         NORMAL: {**COMMON, 'boss_health': 100, 'storm_shield': 10, 'elemental_health': 5, 'frost_tomb_health': 5,
                  'num_blizzards': 1, 'blizzard_start': (5, 8),
@@ -111,16 +113,16 @@ class EncounterSael(EncounterBase):
         HEROIC: {**COMMON, 'boss_health': 150, 'storm_shield': 15, 'elemental_health': 7, 'frost_tomb_health': 8,
                  'num_blizzards': 2, 'blizzard_start': (8, 5),
                  'starting_biting_cold': 1, 'cold_physical_bonus': 1},
-        # Two players, 12 heroes: a bigger arena and Sa'el as a 2x2 dragon.
+        # Two players, 10 heroes: a slightly bigger arena and Sa'el as a 2x2 dragon.
         #   tail_lash: Physical damage of a second attack after each basic attack (card_effects_sael.tail_lash)
         #   frost_breath_range None: out to the edge of the board
         DUO: {'boss_health': 200, 'storm_shield': 20, 'elemental_health': 10, 'frost_tomb_health': 5,
-              'num_blizzards': 1, 'blizzard_start': (6, 10),
+              'num_blizzards': 1, 'blizzard_start': (5, 9),
               'starting_biting_cold': 0, 'cold_physical_bonus': 0,
-              'board_size': 14, 'boss_size': 2, 'boss_start': (6, 6), 'boss_icon': 'sael_dragon', 'boss_physical': 5,
+              'board_size': 12, 'boss_size': 2, 'boss_start': (5, 5), 'boss_icon': 'sael_dragon', 'boss_physical': 5,
               'tail_lash': 3, 'avalanche_attacks': 5, 'frost_tomb_targets': 2, 'ice_collapse_targets': 4,
-              'frost_breath_range': None, 'blizzard_radius': 3, 'blizzard_inset': 3,
-              'deployment_rows': 3},
+              'frost_breath_range': None, 'blizzard_radius': 2, 'blizzard_inset': 2,
+              'deployment_rows': 2, 'walks_over_ice': True},
     }
 
     def __init__(self, mode=NORMAL):
@@ -147,7 +149,8 @@ class EncounterSael(EncounterBase):
                                ('The Frost Tomb has 5HP.  If the Frost Tomb', f"Each tomb has {t['frost_tomb_health']}HP.  If it")]
             replacements[7] = [('within 2 spaces of her.', 'within 2 spaces of her.  There is no Tail Lash this round.')]
             replacements[8] = [('within 4 spaces in a cone in front of her', 'in a cone in front of her, out to the edge of the arena')]
-            replacements[9] = [('marks two random', f"marks {t['ice_collapse_targets']} random")]
+            replacements[9] = [('marks two random', f"marks {t['ice_collapse_targets']} random"),
+                               ('in those squares.  Any hero in', "in those squares, which only Sa'el can move through.  Any hero in")]
         cards = []
         for card in sael_cards:
             card = dict(card)
@@ -275,6 +278,8 @@ class EncounterSael(EncounterBase):
             health=self.tuning['boss_health'], physical_def=4, elemental_def=4, move=3, physical_dmg=self.tuning['boss_physical'], elemental_dmg=0, attack_range=1,
             icon=self.tuning['boss_icon'], size=self.tuning['boss_size'], attack_color={'physical': METALLIC, 'elemental': ICE},
         )
+        if self.tuning['walks_over_ice']:
+            sael.impassible_types.remove(FigureType.OBSTACLE)
         # sael starts in the middle
         map.add_figure(sael, Coords(*self.tuning['boss_start']))
         # register the listener to track Biting Cold

@@ -179,7 +179,7 @@ export default function DamageMeter({ meter, round }) {
       .sort((a, b) => b.value - a.value)
   }
   // With two players' heroes, leave out the ones with nothing yet: the list would cover the board
-  const shown = heroes.length < 12 ? rows : rows.filter(r => r.value > 0)
+  const shown = heroes.length <= 6 ? rows : rows.filter(r => r.value > 0)
   const total = rows.reduce((s, r) => s + r.value, 0)
   const expectedTotal = detailHero
     ? detailHero[mode.expectedKey]

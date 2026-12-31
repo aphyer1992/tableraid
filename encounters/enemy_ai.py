@@ -81,8 +81,10 @@ def _path_toward(game_map, enemy, player, move_range):
     hero, which then goes as close as it can."""
     costs, came_from = game_map.walkable_positions(enemy, player.position)
 
-    def occupied(coords):  # it may pass over other enemies, but not stop on them
-        return any(f is not enemy and f.solid for square in game_map.squares_of(enemy, coords)
+    # It may pass over other enemies, but not stop on them. It can stop on obstacles if they don't block it.
+    def occupied(coords):
+        return any(f is not enemy and f.solid
+                   and (f.figure_type != FigureType.OBSTACLE or f.blocks(enemy.impassible_types)) for square in game_map.squares_of(enemy, coords)
                    for f in game_map.get_square_contents(square))
 
     def order(coords):

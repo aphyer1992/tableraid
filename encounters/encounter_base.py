@@ -7,15 +7,16 @@ class EncounterBase:
     # Difficulty modes this encounter supports, in display order. Subclasses that
     # have a heroic version list both; a heroic-only fight lists just HEROIC.
     MODES = (NORMAL,)
-    # Modes for two players, PARTY_SIZE heroes each. Separate from MODES so that only the
+    # Modes for two players, DUO_PARTY_SIZE heroes each. Separate from MODES so that only the
     # two-player lobby offers them. Their numbers go in TUNING too.
     DUO_MODES = ()
     # Per-mode tuning numbers: {mode: {key: value}}. Read them through
     # self.tuning[key] so normal and heroic differ only here wherever possible
     # (anything that can't be a number can branch on self.heroic instead).
     TUNING = {}
-    # Most heroes this fight takes (pets like the Voidwalker don't count); per player in DUO_MODES.
+    # Most heroes this fight takes (pets like the Voidwalker don't count).
     PARTY_SIZE = 6
+    DUO_PARTY_SIZE = 6  # what each player brings, in DUO_MODES
     # A tutorial fight is played from the home screen's Tutorial, and isn't listed under
     # Single Encounter. Leave it out of CAMPAIGN_FIGHTS.
     TUTORIAL = False

@@ -189,8 +189,8 @@ class GameSession:
             raise ValueError("No heroes selected")
         encounter_class = ENCOUNTER_REGISTRY[encounter_name]
         duo = mode in encounter_class.DUO_MODES
-        if duo and len(hero_specs) != 2 * encounter_class.PARTY_SIZE:
-            raise ValueError(f"Each player needs {encounter_class.PARTY_SIZE} heroes")
+        if duo and len(hero_specs) != 2 * encounter_class.DUO_PARTY_SIZE:
+            raise ValueError(f"Each player needs {encounter_class.DUO_PARTY_SIZE} heroes")
         if not duo and len(hero_specs) > encounter_class.PARTY_SIZE:
             raise ValueError(f"At most {encounter_class.PARTY_SIZE} heroes can fight")
 
@@ -208,7 +208,7 @@ class GameSession:
         self.players = 2 if duo else 1
         if duo:  # the first player's party comes first
             for i, hero in enumerate(self.heroes):
-                hero.team = i // encounter_class.PARTY_SIZE
+                hero.team = i // encounter_class.DUO_PARTY_SIZE
         self.heroes = _with_pets(self.heroes)
         names = [h.name.casefold() for h in self.heroes]
         clash = next((h.name for h in self.heroes if h.is_pet and names.count(h.name.casefold()) > 1), None)
@@ -648,7 +648,7 @@ class GameSession:
 
     def get_encounters(self) -> list[dict]:
         return [{'id': k, 'name': get_encounter_display_name(k), 'modes': list(cls.MODES),
-                 'party_size': cls.PARTY_SIZE, 'tutorial': cls.TUTORIAL,
+                 'party_size': cls.PARTY_SIZE, 'duo_party_size': cls.DUO_PARTY_SIZE, 'tutorial': cls.TUTORIAL,
                  'experimental': cls.EXPERIMENTAL,
                  'suggested_party': list(cls.SUGGESTED_PARTY or [])}
                 for k, cls in ENCOUNTER_REGISTRY.items()]

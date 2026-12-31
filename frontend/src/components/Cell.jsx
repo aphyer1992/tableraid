@@ -59,7 +59,7 @@ export default function Cell({ x, y, figures, isValid, pendingType, specialColor
     : null
 
   // Terrain figures that share the cell with the main figure (e.g. hero standing in lava)
-  const terrainFigures = mainFigure
+  const terrainFigures = mainFigure && (mainFigure.size ?? 1) === 1
     ? figures.filter(f => f !== mainFigure && iconFor(f))
     : []
 
