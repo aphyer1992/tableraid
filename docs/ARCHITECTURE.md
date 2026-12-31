@@ -284,3 +284,9 @@ expanding ring for these and drops that attacker's per-target streaks. This is
 done in `combat_helpers.aoe_attack*` and for Sa'el's blizzards, Ice Collapse
 and Eye of the Storm, and Comorragh's meteors; add a `combat_trace.record('aoe', ...)`
 to any new card loop that should show a ring.
+
+Jumping effects (Shaman's Arcs, Aveliss's Chain of Demise): use
+`combat_helpers.chain_effect(...)`, which picks each next target and draws each
+jump from the target before it. It does that with
+`combat_trace.jumping_from(figure, origin)`, which makes that figure's attacks and
+heals start at `origin`; use that directly only for an effect `chain_effect` doesn't fit.

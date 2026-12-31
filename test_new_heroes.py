@@ -10,7 +10,8 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from api.game_session import GameSession
-from api.serializers import serialize_session
+import combat_trace
+from api.serializers import serialize_session, TraceStepRecorder
 from figure import Figure, FigureType
 from game_events import GameEvent
 
@@ -266,6 +267,62 @@ def test_arc_of_healing_bounces():
     print("✓ test_arc_of_healing_bounces")
 
 
+def square_at(s, target, dist):
+    """An empty square exactly `dist` from the nearest square of a figure."""
+    return next(sq for sq in s.map.squares if s.map.distance_to_figure(sq, target) == dist
+                and not [f for f in s.map.get_square_contents(sq) if f.figure_type != FigureType.MARKER])
+
+
+def traced_pick(s, figure):
+    recorder = TraceStepRecorder(s)
+    with combat_trace.recording(recorder):
+        pick(s, figure)
+    return recorder.steps
+
+
+def xy(coords):
+    return {'x': coords.x, 'y': coords.y}
+
+
+def test_arc_of_lightning_jump_range_and_origin():
+    for dist, dies in ((2, False), (2, True), (3, False)):
+        s = make_session(['Shaman'])
+        sh, b = s._get_hero('Shaman'), boss(s)
+        first = Figure('First', FigureType.MINION, health=1 if dies else 10, physical_def=7, elemental_def=7)
+        second = Figure('Second', FigureType.MINION, health=10, physical_def=7, elemental_def=7)
+        s.map.add_figure(first, square_at(s, b, 5))
+        s.map.add_figure(second, next(sq for sq in s.map.squares if s.map.distance_between(sq, first.position) == dist
+                                      and s.map.distance_to_figure(sq, b) > 1 and not s.map.get_square_contents(sq)))
+        move_next_to(s, sh.figure, first.position, 4)
+        first_pos = first.position
+        s.action_activate_hero('Shaman')
+        cast(s, 'Shaman', 'Arc of Lightning')
+        attacks = [st for st in traced_pick(s, first) if st['kind'] == 'attack']
+        assert attacks[0]['source']['position'] == xy(sh.figure.position)
+        assert second.current_health == (8 if dist == 2 else 10)
+        assert len(attacks) == (2 if dist == 2 else 1)
+        if dist == 2:  # drawn from the first target, even one the hit killed
+            assert attacks[1]['source']['position'] == xy(first_pos)
+            assert attacks[1]['target']['position'] == xy(second.position)
+    print("✓ test_arc_of_lightning_jump_range_and_origin")
+
+
+def test_arc_of_healing_jump_range_and_origin():
+    for dist in (2, 3):
+        s = make_session(['Shaman', 'Warrior', 'Mage'])
+        sh, wa, mg = (s._get_hero(n) for n in ('Shaman', 'Warrior', 'Mage'))
+        move_next_to(s, wa.figure, sh.figure.position, 3)
+        s.map.move_figure(mg.figure, square_at(s, wa.figure, dist))
+        wa.figure.current_health = mg.figure.current_health = 1
+        s.action_activate_hero('Shaman')
+        cast(s, 'Shaman', 'Arc of Healing')
+        heals = [st for st in traced_pick(s, wa.figure) if st['kind'] == 'heal']
+        assert heals[0]['source']['position'] == xy(sh.figure.position)
+        assert mg.figure.current_health == (3 if dist == 2 else 1)
+        assert [h['source']['position'] for h in heals[1:]] == ([xy(wa.figure.position)] if dist == 2 else [])
+    print("✓ test_arc_of_healing_jump_range_and_origin")
+
+
 def test_undo_restores_pet_link():
     s = make_session(['Warlock'])
     s.action_activate_hero('Warlock')
@@ -291,5 +348,7 @@ if __name__ == '__main__':
     test_stoneskin_stacks_with_bastion()
     test_arc_of_lightning_chains()
     test_arc_of_healing_bounces()
+    test_arc_of_lightning_jump_range_and_origin()
+    test_arc_of_healing_jump_range_and_origin()
     test_undo_restores_pet_link()
     print("\nAll new-hero tests passed.")

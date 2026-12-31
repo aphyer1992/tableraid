@@ -1,5 +1,7 @@
 """Helper functions for combat actions shared between heroes, enemies, and card effects"""
 
+import random
+
 import combat_trace
 from figure import FigureType
 from game_targeting import TargetingContext
@@ -9,6 +11,50 @@ def targets_by_square(targets):
     """{square: target} for a player's choice of target: any of its squares, for a big one. Where
     several share a square (Falling Stars), the one with the least health left."""
     return {square: t for t in sorted(targets, key=lambda t: -t.current_health) for square in t.map.squares_of(t)}
+
+
+def chain_effect(source, first, strike, candidates, jump_range, max_jumps=None, nearest=False):
+    """An attack or heal that jumps from target to target (Arc of Lightning, Chain of Demise).
+    Use this for anything of the kind: each jump is then animated from the target before it
+    rather than from `source`, even if that target died or moved when it was hit.
+
+    Args:
+        source: The figure whose attack or heal it is
+        first: The first target
+        strike: strike(target, jump) hits or heals one target; jump is 0 for the first, then 1, 2...
+        candidates: candidates() gives the figures it may jump to, asked again after every strike.
+            Those already struck, off the board or out of range are left out here.
+        jump_range: How far each jump reaches, from where the last target stood
+        max_jumps: Jumps after the first target (default: until nobody is left to jump to)
+        nearest: Jump to the nearest candidate instead of a random one (ties are random)
+
+    Example:
+        # 4 elemental damage, then 2 to another enemy within 2 of the first
+        chain_effect(figure, target, lambda t, jump: ui.execute_attack(figure, t, 0, 2 if jump else 4),
+                     enemies, jump_range=2, max_jumps=1)
+    """
+    game_map = source.map
+    struck = []
+    target, came_from = first, None
+    while True:
+        struck.append(target)
+        squares, center = game_map.squares_of(target), game_map.center_of(target)  # before it can die
+        if came_from is None:
+            strike(target, 0)
+        else:
+            with combat_trace.jumping_from(source, came_from):
+                strike(target, len(struck) - 1)
+        if max_jumps is not None and len(struck) > max_jumps:
+            return
+        distances = {f: min(game_map.distance_to_figure(square, f) for square in squares)
+                     for f in candidates() if f not in struck and f.position is not None}
+        in_range = [f for f, distance in distances.items() if distance <= jump_range]
+        if nearest and in_range:
+            closest = min(distances[f] for f in in_range)
+            in_range = [f for f in in_range if distances[f] == closest]
+        if not in_range:
+            return
+        target, came_from = random.choice(in_range), center
 
 
 def aoe_attack(attacker, ui_or_map, range, physical_damage=0, elemental_damage=0, 

@@ -28,6 +28,7 @@ import random
 
 import combat_trace
 from attack_colors import BLIGHT, METALLIC
+from combat_helpers import chain_effect
 from coords import Coords
 from encounters.encounter_base import EncounterBase, NORMAL, HEROIC
 from encounters.enemy_ai import basic_action
@@ -60,24 +61,14 @@ def chain_of_demise(encounter, aveliss):
               if h.position is not None]
     if not heroes:
         return
-    current = random.choice(heroes)
-    hit = []
-    damage = 1
-    while current is not None:
-        hit.append(current)
-        origin = current.position
-        game_map.deal_damage(aveliss, current, physical_damage=0, elemental_damage=damage)
-        if origin is None:
-            break
-        candidates = [f for f in game_map.figures
-                      if f not in hit and f.position is not None
-                      and (f.figure_type == FigureType.HERO or f.name == CONSORT_NAME)
-                      and game_map.distance_between(origin, f.position) <= encounter.tuning['chain_range']]
-        if not candidates:
-            break
-        nearest = min(game_map.distance_between(origin, f.position) for f in candidates)
-        current = random.choice([f for f in candidates if game_map.distance_between(origin, f.position) == nearest])
-        damage += 1
+
+    def can_jump_to():
+        return [f for f in game_map.figures if f.figure_type == FigureType.HERO or f.name == CONSORT_NAME]
+
+    def strike(target, jump):
+        game_map.deal_damage(aveliss, target, physical_damage=0, elemental_damage=1 + jump)
+
+    chain_effect(aveliss, random.choice(heroes), strike, can_jump_to, encounter.tuning['chain_range'], nearest=True)
 
 
 def enrage(encounter, aveliss):

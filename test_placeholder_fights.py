@@ -280,6 +280,31 @@ def test_aveliss_enrage_and_break():
     print("✓ test_aveliss_enrage_and_break")
 
 
+def test_chain_of_demise_jumps():
+    """Hits everyone in reach once, 1 more damage each jump, each streak from the target before."""
+    import combat_trace
+    from api.serializers import TraceStepRecorder
+    from encounters.encounter_aveliss import chain_of_demise
+    for seed in range(10):
+        random.seed(seed)
+        s = start('aveliss')
+        av = boss(s)
+        recorder = TraceStepRecorder(s)
+        with combat_trace.recording(recorder):
+            chain_of_demise(s.map.encounter, av)
+        attacks = [st for st in recorder.steps if st['kind'] == 'attack']
+        assert len(attacks) > 1  # the party starts close together
+        assert [a['elemental'] for a in attacks] == list(range(1, len(attacks) + 1))
+        ids = [a['target']['id'] for a in attacks]
+        assert len(set(ids)) == len(ids)
+        center = s.map.center_of(av)
+        assert attacks[0]['source']['position'] == {'x': center.x, 'y': center.y}
+        for before, after in zip(attacks, attacks[1:]):
+            assert after['source']['id'] == attacks[0]['source']['id']  # still Aveliss's attack
+            assert after['source']['position'] == before['target']['position']
+    print("✓ test_chain_of_demise_jumps")
+
+
 # ---------------------------------------------------------------- whole fights
 
 def play_rounds(encounter, rounds, mode='normal', seed=0):
@@ -318,5 +343,6 @@ if __name__ == "__main__":
     test_aveliss_consort_true_damage()
     test_aveliss_death_bolt_blocked_by_consort()
     test_aveliss_enrage_and_break()
+    test_chain_of_demise_jumps()
     test_full_rounds()
     print("All placeholder fight tests passed.")

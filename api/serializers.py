@@ -289,6 +289,8 @@ def serialize_trace_step(kind, data, session):
         step['path'] = [_xy(c) for c in data['path']]
     elif kind == 'banner':
         step['text'] = data['text']
+    if data.get('drawn_from') is not None and step.get('source'):
+        step['source']['position'] = _xy(data['drawn_from'])  # a jump starts at the first target
     step['map'] = serialize_map(game_map, session.heroes)
     step['heroes'] = [serialize_hero(h, game_map) for h in session.heroes]
     return step

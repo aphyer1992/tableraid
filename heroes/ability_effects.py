@@ -3,7 +3,7 @@ from figure import FigureType
 from game_conditions import Condition
 from game_targeting import TargetingContext
 from game_events import GameEvent
-from combat_helpers import aoe_attack, targets_by_square
+from combat_helpers import aoe_attack, chain_effect, targets_by_square
 from event_helpers import modify_stat_temporarily
 
 def warrior_taunt(figure, energy_spent, ui=None):
@@ -178,53 +178,58 @@ def _enemy_targets_in_range(figure, rng):
     return figure.hero.get_valid_attack_targets(rng)
 
 
-def _attack_with_followup(figure, ui, rng, physical, elemental, followup=None):
-    """Pick an enemy within `rng` and attack it; then followup(target, target_squares, dmg_dealt).
-    Like ui.hero_attack, but remembers where the target stood (it may die from the hit)."""
+def _choose_enemy(figure, ui, rng, on_pick):
+    """Pick an enemy within `rng`; then on_pick(target), in the casting ability's colour."""
     targets = targets_by_square(_enemy_targets_in_range(figure, rng))
     if not targets:
         return
-    trace_color = combat_trace.current_color()  # the casting ability's colour, for when this resolves
+    trace_color = combat_trace.current_color()  # for when this resolves
 
     def resolve(coords):
-        target = targets[coords]
-        squares = figure.map.squares_of(target)
         with combat_trace.color(trace_color):
-            dmg = ui.map.deal_damage(figure, target, physical, elemental)
-            if followup:
-                followup(target, squares, dmg)
+            on_pick(targets[coords])
 
     ui.request_choice('hero_attack', list(targets), resolve, hero_name=figure.hero.name)
 
 
-def _adjacent_figures(game_map, squares, types, exclude=None):
-    """The figures next to an area, given as a list of squares."""
-    return [f for f in game_map.figures
-            if f is not exclude and f.figure_type in types and f.position is not None
-            and min(game_map.distance_to_figure(square, f) for square in squares) == 1]
+def _attack_with_followup(figure, ui, rng, physical, elemental, followup=None):
+    """Pick an enemy within `rng` and attack it; then followup(target, target_squares, dmg_dealt).
+    Like ui.hero_attack, but remembers where the target stood (it may die from the hit)."""
+    def attack(target):
+        squares = figure.map.squares_of(target)
+        dmg = ui.map.deal_damage(figure, target, physical, elemental)
+        if followup:
+            followup(target, squares, dmg)
+    _choose_enemy(figure, ui, rng, attack)
 
 
 # --- Shaman -----------------------------------------------------------------
 
+ARC_JUMP_RANGE = 2  # how far both Arcs jump from their first target
+
+
 def shaman_arc_of_lightning(figure, energy_spent, ui=None):
-    def chain(target, target_squares, dmg):
-        others = [f for f in _adjacent_figures(figure.map, target_squares, (FigureType.BOSS, FigureType.MINION), exclude=target)
-                  if f.targeting_parameters[TargetingContext.ENEMY_TARGETABLE]]
-        if others:
-            ui.execute_attack(figure, _random.choice(others), 0, 2)
-    _attack_with_followup(figure, ui, 4, 0, 4, chain)
+    def enemies():
+        return [f for f in figure.map.get_figures_by_type([FigureType.BOSS, FigureType.MINION])
+                if f.targeting_parameters[TargetingContext.ENEMY_TARGETABLE]]
+
+    def strike(target, jump):
+        ui.execute_attack(figure, target, 0, 2 if jump else 4)
+
+    _choose_enemy(figure, ui, 4, lambda target: chain_effect(
+        figure, target, strike, enemies, ARC_JUMP_RANGE, max_jumps=1))
 
 
 def shaman_arc_of_healing(figure, energy_spent, ui=None):
-    def heal(target):
-        target_pos = target.position
-        target.heal(4, source=figure)
-        adjacent = [f for f in _adjacent_figures(figure.map, [target_pos], (FigureType.HERO,), exclude=target)
-                    if f.targeting_parameters[TargetingContext.ALLY_TARGETABLE]]
-        wounded = [f for f in adjacent if f.current_health < f.max_health]
-        if wounded:
-            _random.choice(wounded).heal(2, source=figure)
-    ui.choose_friendly_target(figure.position, range=4, callback_fn=heal)
+    def wounded():
+        return [f for f in figure.map.get_figures_by_type(FigureType.HERO)
+                if f.targeting_parameters[TargetingContext.ALLY_TARGETABLE] and f.current_health < f.max_health]
+
+    def strike(target, jump):
+        target.heal(2 if jump else 4, source=figure)
+
+    ui.choose_friendly_target(figure.position, range=4, callback_fn=lambda target: chain_effect(
+        figure, target, strike, wounded, ARC_JUMP_RANGE, max_jumps=1))
 
 
 def shaman_stoneskin(figure, energy_spent, ui=None):

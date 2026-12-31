@@ -25,6 +25,7 @@ listener decides how to serialize them):
     'defense' figure, rolls: [{'type': 'Physical'|'Elemental', 'roll', 'target', 'blocked'}]
     'hp'      figure, amount, source            (after health is reduced, before any death removal)
     'heal'    figure, amount                    (actual HP restored, after the heal)
+              ('attack' and 'heal' also carry drawn_from (Coords) inside jumping_from())
     'move'    figure, path: [Coords, ...]       (after the figure is repositioned)
     'spawn'   figure                            (after a figure is added)
     'banner'  text                              (e.g. the boss card being played)
@@ -41,12 +42,17 @@ from contextlib import contextmanager
 
 _listeners = contextvars.ContextVar('combat_trace_listeners', default=())
 _color = contextvars.ContextVar('combat_trace_color', default=None)
+_jump = contextvars.ContextVar('combat_trace_jump', default=None)
 
 
 def record(kind, **data):
     listeners = _listeners.get()
     if listeners and 'color' not in data and _color.get() is not None:
         data['color'] = _color.get()  # the ability/card in effect (see color())
+    if listeners and kind in ('attack', 'heal') and _jump.get() is not None:
+        figure, origin = _jump.get()
+        if data.get('source') is figure:
+            data['drawn_from'] = origin  # see jumping_from()
     for listener in listeners:
         try:
             listener(kind, data)
@@ -95,3 +101,13 @@ def color(value):
     finally:
         _color.reset(token)
 
+
+@contextmanager
+def jumping_from(figure, origin):
+    """Attacks and heals by `figure` made inside are drawn starting at `origin` (Coords)
+    instead of at the figure: the second hit of an ability that jumps from its first target."""
+    token = _jump.set((figure, origin))
+    try:
+        yield
+    finally:
+        _jump.reset(token)
