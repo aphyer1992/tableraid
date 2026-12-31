@@ -12,8 +12,9 @@ import CampaignScreen from './components/CampaignScreen.jsx'
 import { usePlayback } from './playback.jsx'
 import { canActivateHero } from './heroRules.js'
 import ReplayScreen from './components/ReplayScreen.jsx'
-import { useDuo, codeInAddress } from './duo.js'
+import { useDuo, codeInAddress, lastCampaign } from './duo.js'
 import { DuoLobby, DuoHeader } from './components/DuoScreens.jsx'
+import DuoCampaignScreen from './components/DuoCampaignScreen.jsx'
 
 // Set while this tab is showing its campaign, so a page refresh goes straight back to it
 const IN_CAMPAIGN_KEY = 'tableraid_in_campaign'
@@ -479,6 +480,13 @@ export default function App() {
         onTutorial={() => { setError(null); setMode('tutorial_setup') }}
         onSingle={() => { setError(null); setMode('single_setup') }}
         onDuo={() => { setError(null); setMode('duo'); duo.create() }}
+        onDuoCampaign={() => {
+          if (lastCampaign() && !window.confirm('Start another two-player campaign? You can still get back to the one you have with its link.')) return
+          setError(null)
+          setMode('duo')
+          duo.create(true)
+        }}
+        onContinueDuoCampaign={lastCampaign() ? () => { setError(null); setMode('duo'); duo.comeBack(lastCampaign()) } : null}
         onCampaign={() => { setError(null); setMode('campaign_setup') }}
         onReplay={() => { setError(null); setMode('replay') }}
         onResume={fightInProgress ? () => { setError(null); setMode('single_game') } : null}
@@ -490,6 +498,10 @@ export default function App() {
         loading={loading}
       />
     )
+  }
+
+  if (mode === 'duo' && duo.status === 'in' && duo.campaign && !duo.fight) {
+    return <DuoCampaignScreen meta={meta} duo={duo} onHome={leaveDuo} />
   }
 
   if (mode === 'duo' && (duo.status !== 'in' || !duo.fight)) {
@@ -590,24 +602,25 @@ export default function App() {
   }
 
   // Campaign fight header strip
-  const campaignFightHeader = mode === 'campaign_fight' && campaignState ? (
+  const campaign = mode === 'duo' ? duo.campaign : mode === 'campaign_fight' ? campaignState?.campaign : null
+  const campaignFightHeader = campaign ? (
     <div style={{ background: '#0a0a14', borderBottom: '1px solid #333', padding: '4px 16px', display: 'flex', gap: 24, alignItems: 'center', fontSize: 13 }}>
-      <span style={{ color: '#f1c40f' }}>Week <strong>{campaignState.campaign.week}</strong></span>
-      <span style={{ color: '#aaa' }}>vs <strong style={{ color: '#e74c3c' }}>{campaignState.campaign.current_boss?.name || 'Boss'}</strong>
-        {campaignState.campaign.current_boss?.mode === 'heroic' && <span style={{ color: '#e67e22', marginLeft: 6 }}>(Heroic)</span>}
+      <span style={{ color: '#f1c40f' }}>Week <strong>{campaign.week}</strong></span>
+      <span style={{ color: '#aaa' }}>vs <strong style={{ color: '#e74c3c' }}>{campaign.current_boss?.name || 'Boss'}</strong>
+        {campaign.current_boss?.mode === 'heroic' && <span style={{ color: '#e67e22', marginLeft: 6 }}>(Heroic)</span>}
       </span>
-      {campaignState.campaign.fight_loot && (
+      {campaign.fight_loot && (
         <span style={{ color: '#c8a96b' }}>
-          Loot: <strong>{campaignState.campaign.fight_loot.rolls}</strong> roll{campaignState.campaign.fight_loot.rolls === 1 ? '' : 's'}
-          {' · '}{campaignState.campaign.fight_loot.next_rolls} at {campaignState.campaign.fight_loot.next_milestone} damage
+          Loot: <strong>{campaign.fight_loot.rolls}</strong> roll{campaign.fight_loot.rolls === 1 ? '' : 's'}
+          {' · '}{campaign.fight_loot.next_rolls} at {campaign.fight_loot.next_milestone} damage
         </span>
       )}
       <button
-        onClick={handleCampaignResign}
-        disabled={loading}
+        onClick={mode === 'duo' ? () => activeDispatch('resign') : handleCampaignResign}
+        disabled={loading || (mode === 'duo' && !!fightResult?.victory)}
         style={{ marginLeft: 'auto', background: '#5d1a1a', color: '#f66', border: '1px solid #7f1d1d', borderRadius: 3, padding: '2px 10px', fontSize: 11, cursor: 'pointer', opacity: loading ? 0.5 : 1 }}
       >
-        Resign Fight
+        {mode === 'duo' && voted('resign') ? 'Resign: waiting…' : 'Resign Fight'}
       </button>
     </div>
   ) : null
@@ -672,6 +685,11 @@ export default function App() {
         {activeFight?.phase === 'hero_turn' && !pending && !xCostPrimed && !fightResult?.victory && (
           <div style={{ background: '#14213a', color: '#9fb3cc', padding: '6px 12px', fontSize: 13 }}>
             {turnHint(activeFight, ownHeroes, duo.room?.activations)}
+          </div>
+        )}
+        {activeFight?.other_choosing && (
+          <div style={{ background: '#14213a', color: '#9fb3cc', padding: '6px 12px', fontSize: 13 }}>
+            {activeFight.other_choosing} — waiting for the other player to choose
           </div>
         )}
         {pending && (

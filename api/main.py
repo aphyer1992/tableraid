@@ -31,6 +31,7 @@ from api.campaign_session import CampaignSession
 from api.campaign_serializer import serialize_campaign_response
 from api import replay as replay_mod
 from api.duo import DuoRoom, Listeners, RoomFull
+from api.duo_campaign import CampaignRoom
 from api.reference import game_reference
 from api.player_logs import PlayerLogs, player_id
 from api.session_store import SessionStore, PLAYER_PREFIX, RESTARTED_NOTE
@@ -620,6 +621,10 @@ def campaign_import(req: CampaignImportRequest, session_id: str = Depends(campai
 # Two-player fights (see api/duo.py)
 # ---------------------------------------------------------------------------
 
+class DuoCreateRequest(BaseModel):
+    campaign: bool = False  # a two-player campaign (api/duo_campaign.py) instead of one fight
+
+
 class DuoJoinRequest(BaseModel):
     code: str
     token: Optional[str] = None
@@ -630,6 +635,10 @@ class DuoSeatRequest(BaseModel):
     code: str
     token: str
     since: Optional[int] = None
+
+
+class DuoEncounterRequest(DuoSeatRequest):
+    encounter: str
 
 
 class DuoPartyRequest(DuoSeatRequest):
@@ -643,6 +652,18 @@ class DuoActionRequest(ActionRequest, DuoSeatRequest):
     picks: list[tuple[int, int]] = []
     skip: bool = False
     preview: bool = False
+
+
+class DuoCampaignRequest(DuoSeatRequest):
+    """What a player does in a two-player campaign outside its fights: see CampaignRoom.campaign_command."""
+    action: str
+    hero_id: Optional[str] = None
+    item_id: Optional[str] = None
+    hero_ids: list[str] = []
+    archetypes: list[str] = []
+    names: Optional[list[str]] = None
+    name: Optional[str] = None
+    ballot: Optional[str] = None
 
 
 def find_room(code: str) -> DuoRoom:
@@ -697,8 +718,8 @@ def duo_join_room(room: DuoRoom, token, player):
 
 @app.post("/api/duo/create")
 @one_at_a_time
-def duo_create(player: Optional[Player] = Depends(current_player)):
-    room = DuoRoom()
+def duo_create(req: DuoCreateRequest = DuoCreateRequest(), player: Optional[Player] = Depends(current_player)):
+    room = CampaignRoom() if req.campaign else DuoRoom()
     duo_rooms[room.code] = room
     _last_used[DUO_PREFIX + room.code] = time.monotonic()
     return duo_join_room(room, None, player)
@@ -716,6 +737,12 @@ def duo_join(req: DuoJoinRequest, player: Optional[Player] = Depends(current_pla
 def duo_state(req: DuoSeatRequest):
     room, seat = duo_seat(req.code, req.token)
     return room.view(seat, duo_listeners.online(room), req.since)
+
+
+@app.post("/api/duo/encounter")
+@one_at_a_time
+def duo_encounter(req: DuoEncounterRequest):
+    return duo_command(req, lambda room, seat: room.set_encounter(req.encounter))
 
 
 @app.post("/api/duo/party")
@@ -741,6 +768,17 @@ def duo_leave_fight(req: DuoSeatRequest):
 def duo_action(req: DuoActionRequest):
     return duo_command(req, lambda room, seat: room.command(
         seat, req.type, req.hero, req.ability_index, req.energy, req.x, req.y, req.picks, req.skip, req.preview))
+
+
+@app.post("/api/duo/campaign")
+@one_at_a_time
+def duo_campaign(req: DuoCampaignRequest):
+    def run(room, seat):
+        if not isinstance(room, CampaignRoom):
+            raise ValueError("This isn't a campaign")
+        room.campaign_command(seat, req.action, req.hero_id, req.item_id, req.hero_ids, req.archetypes,
+                              req.names, req.name, req.ballot)
+    return duo_command(req, run)
 
 
 @one_at_a_time

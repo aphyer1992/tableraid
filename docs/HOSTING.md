@@ -79,5 +79,7 @@ Tableraid follows the games kit guide at https://aphyerlight.com/kit/v1/guide.md
 - **Two-player fights** (`/?duo=<code>`): carry on after a restart too. Closing the tab doesn't lose a
   player's place: the link offers it again in the same browser. If someone doesn't come back, the other
   player can let whoever opens the link next take over.
+- **Two-player campaigns** work the same way, under the same kind of link. They count as guests' games,
+  signed in or not: one nobody touches for `TABLERAID_SAVE_DAYS` is deleted.
 - **Signing in partway through a guest campaign:** it becomes the player's. If they already have
   one, the home screen lets them choose.

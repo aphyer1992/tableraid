@@ -8,7 +8,9 @@ import random
 
 from api.campaign_session import (BASE_LOOT_ROLLS, BOSS_LOOT_TABLES, CAMPAIGN_FIGHTS, CRAFTABLE_ITEMS,
                                   fight_is_built)
-from api.game_session import ENCOUNTER_REGISTRY, MAX_PARTY_SIZE, OVERTIME_MILESTONE_STEP, get_encounter_display_name
+from api.duo_campaign import BASE_LOOT_ROLLS as DUO_BASE_LOOT_ROLLS, CRAFTED_PER_WEEK as DUO_CRAFTED_PER_WEEK
+from api.game_session import DUO_MILESTONES_PER_HEALTH_BAR, ENCOUNTER_REGISTRY, MAX_PARTY_SIZE, OVERTIME_MILESTONE_STEP, get_encounter_display_name
+from encounters.encounter_base import DUO
 from effects_display import EFFECTS_DISPLAY
 from heroes.hero import Hero
 from heroes.hero_archetypes import hero_archetypes
@@ -87,9 +89,13 @@ def game_reference() -> dict:
             'max_party_size': MAX_PARTY_SIZE,
             'milestone_step': OVERTIME_MILESTONE_STEP,
             'base_loot_rolls': BASE_LOOT_ROLLS,
+            'duo_base_loot_rolls': DUO_BASE_LOOT_ROLLS,
+            'duo_crafted_per_week': DUO_CRAFTED_PER_WEEK,
+            'duo_milestone_percent': 100 // DUO_MILESTONES_PER_HEALTH_BAR,
         },
         'campaign_fights': [
-            {'id': f['id'], 'name': f['name'], 'modes': list(f['modes']), 'built': fight_is_built(f),
+            {'id': f['id'], 'name': f['name'], 'modes': [m for m in f['modes'] if m != DUO],
+             'built': fight_is_built(f), 'duo_built': fight_is_built(f, DUO),
              'final': f.get('final', False)}
             for f in CAMPAIGN_FIGHTS
         ],

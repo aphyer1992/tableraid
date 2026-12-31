@@ -3,7 +3,7 @@ import { openGuide } from './Guide.jsx'
 const referenceButton = { background: 'none', color: '#f1c40f', border: '1px solid #c8a96b', padding: '10px 32px', fontSize: 15 }
 
 export default function HomeScreen({
-  onTutorial, onSingle, onDuo, onCampaign, onReplay, onResume,
+  onTutorial, onSingle, onDuo, onDuoCampaign, onContinueDuoCampaign, onCampaign, onReplay, onResume,
   campaignWeek, onContinueCampaign, tabCampaignWeek, onUseTabCampaign, error, loading,
 }) {
   return (
@@ -24,6 +24,15 @@ export default function HomeScreen({
           style={{ background: '#1e6b3a', color: '#fff', padding: '14px 40px', fontSize: 16, borderRadius: 4, border: 'none', cursor: 'pointer' }}
         >
           Continue Campaign (Week {campaignWeek})
+        </button>
+      )}
+      {onContinueDuoCampaign && (
+        <button
+          onClick={onContinueDuoCampaign}
+          disabled={loading}
+          style={{ background: '#1e6b3a', color: '#fff', padding: '14px 40px', fontSize: 16, borderRadius: 4, border: 'none', cursor: 'pointer' }}
+        >
+          Continue Two-Player Campaign
         </button>
       )}
       {tabCampaignWeek != null && (
@@ -64,6 +73,13 @@ export default function HomeScreen({
           style={{ background: '#922b21', color: '#fff', padding: '14px 40px', fontSize: 16, borderRadius: 4, border: 'none', cursor: 'pointer' }}
         >
           {campaignWeek != null ? 'New Campaign' : 'Campaign'}
+        </button>
+        <button
+          onClick={onDuoCampaign}
+          disabled={loading}
+          style={{ background: '#78281f', color: '#fff', padding: '14px 40px', fontSize: 16, borderRadius: 4, border: 'none', cursor: 'pointer' }}
+        >
+          Two-Player Campaign
         </button>
         <button
           onClick={onReplay}

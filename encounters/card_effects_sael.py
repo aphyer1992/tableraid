@@ -202,7 +202,7 @@ def sael_frost_breath(map, sael):
         if target_area:
             # 90-degree cone (squares_within_cone's default cos 45 threshold)
             combat_trace.record('aoe', source=sael, origin=sael.position, radius=breath_range,
-                                toward=target_hero.position, half_angle=45, physical=0, elemental=3)
+                                toward=target_hero.position, half_angle=45, waves=3, physical=0, elemental=3)
         for hero in map.get_figures_by_type(FigureType.HERO, {TargetingContext.AOE_ABILITY_HITTABLE: True}):
             if hero.position in target_area:
                 map.deal_damage(sael, hero, physical_damage=0, elemental_damage=3)

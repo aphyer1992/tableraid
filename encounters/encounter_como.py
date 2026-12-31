@@ -1,5 +1,5 @@
 import combat_trace
-from encounters.encounter_base import EncounterBase, NORMAL, HEROIC
+from encounters.encounter_base import EncounterBase, NORMAL, HEROIC, DUO
 from figure import Figure, FigureType
 from coords import Coords
 from encounters.enemy_ai import basic_action
@@ -70,21 +70,40 @@ como_forms = [
 
 class EncounterComo(EncounterBase):
     MODES = (NORMAL, HEROIC)
+    DUO_MODES = (DUO,)
+    DUO_PARTY_SIZE = 5
     # Heroic: 50% more HP (Comorragh, Doomguards, Rite of Flame shield), harder
     # form attacks, Hellfire explosions at 6 Burning, and one extra meteor a round.
     #   lava_heal: HP that Comorragh and his minions regain each turn they end in lava.
     #   hellfire_explosion_burning: a Hellfire proc that leaves a hero on this much
     #     Burning or more makes them explode (None = never), for hellfire_explosion_damage Elemental to them
     #     and every adjacent hero.
+    #   champion_attacks: how many times he attacks in Form of the Champion (see como_form_champion_attack)
+    #   inferno_splash: Elemental damage to heroes 1, 2... squares from an Inferno attack's target.
+    #   shower_meteors: how many meteors Meteor Shower adds to the round's usual ones.
+    #   doomguard_per_meteor: whether Call of the Legion puts a Doomguard in every meteor, or just the first to land.
+    COMMON = {'shower_meteors': 2, 'doomguard_per_meteor': False, 'board_size': 11, 'boss_size': 1, 'boss_start': (5, 5), 'boss_icon': 'como',
+              'champion_attacks': 1, 'inferno_splash': (1,), 'hellfire_explodes_if_burning': False,
+              'initial_lava': ((1, 5), (9, 5), (5, 1), (5, 9), (2, 2), (8, 2), (2, 8), (8, 8))}
     TUNING = {
-        NORMAL: {'boss_health': 120, 'doomguard_health': 6, 'rite_shield': 10, 'lava_heal': 1,
+        NORMAL: {**COMMON, 'boss_health': 120, 'doomguard_health': 6, 'rite_shield': 10, 'lava_heal': 1,
                  'champion_physical': 5, 'inferno_physical': 2, 'inferno_elemental': 2,
                  'meteors_per_round': 1,
                  'hellfire_explosion_burning': None, 'hellfire_explosion_damage': 0},
-        HEROIC: {'boss_health': 180, 'doomguard_health': 9, 'rite_shield': 15, 'lava_heal': 1,
+        HEROIC: {**COMMON, 'boss_health': 180, 'doomguard_health': 9, 'rite_shield': 15, 'lava_heal': 1,
                  'champion_physical': 7, 'inferno_physical': 3, 'inferno_elemental': 3,
                  'meteors_per_round': 2,
                  'hellfire_explosion_burning': 6, 'hellfire_explosion_damage': 6},
+        # Two players, 10 heroes: a slightly bigger arena without lava, and a 2x2 Comorragh.
+        #   hellfire_explodes_if_burning: a Hellfire proc on a hero who is already Burning makes
+        #     them explode, for hellfire_explosion_damage Elemental to every hero on the board.
+        DUO: {**COMMON, 'boss_health': 240, 'doomguard_health': 6, 'doomguard_per_meteor': True, 'rite_shield': 20, 'lava_heal': 1,
+              'champion_physical': 3, 'inferno_physical': 3, 'inferno_elemental': 3,
+              'meteors_per_round': 2,
+              'hellfire_explosion_burning': None, 'hellfire_explosion_damage': 1,
+              'shower_meteors': 3, 'board_size': 12, 'boss_size': 2, 'boss_icon': 'como_large',
+              'champion_attacks': 3, 'inferno_splash': (2, 1), 'hellfire_explodes_if_burning': True,
+              'initial_lava': ()},
     }
 
     def __init__(self, mode=NORMAL):
@@ -97,7 +116,7 @@ class EncounterComo(EncounterBase):
         self.visage_meteor_deferred = False  # meteor aim waits for Visage fleeing to finish
         self.hellfire_suppressed = False  # set while Hellfire explosions resolve
         self.basic_cards, self.special_cards, self.forms = self._cards_for_mode()
-        self.initial_lava_coords = [Coords(1,5), Coords(9,5), Coords(5,1), Coords(5,9), Coords(2,2), Coords(8,2), Coords(2,8), Coords(8,8)]
+        self.initial_lava_coords = [Coords(x, y) for x, y in self.tuning['initial_lava']]
         self.build_deck()
         self.get_next_card()
     
@@ -106,17 +125,32 @@ class EncounterComo(EncounterBase):
         t = self.tuning
         replacements = {
             ('card', 1): [('A Doomguard has 6HP', f"A Doomguard has {t['doomguard_health']}HP")],
+            ('card', 101): [('summons 2 additional', f"summons {t['shower_meteors']} additional")],
             ('card', 103): [('gains 10 Shield Counters', f"gains {t['rite_shield']} Shield Counters")],
             ('form', 1): [('deal 5 Physical damage', f"deal {t['champion_physical']} Physical damage")],
             ('form', 2): [('deal 2 Physical and 2 Elemental damage',
                            f"deal {t['inferno_physical']} Physical and {t['inferno_elemental']} Elemental damage")],
         }
 
+        if self.mode == DUO:
+            near, far = t['inferno_splash']
+            replacements['card', 1].append(('When the meteor Comorragh summons this round lands, it spawns a Doomguard at its location.',
+                                            'Each meteor that lands next enemy turn spawns a Doomguard at its location.'))
+            replacements['form', 1] = [(
+                'His attacks deal 5 Physical damage and also hit any target within Range 3 in a straight line behind his target.',
+                f"He attacks {t['champion_attacks']} times in a row.  Each attack deals {t['champion_physical']} Physical damage and also hits any "
+                "target within Range 3 in a straight line behind his target.  Each time he targets a hero, their targeting "
+                "priority is 1 lower for the rest of the turn.")]
+            replacements['form', 2].append((
+                'deal 1 Elemental damage to all other heroes within Range 1 of his target',
+                f'deal {near} Elemental damage to other heroes 1 square from his target and {far} to those 2 squares away'))
+
         def adjust(kind, entries):
             out = []
             for entry in entries:
                 entry = dict(entry)
                 for old, new in replacements.get((kind, entry['id']), []):
+                    assert old in entry['text'], f"{entry['name']}: {old!r}"
                     entry['text'] = entry['text'].replace(old, new)
                 out.append(entry)
             return out
@@ -147,9 +181,12 @@ class EncounterComo(EncounterBase):
             {'title': 'Always in play', 'note': None, 'cards': rules},
         ]
 
+    def get_map_dimensions(self):
+        return self.tuning['board_size'], self.tuning['board_size']
+
     def get_deployment_zone(self):
         zone = []
-        for x in range(0, 11):
+        for x in range(0, self.tuning['board_size']):
             zone.append((x, 0))
             zone.append((x, 1))
         
@@ -159,10 +196,10 @@ class EncounterComo(EncounterBase):
         como = Figure(
             "Comorragh, Hellfire Sentinel", FigureType.BOSS,
             health=self.tuning['boss_health'], physical_def=4, elemental_def=4, move=3, physical_dmg=4, elemental_dmg=0, attack_range=1,
-            icon='como'
+            icon=self.tuning['boss_icon'], size=self.tuning['boss_size']
         )
         # como starts in the middle
-        map.add_figure(como, Coords(5,5))
+        map.add_figure(como, Coords(*self.tuning['boss_start']))
 
         # Create actual LAVA figures at the initial lava tile locations
         for lava_coord in self.initial_lava_coords:
@@ -216,7 +253,12 @@ class EncounterComo(EncounterBase):
         hellfire = (f"A hero hit by {HELLFIRE_THRESHOLD}+ Elemental damage at once gains Burn {HELLFIRE_BURN}, "
                     f"even if they block it all.")
         items = [{'name': 'Meteors', 'text': METEOR_TEXT}]
-        if self.tuning['hellfire_explosion_burning']:
+        if self.tuning['hellfire_explodes_if_burning']:
+            items = items + [{'name': 'Hellfire (Two Players)', 'text': (
+                f"{hellfire} If they were already Burning, they also explode for "
+                f"{self.tuning['hellfire_explosion_damage']} Elemental damage to all heroes. "
+                f"{self.tuning['meteors_per_round']} meteors fall each round.")}]
+        elif self.tuning['hellfire_explosion_burning']:
             items = items + [{'name': 'Hellfire (Heroic)', 'text': (
                 f"{hellfire} Any Hellfire proc that leaves a hero on "
                 f"{self.tuning['hellfire_explosion_burning']}+ Burning makes them explode for "
@@ -232,10 +274,12 @@ class EncounterComo(EncounterBase):
             t = self.tuning
             if self.current_form == 'champion':
                 return {'physical': t['champion_physical'], 'elemental': 0, 'range': figure.attack_range,
-                        'note': 'Also hits heroes in a line behind the target.'}
+                        'note': 'Also hits heroes in a line behind the target.' if t['champion_attacks'] == 1 else
+                                f"{t['champion_attacks']} attacks. Each also hits heroes in a line behind its target."}
             if self.current_form == 'inferno':
                 return {'physical': t['inferno_physical'], 'elemental': t['inferno_elemental'],
-                        'range': figure.attack_range, 'note': 'Also burns heroes next to the target.'}
+                        'range': figure.attack_range, 'note': 'Also burns heroes next to the target.' if len(t['inferno_splash']) == 1 else
+                                f"Also burns heroes within {len(t['inferno_splash'])} squares of the target."}
         return super().get_figure_attack(figure)
 
     def get_figure_notes(self, figure):
@@ -253,19 +297,22 @@ class EncounterComo(EncounterBase):
         if figure.is_called('Incoming Meteor'):
             notes = ["Lands next enemy turn. " + METEOR_TEXT]
             if self.spawn_doomguard_on_meteor:
-                notes.append("The first meteor to land also brings a Doomguard.")
+                notes.append("It also brings a Doomguard." if self.tuning['doomguard_per_meteor']
+                             else "The first meteor to land also brings a Doomguard.")
             return notes
         return []
 
     def resolve_hellfire_explosions(self):
         """Heroic: set off every hero that Hellfire pushed to the explosion threshold
-        (marked by como_hellfire_listener during the hit), now that the hit is over."""
+        (marked by como_hellfire_listener during the hit), now that the hit is over.
+        Two players: every hero it hit while Burning, once per proc, and the blast reaches everyone."""
         damage = self.tuning['hellfire_explosion_damage']
         bosses = self.map.get_figures_by_type(FigureType.BOSS)
         source = bosses[0] if bosses else None
+        radius = None if self.tuning['hellfire_explodes_if_burning'] else 1  # None: the whole board
         while True:
-            exploding = [h for h in self.map.get_figures_by_type(FigureType.HERO)
-                         if h.get_effect('hellfire_explosion_pending') and h.position is not None]
+            exploding = [h for h in self.map.get_figures_by_type(FigureType.HERO) if h.position is not None
+                         for _ in range(h.get_effect('hellfire_explosion_pending', 0))]
             for hero in self.map.get_figures_by_type(FigureType.HERO):
                 hero.add_effect('hellfire_explosion_pending', None, overwrite=True)
             if not exploding:
@@ -278,15 +325,21 @@ class EncounterComo(EncounterBase):
                     origin = hero.position
                     combat_trace.record('banner', text=f"{hero.name} explodes!")
                     with combat_trace.simultaneous():
-                        combat_trace.record('aoe', source=source, origin=origin, radius=1,
+                        combat_trace.record('aoe', source=source, origin=origin, radius=radius,
                                             physical=0, elemental=damage)
                         victims = [h for h in self.map.get_figures_by_type(FigureType.HERO)
-                                   if h.position is not None and self.map.distance_between(origin, h.position) <= 1]
+                                   if h.position is not None and (radius is None or self.map.distance_between(origin, h.position) <= radius)]
                         for victim in victims:
                             if victim.position is not None:
                                 self.map.deal_damage(source, victim, physical_damage=0, elemental_damage=damage)
             finally:
                 self.hellfire_suppressed = False
+
+    def on_choice_resolved(self):
+        # Two players: walking or fleeing through lava can set off Hellfire too. Explosions wait
+        # until nobody is still choosing, as they could kill whoever is.
+        if self.tuning['hellfire_explodes_if_burning'] and self.map.ui.pending_interaction is None:
+            self.resolve_hellfire_explosions()
 
     def lava_heal(self):
         """Heal all Boss and Minion figures standing in lava (1 HP, 2 on heroic)"""
@@ -298,7 +351,7 @@ class EncounterComo(EncounterBase):
         bosses_and_minions = self.map.get_figures_by_type([FigureType.BOSS, FigureType.MINION])
         
         for figure in bosses_and_minions:
-            if figure.position in lava_coords and figure.current_health < figure.max_health:
+            if any(c in lava_coords for c in self.map.squares_of(figure)) and figure.current_health < figure.max_health:
                 figure.heal(self.tuning['lava_heal'], source=figure)
                 print(f"{figure.name} heals {self.tuning['lava_heal']} HP from standing in lava! (now at {figure.current_health}/{figure.max_health})")
 

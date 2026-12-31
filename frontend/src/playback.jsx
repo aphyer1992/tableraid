@@ -22,6 +22,10 @@ const STEP_MS = {
   spawn: 450,
   aoe: 600,
 }
+// An AOE with several waves (Sa'el's Frost Breath) starts one every WAVE_GAP_MS, each
+// taking WAVE_MS to cross, so all of them are in view together.
+const WAVE_MS = 750
+const WAVE_GAP_MS = 250
 const MOVE_MS_PER_SQUARE = 115
 // A flyover (Vari'el's Deep Breath) crosses one row in this long; each burst lasts BURST_MS.
 const FLY_MS_PER_ROW = 80
@@ -31,6 +35,7 @@ const flyMs = (step) => (Math.min(step.rows ?? 0, step.map?.view_window?.rows ??
 function partDuration(step) {
   if (step.kind === 'move') return Math.max(1, step.path.length - 1) * MOVE_MS_PER_SQUARE + 80
   if (step.kind === 'flyover') return flyMs(step) + BURST_MS
+  if (step.kind === 'aoe') return step.waves > 1 ? WAVE_MS + (step.waves - 1) * WAVE_GAP_MS : STEP_MS.aoe
   if (step.kind === 'defense' && hasReroll(step.rolls)) return STEP_MS.defense_reroll
   return STEP_MS[step.kind] ?? 300
 }
@@ -286,9 +291,13 @@ function Part({ part, map, center, cellSize, W, H, pace, seat }) {
       return <Flyover step={part} cellSize={cellSize} H={H} pace={pace} />
     case 'aoe':
       return part.origin ? (
-        <AoeRing c={center(part.origin)} radius={part.radius} cellSize={cellSize} W={W} H={H}
-          color={part.color} pace={pace}
-          toward={part.toward ? center(part.toward) : null} halfAngle={part.half_angle} />
+        <>
+          {Array.from({ length: part.waves ?? 1 }, (_, i) => (
+            <AoeRing key={i} c={center(part.origin)} radius={part.radius} cellSize={cellSize} W={W} H={H}
+              color={part.color} pace={pace} delay={part.waves > 1 ? i * WAVE_GAP_MS : null}
+              toward={part.toward ? center(part.toward) : null} halfAngle={part.half_angle} />
+          ))}
+        </>
       ) : null
     case 'defense':
       return pos ? <DefenseDice rolls={part.rolls} c={center(pos)} cellSize={cellSize} pace={pace} /> : null
@@ -442,14 +451,24 @@ function Flyover({ step, cellSize, H, pace }) {
 
 // Expanding ring from the attacker out to the AOE's range (to the board's far
 // corner when the range is unlimited), fading out as it arrives.
+// `delay`: ms before it starts, for one of an attack's several waves.
 // With `toward` + `halfAngle` (a cone attack) only that arc of the ring is drawn.
-function AoeRing({ c, radius, cellSize, W, H, color = '#c77dff', pace, toward = null, halfAngle = 45 }) {
+function AoeRing({ c, radius, cellSize, W, H, color = '#c77dff', pace, delay = null, toward = null, halfAngle = 45 }) {
   const far = Math.max(Math.hypot(c.x, c.y), Math.hypot(W - c.x, c.y), Math.hypot(c.x, H - c.y), Math.hypot(W - c.x, H - c.y))
-  const r = radius == null ? far + 10 : (radius + 0.5) * cellSize
-  const ms = STEP_MS.aoe * pace
+  let r = radius == null ? far + 10 : (radius + 0.5) * cellSize
+  const timing = delay == null ? `${STEP_MS.aoe * pace}ms ease-out forwards`
+    : `${WAVE_MS * pace}ms linear ${delay * pace}ms both` // both: tiny until its turn
   if (toward) {
     const dir = Math.atan2(toward.y - c.y, toward.x - c.x)
     const h = (halfAngle * Math.PI) / 180
+    if (radius == null) { // only as far as the board goes in this direction
+      const edge = (a) => Math.min(
+        Math.cos(a) > 1e-9 ? (W - c.x) / Math.cos(a) : Math.cos(a) < -1e-9 ? -c.x / Math.cos(a) : Infinity,
+        Math.sin(a) > 1e-9 ? (H - c.y) / Math.sin(a) : Math.sin(a) < -1e-9 ? -c.y / Math.sin(a) : Infinity)
+      const corners = [[0, 0], [W, 0], [0, H], [W, H]].map(([x, y]) => Math.atan2(y - c.y, x - c.x))
+        .filter(a => Math.cos(a - dir) >= Math.cos(h))
+      r = Math.max(...[dir - h, dir + h, ...corners].map(edge))
+    }
     const pt = (a) => `${c.x + r * Math.cos(a)} ${c.y + r * Math.sin(a)}`
     const large = 2 * h > Math.PI ? 1 : 0
     const arc = `M ${pt(dir - h)} A ${r} ${r} 0 ${large} 1 ${pt(dir + h)}`
@@ -458,8 +477,8 @@ function AoeRing({ c, radius, cellSize, W, H, color = '#c77dff', pace, toward = 
     return (
       <svg width={W} height={H} style={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'none', overflow: 'hidden' }}>
         <path d={arc} fill="none" stroke={color} strokeWidth={6} strokeLinecap="round"
-          style={{ ...grow, filter: `drop-shadow(0 0 6px ${color})`, animation: `tr-aoe ${ms}ms ease-out forwards` }} />
-        <path d={sector} fill={color} style={{ ...grow, animation: `tr-aoe-fill ${ms}ms ease-out forwards` }} />
+          style={{ ...grow, filter: `drop-shadow(0 0 6px ${color})`, animation: `tr-aoe ${timing}` }} />
+        <path d={sector} fill={color} style={{ ...grow, animation: `tr-aoe-fill ${timing}` }} />
       </svg>
     )
   }
@@ -467,9 +486,9 @@ function AoeRing({ c, radius, cellSize, W, H, color = '#c77dff', pace, toward = 
     <svg width={W} height={H} style={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'none', overflow: 'hidden' }}>
       <circle cx={c.x} cy={c.y} r={r} fill="none" stroke={color} strokeWidth={6}
         style={{ transformOrigin: `${c.x}px ${c.y}px`, filter: `drop-shadow(0 0 6px ${color})`,
-                 animation: `tr-aoe ${ms}ms ease-out forwards` }} />
+                 animation: `tr-aoe ${timing}` }} />
       <circle cx={c.x} cy={c.y} r={r} fill={color}
-        style={{ transformOrigin: `${c.x}px ${c.y}px`, animation: `tr-aoe-fill ${ms}ms ease-out forwards` }} />
+        style={{ transformOrigin: `${c.x}px ${c.y}px`, animation: `tr-aoe-fill ${timing}` }} />
     </svg>
   )
 }

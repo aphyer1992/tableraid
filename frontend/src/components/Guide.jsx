@@ -264,7 +264,8 @@ function Heroes({ meta }) {
 const linkStyle = { background: 'none', border: 'none', padding: 0, font: 'inherit', color: '#f1c40f', textDecoration: 'underline' }
 
 function Campaign({ meta, goTo }) {
-  const { base_loot_rolls, milestone_step, max_party_size } = meta.rules
+  const { base_loot_rolls, milestone_step, max_party_size, duo_base_loot_rolls, duo_milestone_percent, duo_crafted_per_week } = meta.rules
+  const duoFights = meta.campaign_fights.slice(0, meta.campaign_fights.findIndex(f => !f.duo_built))
   const itemName = Object.fromEntries(meta.items.map(i => [i.id, i.name]))
   const final = meta.campaign_fights.find(f => f.final)
   const unbuilt = meta.campaign_fights.filter(f => !f.built)
@@ -309,6 +310,17 @@ function Campaign({ meta, goTo }) {
       <H>Farming</H>
       <P>Once you've beaten a boss, you can Farm it in later weeks instead of fighting it again. It counts as beaten, and gives as many items as
         your best win against it on that difficulty. Beating a boss by a lot once therefore pays off every week after.</P>
+
+      <H>Two players</H>
+      <P>A two-player campaign is played with a friend, who joins with a link. These rules are different:</P>
+      <List>
+        <li>You each have your own roster, and bring the same number of heroes to every fight. A fight starts, and the week ends, when you both choose it.</li>
+        <li>There is one run a week, through the fights that have a two-player version. For now that's {duoFights.map(f => f.name).join(' and ')}.</li>
+        <li>A boss gives {duo_base_loot_rolls} items, plus 1 for every extra {duo_milestone_percent}% of its health you deal in overtime. {duo_crafted_per_week} items are crafted at the end of each week.</li>
+        <li>You take turns with the loot: give any one item to one of your heroes, or pass. If you both pass in a row, what's left is
+          thrown away. Who goes first is random the first time, and then alternates.</li>
+        <li>The campaign is kept under its link. Open it again, or use Continue on the main menu, to carry on.</li>
+      </List>
 
       <H>Keeping your campaign</H>
       <P>If you're signed in, it's saved to your account. If you're a guest, it lasts until you close the tab, so use Export Save at the

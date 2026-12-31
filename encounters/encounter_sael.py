@@ -101,11 +101,12 @@ class EncounterSael(EncounterBase):
     #   walks_over_ice: whether Sa'el can move through and stop on the ice left by Ice Collapse.
     #   deployment_rows: how many rows at the bottom heroes can start in.
     #   blizzard_inset: how many squares in from the edge the track runs.
+    #   blizzard_cuts_corners: the track leaves out its 4 corner squares, crossing them with a diagonal step.
     #   cold_physical_bonus: +Physical damage on Sa'el's attacks per Biting Cold counter.
     COMMON = {'board_size': 11, 'boss_size': 1, 'boss_start': (5, 5), 'boss_icon': 'sael', 'boss_physical': 4,
               'tail_lash': 0, 'avalanche_attacks': 3, 'frost_tomb_targets': 1, 'ice_collapse_targets': 2,
               'frost_breath_range': 4, 'blizzard_radius': 2, 'blizzard_inset': 2,
-              'deployment_rows': 2, 'walks_over_ice': False}
+              'blizzard_cuts_corners': False, 'deployment_rows': 2, 'walks_over_ice': False}
     TUNING = {
         NORMAL: {**COMMON, 'boss_health': 100, 'storm_shield': 10, 'elemental_health': 5, 'frost_tomb_health': 5,
                  'num_blizzards': 1, 'blizzard_start': (5, 8),
@@ -122,7 +123,7 @@ class EncounterSael(EncounterBase):
               'board_size': 12, 'boss_size': 2, 'boss_start': (5, 5), 'boss_icon': 'sael_dragon', 'boss_physical': 5,
               'tail_lash': 3, 'avalanche_attacks': 5, 'frost_tomb_targets': 2, 'ice_collapse_targets': 4,
               'frost_breath_range': None, 'blizzard_radius': 2, 'blizzard_inset': 2,
-              'deployment_rows': 2, 'walks_over_ice': True},
+              'blizzard_cuts_corners': True, 'deployment_rows': 2, 'walks_over_ice': True},
     }
 
     def __init__(self, mode=NORMAL):
@@ -228,18 +229,9 @@ class EncounterSael(EncounterBase):
         return []
 
     def setup_blizzard_path(self):
-        blizzard_tiles = []
         low = self.tuning['blizzard_inset']
         high = self.tuning['board_size'] - 1 - low
-        for x in range(low, high + 1):
-            for y in range(low, high + 1):
-                if x in [low, high] or y in [low, high]: # only the border tiles
-                    blizzard_tiles.append(Coords(x, y))
-        self.special_tiles = {
-            "blizzard_path": {'coords': blizzard_tiles, 'color' : "#aae9f7",
-                              'tip': "The blizzard's path: it moves clockwise along these squares."}
-        }
-        # The same border tiles, ordered into a single clockwise loop starting
+        # The border tiles, ordered into a single clockwise loop starting
         # at the top-left corner. A blizzard's position is just an index into
         # this track, so advancing it is a step forward, and placing several
         # blizzards evenly apart is just spacing their starting indices out.
@@ -249,6 +241,12 @@ class EncounterSael(EncounterBase):
             [Coords(x, low) for x in range(high - 1, low - 1, -1)] +   # bottom: right to left
             [Coords(low, y) for y in range(low + 1, high)]         # left: bottom to top
         )
+        if self.tuning['blizzard_cuts_corners']:
+            self.blizzard_track = [c for c in self.blizzard_track if not (c.x in (low, high) and c.y in (low, high))]
+        self.special_tiles = {
+            "blizzard_path": {'coords': list(self.blizzard_track), 'color' : "#aae9f7",
+                              'tip': "The blizzard's path: it moves clockwise along these squares."}
+        }
 
     def shuffle_deck(self):
         most_cards = [c for c in self.card_list if c["id"] != 10]

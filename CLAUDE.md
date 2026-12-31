@@ -33,6 +33,8 @@ python test_events.py       # event system
 python test_combat_meter.py # Recount-style damage/healing meter (combat_meter.py)
 python test_restart.py      # undo / restart round restores the whole fight (dead minions, listeners)
 python test_duo.py          # two-player fights: both acting at once, votes, saves, the 2x2 boss (api/duo.py)
+python test_duo_campaign.py  # the two-player campaign: rosters, votes, sharing out loot, saves (api/duo_campaign.py)
+python test_duo_como.py     # the two-player Comorragh, choices in the enemy turn, picking the boss in the lobby
 python test_session_store.py # fights and campaigns survive a server restart (api/session_store.py)
 python test_player_campaigns.py # signed-in players' campaigns (player.py cookie, /api/campaign/open)
 python test_replay_sharing.py # replays saved as files and opened by someone else (api/replay.py)

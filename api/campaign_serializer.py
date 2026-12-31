@@ -1,6 +1,6 @@
 """Serializer for CampaignSession → dict for frontend."""
 
-from api.campaign_session import CAMPAIGN_MODES, MAX_PARTY_SIZE, fights_for_mode, fight_is_built, loot_rolls_for_milestone
+from api.campaign_session import fights_for_mode, fight_is_built
 from api.serializers import serialize_session
 from items import active_item_positions, get_item
 
@@ -9,6 +9,7 @@ def _serialize_roster_entry(r):
     active = active_item_positions(r['loot'])
     return {
         'hero_id': r['hero_id'],
+        'seat': r.get('seat', 0),  # whose hero it is, in a two-player campaign
         'archetype': r['archetype'],
         'display_name': r['display_name'],
         'loot': [{**get_item(iid).to_dict(), 'active': i in active} for i, iid in enumerate(r['loot'])],
@@ -27,7 +28,7 @@ def _serialize_run(cs, mode):
             {
                 'id': f['id'],
                 'name': f['name'],
-                'built': fight_is_built(f),
+                'built': fight_is_built(f, mode),
                 'loot': f.get('loot', False),
                 'final': f.get('final', False),
                 'state': 'done' if i < index else 'next' if i == index else 'upcoming',
@@ -48,7 +49,7 @@ def _serialize_fight_loot(cs):
     return {
         'rolls': cs.fight_loot_rolls(),
         'next_milestone': next_milestone,
-        'next_rolls': loot_rolls_for_milestone(next_milestone, f.boss_max_health()),
+        'next_rolls': cs.loot_rolls(next_milestone),
     }
 
 
@@ -56,14 +57,14 @@ def serialize_campaign(cs):
     boss = cs.current_boss()
     return {
         'week': cs.week,
-        'runs': [_serialize_run(cs, m) for m in CAMPAIGN_MODES],
+        'runs': [_serialize_run(cs, m) for m in cs.modes],
         'fight_mode': cs.fight_mode,
         'fight_loot': _serialize_fight_loot(cs),
         'current_boss': {'id': boss['id'], 'name': boss['name'], 'mode': cs.fight_mode} if boss else None,
         'phase': cs.phase,
         'roster': [_serialize_roster_entry(r) for r in cs.roster],
         'week_party': cs.week_party,
-        'max_party_size': MAX_PARTY_SIZE,
+        'max_party_size': cs.max_party(),
         'pending_loot': [get_item(iid).to_dict() for iid in cs.pending_loot],
         'loot_source': cs.loot_source,
         'log': cs.log[-20:],

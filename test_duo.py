@@ -297,7 +297,12 @@ def test_sael_numbers():
     assert (m.width, m.height) == (12, 12) and boss.size == 2 and boss.icon == 'sael_dragon'
     assert (boss.max_health, boss.physical_dmg, boss.elemental_dmg, boss.position) == (200, 5, 0, Coords(5, 5))
     track = m.encounter.blizzard_track
-    assert len(set(track)) == len(track) == 28 and {c.x for c in track} == set(range(2, 10))
+    assert len(set(track)) == len(track) == 24 and {c.x for c in track} == set(range(2, 10))
+    # the corners are cut with a diagonal step
+    assert not {Coords(x, y) for x in (2, 9) for y in (2, 9)} & set(track)
+    steps = [(abs(a.x - b.x), abs(a.y - b.y)) for a, b in zip(track, track[1:] + track[:1])]
+    assert steps.count((1, 1)) == 4 and max(max(s) for s in steps) == 1
+    assert set(m.encounter.special_tiles['blizzard_path']['coords']) == set(track)
     assert m.encounter.tuning['blizzard_radius'] == 2
     sael_cards.sael_frozen_servants(m, boss)
     elementals = m.get_figures_by_name('Frost Elemental')

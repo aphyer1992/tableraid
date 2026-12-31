@@ -26,6 +26,11 @@ best kill per mode (`best_kills`). In later weeks a fight you've beaten can be
 same number of loot rolls as your best kill, unlocks the next fight, and can't
 be fought again that week. Heart of Corruption can't be farmed. Heart of Corruption drops no loot: beating it wins the campaign.
 
+**Two players.** A two-player campaign has one run a week, through the fights that have a
+two-player mode (`DUO_MODES`). A kill gives 3 items, plus 1 for every extra 25% of the boss's
+health, and 2 items are crafted a week. The players take turns to give an item to one of their
+heroes or pass; what both pass on is thrown away.
+
 To build one of the planned fights: write the encounter, register it in
 `ENCOUNTER_REGISTRY` (`api/game_session.py`) under the id the campaign already
 uses (`ramparts`, `aveliss`, `twin_dragons`, `heart`), give it

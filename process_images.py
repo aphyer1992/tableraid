@@ -53,12 +53,13 @@ HERO_NAMES = [
     "bonfazz", "beast_bladestorm", "beast_axefiend", "beast_ashwalker",
     "beast_flamecaller", "beast_stalker", "beast_scout", "firestorm_marker",
     # 2x2 dragons (drawn across 2x2 cells, so processed at LARGE_SIZE below)
-    "variel", "sael_dragon",
+    "variel", "sael_dragon", "como_large",
 ]
 
 # Tokens drawn larger than one cell (2x2 figures) get a bigger output so they stay sharp.
 LARGE_SIZE = 120
-LARGE_NAMES = {"variel", "sael_dragon"}
+LARGE_NAMES = {"variel", "sael_dragon", "como_large"}
+SOURCES = {"como_large": "como"}  # made from another token's art
 
 
 def colour_distance(c1, c2):
@@ -129,7 +130,7 @@ def tight_crop(img: Image.Image) -> Image.Image:
 
 
 def process(name: str):
-    src = INPUT_DIR / f"{name}.png"
+    src = INPUT_DIR / f"{SOURCES.get(name, name)}.png"
     if not src.exists():
         print(f"  SKIP  {src} not found")
         return

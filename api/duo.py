@@ -19,8 +19,9 @@ How the players stay out of each other's way:
 
 What is carried out are ordinary GameSession actions, so logs, replays and saves need nothing special.
 
-A choice asked for in the enemy turn (GameController.request_choice from a boss card) isn't
-handled yet. Sa'el never does that; a boss that does needs it before it gets DUO_MODES.
+A choice asked for in the enemy turn (GameController.request_choice from a boss card, e.g.
+Comorragh's Visage of Terror) is different: the fight itself waits for it. Only the player whose
+hero it's about is shown it, and answers with a plain 'select'. The other one sees who is choosing.
 """
 
 import asyncio
@@ -96,7 +97,21 @@ class DuoRoom:
             votes.discard(1 - seat)
         self.version += 1
 
-    # ------------------------------------------------------------------ choosing parties
+    # ------------------------------------------------------------------ choosing the boss and parties
+
+    def set_encounter(self, encounter: str):
+        """Either player can change the boss until the fight starts. Both then have to say they're ready again."""
+        if self.session is not None:
+            raise ValueError("The fight has already started")
+        if encounter not in ENCOUNTER_REGISTRY or self.mode not in ENCOUNTER_REGISTRY[encounter].DUO_MODES:
+            raise ValueError("That boss can't be fought with two players")
+        if encounter == self.encounter:
+            return
+        if ENCOUNTER_REGISTRY[encounter].DUO_PARTY_SIZE != ENCOUNTER_REGISTRY[self.encounter].DUO_PARTY_SIZE:
+            self.parties = [None, None]
+        self.encounter = encounter
+        self.ready = [False, False]
+        self.version += 1
 
     def set_party(self, seat: int, heroes: list, items: list, ready: bool, names: list = None):
         """A player's party; names has what they call each hero, or '' to go by its class. The fight starts when both are ready."""
@@ -157,6 +172,13 @@ class DuoRoom:
             if waiting is None:
                 raise ValueError("All your heroes are placed")
             self._carry_out(seat, lambda: self.session.action_place_hero(x, y, waiting.name))
+        elif kind == 'select':
+            chooser = self._enemy_turn_chooser()
+            if chooser is None:
+                raise ValueError("There's nothing to choose")
+            if chooser != seat:
+                raise ValueError("The other player is choosing")
+            self._carry_out(seat, lambda: self.session.action_select(x, y), both=True)
         else:
             raise ValueError(f"Unknown action type: {kind}")
         return None
@@ -240,8 +262,17 @@ class DuoRoom:
         for votes in self.votes.values():
             votes.clear()
 
+    def _enemy_turn_chooser(self):
+        """The seat of the player the enemy turn is waiting for, or None."""
+        pending = self.session.controller.pending_interaction
+        if self.session.phase != 'enemy_turn' or pending is None:
+            return None
+        return self.session._get_hero(pending['hero_name']).team
+
     def _undo_blocker(self, seat):
         stack = self.session.undo_stack
+        if self.session.phase == 'enemy_turn':
+            return "Can't undo during the enemy turn"
         if len(stack) <= 1:
             return "Nothing to undo this round"
         if stack[-1].team != seat:
@@ -276,11 +307,16 @@ class DuoRoom:
         fight = None
         if self.session is not None:
             waiting = self._next_to_place(seat)
+            chooser = self._enemy_turn_chooser()
             fight = {**serialize_session(self.session),
                      'undo_available': self._undo_blocker(seat) is None,
                      'placement_next_hero': waiting.name if waiting else None}
             if waiting is None:
                 fight['placement_zone'] = []
+            fight['other_choosing'] = None
+            if chooser is not None and chooser != seat:
+                fight['other_choosing'] = self.session.controller.pending_interaction['message']
+                fight['pending_interaction'] = None
         return {
             'duo': {
                 'code': self.code, 'seat': seat, 'version': self.version, 'encounter': self.encounter,

@@ -78,9 +78,14 @@ export const api = {
     request('/campaign/import', { method: 'POST', body: JSON.stringify({ save_string }) }),
 
   // Two-player fights (api/duo.py). seat: { code, token }, plus since: the version this page has
-  duoCreate: () => request('/duo/create', { method: 'POST', body: JSON.stringify({}) }),
+  // campaign: a two-player campaign (api/duo_campaign.py) instead of one fight
+  duoCreate: (campaign = false) => request('/duo/create', { method: 'POST', body: JSON.stringify({ campaign }) }),
+  // Outside the campaign's fights. action: 'roster' | 'recruit' | 'rename' | 'equip' | 'party' | 'ballot' | 'take' | 'pass'
+  duoCampaign: (seat, action, extra = {}) =>
+    request('/duo/campaign', { method: 'POST', body: JSON.stringify({ ...seat, action, ...extra }) }),
   duoJoin: (code, token = null) => request('/duo/join', { method: 'POST', body: JSON.stringify({ code, token }) }),
   duoState: (seat) => request('/duo/state', { method: 'POST', body: JSON.stringify(seat) }),
+  duoEncounter: (seat, encounter) => request('/duo/encounter', { method: 'POST', body: JSON.stringify({ ...seat, encounter }) }),
   duoParty: (seat, heroes, items, names, ready) =>
     request('/duo/party', { method: 'POST', body: JSON.stringify({ ...seat, heroes, items, names, ready }) }),
   duoAction: (seat, action) => request('/duo/action', { method: 'POST', body: JSON.stringify({ ...seat, ...action }) }),

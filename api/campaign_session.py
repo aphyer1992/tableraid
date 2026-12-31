@@ -13,6 +13,7 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from api.game_session import GameSession, _resolve_display_names, hero_name, ENCOUNTER_REGISTRY, OVERTIME_MILESTONE_STEP, MAX_PARTY_SIZE
+from encounters.encounter_base import DUO
 from figure import FigureType
 from items import active_item_ids
 
@@ -32,13 +33,15 @@ CAMPAIGN_MODES = (NORMAL, HEROIC)
 # (design notes in docs/ENCOUNTER_DESIGNS.md), and a run stops there.
 # Heart of Corruption only exists on heroic, drops no loot, and beating it wins
 # the campaign.
+# A two-player campaign (api/duo_campaign.py) has one run a week, on DUO. It plays the fights
+# whose encounter has DUO in its DUO_MODES, and stops at the first that doesn't yet.
 CAMPAIGN_FIGHTS = [
-    {'id': 'sael', 'name': "Sa'el, Frozen Queen", 'modes': (NORMAL, HEROIC), 'loot': True},
-    {'id': 'como', 'name': 'Comorragh, Hellfire Sentinel', 'modes': (NORMAL, HEROIC), 'loot': True},
-    {'id': 'ramparts', 'name': 'Blazing Ramparts', 'modes': (NORMAL, HEROIC), 'loot': True},
-    {'id': 'aveliss', 'name': 'Aveliss the Seducer', 'modes': (NORMAL, HEROIC), 'loot': True},
-    {'id': 'twin_dragons', 'name': 'Twin Dragons', 'modes': (NORMAL, HEROIC), 'loot': True},
-    {'id': 'heart', 'name': 'Heart of Corruption', 'modes': (HEROIC,), 'loot': False, 'final': True},
+    {'id': 'sael', 'name': "Sa'el, Frozen Queen", 'modes': (NORMAL, HEROIC, DUO), 'loot': True},
+    {'id': 'como', 'name': 'Comorragh, Hellfire Sentinel', 'modes': (NORMAL, HEROIC, DUO), 'loot': True},
+    {'id': 'ramparts', 'name': 'Blazing Ramparts', 'modes': (NORMAL, HEROIC, DUO), 'loot': True},
+    {'id': 'aveliss', 'name': 'Aveliss the Seducer', 'modes': (NORMAL, HEROIC, DUO), 'loot': True},
+    {'id': 'twin_dragons', 'name': 'Twin Dragons', 'modes': (NORMAL, HEROIC, DUO), 'loot': True},
+    {'id': 'heart', 'name': 'Heart of Corruption', 'modes': (HEROIC, DUO), 'loot': False, 'final': True},
 ]
 
 # Which items drop from each boss. Derived from each boss's own item list
@@ -50,7 +53,7 @@ BOSS_LOOT_TABLES = {
 }
 
 
-# One of these is crafted at random at the end of every week, win or lose, so a
+# CampaignSession.crafted_per_week of these are crafted at random at the end of every week, win or lose, so a
 # party that keeps wiping still gets a bit stronger.
 CRAFTABLE_ITEMS = [item.id for item in CRAFTED_ITEMS]
 
@@ -61,10 +64,11 @@ CRAFTABLE_ITEMS = [item.id for item in CRAFTED_ITEMS]
 BASE_LOOT_ROLLS = 2
 
 
-def loot_rolls_for_milestone(milestone: int, boss_max_health: int) -> int:
+def loot_rolls_for_milestone(milestone: int, boss_max_health: int, base: int = BASE_LOOT_ROLLS,
+                             step: int = OVERTIME_MILESTONE_STEP) -> int:
     if milestone < boss_max_health or boss_max_health <= 0:
         return 0
-    return BASE_LOOT_ROLLS + (milestone - boss_max_health) // OVERTIME_MILESTONE_STEP
+    return base + (milestone - boss_max_health) // step
 
 
 def roll_loot(table: list[str], rolls: int) -> list[str]:
@@ -82,11 +86,13 @@ def fights_for_mode(mode: str) -> list[dict]:
     return [f for f in CAMPAIGN_FIGHTS if mode in f['modes']]
 
 
-def fight_is_built(fight: dict) -> bool:
+def fight_is_built(fight: dict, mode: str = NORMAL) -> bool:
     # A registered encounter flagged PLACEHOLDER (scaffolding for an unfinished
     # fight, playable from single-encounter mode) still counts as not built here.
     encounter_class = ENCOUNTER_REGISTRY.get(fight['id'])
-    return encounter_class is not None and not getattr(encounter_class, 'PLACEHOLDER', False)
+    if encounter_class is None or getattr(encounter_class, 'PLACEHOLDER', False):
+        return False
+    return mode != DUO or DUO in encounter_class.DUO_MODES
 
 
 def _mode_label(mode: str) -> str:
@@ -94,12 +100,19 @@ def _mode_label(mode: str) -> str:
 
 
 class CampaignSession:
+    modes = CAMPAIGN_MODES  # the runs there are each week
+    base_loot_rolls = BASE_LOOT_ROLLS
+    crafted_per_week = 1
+    # What session_store.py saves, besides the fight in progress
+    SAVED_FIELDS = ('week', 'progress', 'runs_ended', 'best_kills', 'phase', 'fight_mode', 'roster',
+                    'week_party', 'pending_loot', 'loot_source', 'log')
+
     def __init__(self):
         self.week = 1
         # Next fight (index into fights_for_mode(mode)) of each mode's run this week
-        self.progress = {m: 0 for m in CAMPAIGN_MODES}
+        self.progress = {m: 0 for m in self.modes}
         # Runs that wiped (or resigned) this week; they can't continue until next week
-        self.runs_ended = {m: False for m in CAMPAIGN_MODES}
+        self.runs_ended = {m: False for m in self.modes}
         # phase: 'hub' | 'fight' | 'loot' | 'finished'
         self.phase = 'hub'
         self.fight_mode = None  # mode of the fight in progress / being looted
@@ -113,7 +126,7 @@ class CampaignSession:
         self.loot_source = None
         # Best kill of each fight so far: {mode: {fight_id: loot_rolls}}. A fight with a
         # record can be farmed: skipped in later weeks, as if won the same way again.
-        self.best_kills = {m: {} for m in CAMPAIGN_MODES}
+        self.best_kills = {m: {} for m in self.modes}
         self.current_fight = None  # GameSession when in fight
         self.log = []
 
@@ -135,12 +148,23 @@ class CampaignSession:
         fight = self.next_fight(mode)
         if fight is None:
             return 'cleared'
-        return 'open' if fight_is_built(fight) else 'unbuilt'
+        return 'open' if fight_is_built(fight, mode) else 'unbuilt'
 
     def current_boss(self):
         if self.fight_mode is None:
             return None
         return self.next_fight(self.fight_mode)
+
+    def max_party(self) -> int:
+        """Most heroes week_party can hold."""
+        return MAX_PARTY_SIZE
+
+    # How the log puts a fight or run; a campaign with only one run a week needn't say which
+    def _fight_label(self, fight: dict, mode: str) -> str:
+        return f"{fight['name']} ({mode})" if len(self.modes) > 1 else fight['name']
+
+    def _run_label(self, mode: str) -> str:
+        return f"The {mode} run" if len(self.modes) > 1 else "The run"
 
     # -------------------------------------------------------------------------
     # Campaign setup
@@ -162,9 +186,9 @@ class CampaignSession:
             for arch, disp in specs
         ]
         self.week = 1
-        self.progress = {m: 0 for m in CAMPAIGN_MODES}
-        self.runs_ended = {m: False for m in CAMPAIGN_MODES}
-        self.best_kills = {m: {} for m in CAMPAIGN_MODES}
+        self.progress = {m: 0 for m in self.modes}
+        self.runs_ended = {m: False for m in self.modes}
+        self.best_kills = {m: {} for m in self.modes}
         self.phase = 'hub'
         self.fight_mode = None
         self.week_party = []
@@ -211,7 +235,7 @@ class CampaignSession:
         """Start the next fight of this week's normal or heroic run with the selected party."""
         if self.phase != 'hub':
             raise ValueError("Not at hub")
-        if mode not in CAMPAIGN_MODES:
+        if mode not in self.modes:
             raise ValueError(f"Unknown mode: {mode}")
         if not self.week_party:
             raise ValueError("No party selected — call select_party first")
@@ -235,7 +259,7 @@ class CampaignSession:
         self.current_fight = new_fight
         self.fight_mode = mode
         self.phase = 'fight'
-        self.log.append(f"Week {self.week}: Fighting {fight['name']} ({mode}).")
+        self.log.append(f"Week {self.week}: Fighting {self._fight_label(fight, mode)}.")
 
     def farm_rolls(self, mode: str):
         """Loot rolls farming this mode's next fight would give (the best kill so far),
@@ -250,7 +274,7 @@ class CampaignSession:
         the way you did it best, with the same number of loot rolls."""
         if self.phase != 'hub':
             raise ValueError("Not at hub")
-        if mode not in CAMPAIGN_MODES:
+        if mode not in self.modes:
             raise ValueError(f"Unknown mode: {mode}")
         if not self.week_party:
             raise ValueError("No party selected — call select_party first")
@@ -261,7 +285,7 @@ class CampaignSession:
             raise ValueError("Only a boss you've already beaten in this mode can be farmed")
         fight = self.next_fight(mode)
         self.fight_mode = mode
-        self.log.append(f"Week {self.week}: Farmed {fight['name']} ({mode}): {rolls} loot rolls.")
+        self.log.append(f"Week {self.week}: Farmed {self._fight_label(fight, mode)}: {rolls} loot rolls.")
         self._award_loot(fight, rolls)
 
     def end_week(self):
@@ -272,18 +296,16 @@ class CampaignSession:
         self._advance_week()
 
     def _advance_week(self):
-        crafted = random.choice(CRAFTABLE_ITEMS) if CRAFTABLE_ITEMS else None
+        crafted = roll_loot(CRAFTABLE_ITEMS, self.crafted_per_week)
         self.week += 1
-        self.progress = {m: 0 for m in CAMPAIGN_MODES}
-        self.runs_ended = {m: False for m in CAMPAIGN_MODES}
+        self.progress = {m: 0 for m in self.modes}
+        self.runs_ended = {m: False for m in self.modes}
         self.week_party = []
         self.log.append(f"Week {self.week} begins. Choose your party.")
         if crafted:
             from items import get_item
-            self.pending_loot = [crafted]
-            self.loot_source = 'crafted'
-            self.phase = 'loot'
-            self.log.append(f"Crafted this week: {get_item(crafted).name}. Choose who gets it.")
+            self._offer_loot('crafted', crafted)
+            self.log.append(f"Crafted this week: {' and '.join(get_item(i).name for i in crafted)}. Choose who gets {'it' if len(crafted) == 1 else 'them'}.")
 
     def _end_run(self, mode: str):
         """A wipe or resign: this mode's run is over for the week. When both runs are
@@ -295,8 +317,9 @@ class CampaignSession:
         self._maybe_end_week()
 
     def _maybe_end_week(self):
-        if all(self.run_status(m) in ('wiped', 'cleared') for m in CAMPAIGN_MODES):
-            self.log.append(f"Both runs are over for Week {self.week}.")
+        if all(self.run_status(m) in ('wiped', 'cleared') for m in self.modes):
+            if len(self.modes) > 1:
+                self.log.append(f"Both runs are over for Week {self.week}.")
             self._advance_week()
 
     # -------------------------------------------------------------------------
@@ -309,8 +332,8 @@ class CampaignSession:
             raise ValueError("Not in fight")
         mode = self.fight_mode
         fight = self.current_boss()
-        self.log.append(f"Week {self.week}: Resigned against {fight['name']} ({mode}). "
-                        f"The {mode} run is over this week.")
+        self.log.append(f"Week {self.week}: Resigned against {self._fight_label(fight, mode)}. "
+                        f"{self._run_label(mode)} is over this week.")
         self._end_run(mode)
 
     def handle_fight_outcome(self):
@@ -325,7 +348,7 @@ class CampaignSession:
 
         if victory:
             rolls = self.fight_loot_rolls()
-            msg = f"Week {self.week}: {fight['name']} ({mode}) defeated!"
+            msg = f"Week {self.week}: {self._fight_label(fight, mode)} defeated!"
             if self.current_fight.overtime:
                 msg += (f" Pushed on to {self.current_fight.boss_damage()} damage"
                         f" (milestone {self.current_fight.damage_milestone()}).")
@@ -341,8 +364,8 @@ class CampaignSession:
             self.best_kills[mode][fight['id']] = max(best, rolls)
             self._award_loot(fight, rolls)
         else:
-            self.log.append(f"Week {self.week}: Defeated by {fight['name']} ({mode}). "
-                            f"The {mode} run is over this week.")
+            self.log.append(f"Week {self.week}: Defeated by {self._fight_label(fight, mode)}. "
+                            f"{self._run_label(mode)} is over this week.")
             self._end_run(mode)
 
     def fight_loot_rolls(self) -> int:
@@ -350,20 +373,30 @@ class CampaignSession:
         f = self.current_fight
         if f is None or not f.victory:
             return 0
-        return loot_rolls_for_milestone(f.damage_milestone(), f.boss_max_health())
+        return self.loot_rolls(f.damage_milestone())
+
+    def loot_rolls(self, milestone: int) -> int:
+        """Loot rolls a damage milestone in the current fight is worth."""
+        f = self.current_fight
+        return loot_rolls_for_milestone(milestone, f.boss_max_health(), self.base_loot_rolls, f.milestone_step())
 
     def _award_loot(self, fight: dict, rolls: int):
         """A won (or farmed) fight: roll its loot, or move straight on if it has none."""
         self.current_fight = None
         if fight.get('loot'):
-            self.pending_loot = roll_loot(BOSS_LOOT_TABLES.get(fight['id'], []), rolls)
+            items = roll_loot(BOSS_LOOT_TABLES.get(fight['id'], []), rolls)
         else:
-            self.pending_loot = []
-        if self.pending_loot:
-            self.loot_source = 'boss'
-            self.phase = 'loot'
+            items = []
+        if items:
+            self._offer_loot('boss', items)
         else:
             self._advance_run()
+
+    def _offer_loot(self, source: str, items: list[str]):
+        """Start the loot phase."""
+        self.pending_loot = items
+        self.loot_source = source
+        self.phase = 'loot'
 
     def assign_loot(self, assignments: list[dict]):
         """Assign pending loot items to heroes. assignments: [{item_id, hero_id}, ...]
@@ -390,6 +423,10 @@ class CampaignSession:
                 self.log.append(f"Discarded {get_item(a['item_id']).name}.")
             else:
                 roster_by_id[a['hero_id']]['loot'].append(a['item_id'])
+        self._finish_loot()
+
+    def _finish_loot(self):
+        """All the loot has been dealt with: on with the campaign."""
         self.pending_loot = []
         source, self.loot_source = self.loot_source, None
         if source == 'crafted':
@@ -406,10 +443,10 @@ class CampaignSession:
         self.phase = 'hub'
         next_fight = self.next_fight(mode)
         if next_fight is None:
-            self.log.append(f"Week {self.week}: {_mode_label(mode)} dungeon cleared!")
+            self.log.append(f"Week {self.week}: {_mode_label(mode) + ' dungeon' if len(self.modes) > 1 else 'Dungeon'} cleared!")
             self._maybe_end_week()
         else:
-            self.log.append(f"Week {self.week} continues — next on {mode}: {next_fight['name']}.")
+            self.log.append(f"Week {self.week} continues — next{f' on {mode}' if len(self.modes) > 1 else ''}: {next_fight['name']}.")
 
     # -------------------------------------------------------------------------
     # Roster management
@@ -481,13 +518,13 @@ class CampaignSession:
         cs = cls()
         cs.week = payload['week']
         if 'progress' in payload:
-            cs.progress = {m: payload['progress'].get(m, 0) for m in CAMPAIGN_MODES}
-            cs.runs_ended = {m: bool(payload.get('runs_ended', {}).get(m)) for m in CAMPAIGN_MODES}
+            cs.progress = {m: payload['progress'].get(m, 0) for m in cls.modes}
+            cs.runs_ended = {m: bool(payload.get('runs_ended', {}).get(m)) for m in cls.modes}
         else:
             # Saves from before normal/heroic: their single run was the normal one
             cs.progress[NORMAL] = payload.get('boss_index', 0)
         saved_kills = payload.get('best_kills', {})
-        cs.best_kills = {m: dict(saved_kills.get(m, {})) for m in CAMPAIGN_MODES}
+        cs.best_kills = {m: dict(saved_kills.get(m, {})) for m in cls.modes}
         cs.phase = payload.get('phase', 'hub')
         cs.roster = payload['roster']
         cs.week_party = payload.get('week_party', [])
@@ -498,7 +535,7 @@ class CampaignSession:
         cs.log = payload.get('log', [])
         cs.current_fight = None
         cs._check_loaded()
-        if len(cs.week_party) > MAX_PARTY_SIZE:
+        if len(cs.week_party) > cs.max_party():
             cs.week_party = []  # saved before parties were limited: pick again
         return cs
 
@@ -516,7 +553,7 @@ class CampaignSession:
 
         require(count(self.week) and self.week >= 1, "bad week")
         require(self.phase in ('hub', 'loot'), "bad phase")
-        for mode in CAMPAIGN_MODES:
+        for mode in self.modes:
             require(count(self.progress[mode]) and self.progress[mode] <= len(fights_for_mode(mode)), "bad progress")
             require(all(count(n) for n in self.best_kills[mode].values()), "bad kill record")
         require(isinstance(self.roster, list) and self.roster, "empty roster")

@@ -258,13 +258,16 @@ def serialize_trace_step(kind, data, session):
         step['source'] = _figure_ref(data['source'], game_map)
         step['origin'] = _xy(data['origin'])
         step['radius'] = data.get('radius')  # None = whole board
-        if data['source'] in game_map.positions and data['source'].size > 1:  # from all of it, not one corner
+        if (data['source'] in game_map.positions and data['source'].size > 1  # from all of it, not one corner
+                and data['origin'] == data['source'].position):  # but not a burst it sets off elsewhere
             step['origin'] = step['source']['position']
             if step['radius'] is not None:
                 step['radius'] += (data['source'].size - 1) / 2
         if data.get('toward') is not None:  # a cone: drawn as an arc of the ring
             step['toward'] = _xy(data['toward'])
             step['half_angle'] = data.get('half_angle', 45)
+        if data.get('waves', 1) > 1:
+            step['waves'] = data['waves']
         step['color'] = (heal_color(data.get('color')) if data.get('heal') else
                          attack_color(data['source'], data.get('physical', 0), data.get('elemental', 0), data.get('color')))
     elif kind == 'flyover':  # a big off-board flyer crossing the board (Vari'el's Deep Breath)

@@ -143,6 +143,8 @@ UNDO_STACK_MAX = 30  # defensive cap only; a round realistically pushes well und
 # After the boss is beaten the party may keep fighting for damage milestones: every
 # OVERTIME_MILESTONE_STEP of damage past 0 health (e.g. 150, 200, ... for a 100 HP boss).
 OVERTIME_MILESTONE_STEP = 50
+# In a two-player fight it's a part of the boss's health instead: every quarter of it.
+DUO_MILESTONES_PER_HEALTH_BAR = 4
 
 
 class GameSession:
@@ -287,18 +289,25 @@ class GameSession:
             return 0
         return sum(b.max_health for b in self.map.get_figures_by_type(FigureType.BOSS))
 
+    def milestone_step(self) -> int:
+        """How much more damage each milestone after the kill takes."""
+        if self.players == 2:
+            return max(1, round(self.boss_max_health() / DUO_MILESTONES_PER_HEALTH_BAR))
+        return OVERTIME_MILESTONE_STEP
+
     def damage_milestone(self) -> int:
         """Highest milestone reached: the boss's max health, then every
-        OVERTIME_MILESTONE_STEP beyond it. 0 if the boss hasn't been beaten."""
+        milestone_step() beyond it. 0 if the boss hasn't been beaten."""
         base = self.boss_max_health()
         dealt = self.boss_damage()
         if not self.victory or dealt < base:
             return 0
-        return base + (dealt - base) // OVERTIME_MILESTONE_STEP * OVERTIME_MILESTONE_STEP
+        step = self.milestone_step()
+        return base + (dealt - base) // step * step
 
     def next_damage_milestone(self) -> int:
         reached = self.damage_milestone()
-        return reached + OVERTIME_MILESTONE_STEP if reached else self.boss_max_health()
+        return reached + self.milestone_step() if reached else self.boss_max_health()
 
     def fight_result(self) -> dict:
         return {
@@ -649,7 +658,7 @@ class GameSession:
     def get_encounters(self) -> list[dict]:
         return [{'id': k, 'name': get_encounter_display_name(k), 'modes': list(cls.MODES),
                  'party_size': cls.PARTY_SIZE, 'duo_party_size': cls.DUO_PARTY_SIZE, 'tutorial': cls.TUTORIAL,
-                 'experimental': cls.EXPERIMENTAL,
+                 'experimental': cls.EXPERIMENTAL, 'duo': bool(cls.DUO_MODES),
                  'suggested_party': list(cls.SUGGESTED_PARTY or [])}
                 for k, cls in ENCOUNTER_REGISTRY.items()]
 

@@ -74,19 +74,19 @@ export default function CampaignScreen({ campaignState, onAction, onFightStart, 
   )
 }
 
-const RUN_STATUS_TEXT = {
+export const RUN_STATUS_TEXT = {
   open: '',
   wiped: 'Run over this week',
   cleared: 'Cleared this week',
   unbuilt: 'Next fight not built yet',
 }
 
-function RunTrack({ run }) {
+export function RunTrack({ run }) {
   const heroic = run.mode === 'heroic'
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
       <span style={{ width: 60, fontSize: 12, fontWeight: 700, color: heroic ? '#e67e22' : '#5dade2', textAlign: 'right' }}>
-        {heroic ? 'Heroic' : 'Normal'}
+        {run.mode === 'duo' ? 'This week' : heroic ? 'Heroic' : 'Normal'}
       </span>
       {run.fights.map(f => {
         const done = f.state === 'done'
@@ -96,7 +96,7 @@ function RunTrack({ run }) {
             key={f.id}
             title={[
               !f.built && 'Not implemented yet',
-              f.final && 'Heroic only. No loot: beating it wins the campaign.',
+              f.final && `${run.mode === 'duo' ? '' : 'Heroic only. '}No loot: beating it wins the campaign.`,
             ].filter(Boolean).join(' ')}
             style={{
               padding: '5px 10px', borderRadius: 4, fontSize: 12,
@@ -120,7 +120,9 @@ function RunTrack({ run }) {
 
 const renameButton = { background: '#2c3e50', color: '#ccc', fontSize: 11, padding: '2px 8px', borderRadius: 3 }
 
-function HubPanel({ roster, weekParty, maxParty, runs, onAction, onFightStart, availableHeroes, heroClasses, loading }) {
+// exactParty: only a full party will do. children: buttons to show instead of the ones that
+// start a fight, farm or end the week (the two-player campaign has its own).
+export function HubPanel({ roster, weekParty, maxParty, exactParty = false, runs, onAction, onFightStart, availableHeroes, heroClasses, loading, children }) {
   const [selectedIds, setSelectedIds] = useState(new Set(weekParty))
   const [recruitName, setRecruitName] = useState('')
   const [renaming, setRenaming] = useState(null) // { hero_id, name } while typing a new name
@@ -138,13 +140,14 @@ function HubPanel({ roster, weekParty, maxParty, runs, onAction, onFightStart, a
     setRenaming(null)
   }
 
-  const partyConfirmed = weekParty.length > 0
+  const partyConfirmed = exactParty ? weekParty.length === maxParty : weekParty.length > 0
+  const canConfirm = exactParty ? selectedIds.size === maxParty : selectedIds.size > 0
   const selectionChanged = selectedIds.size !== weekParty.length ||
     [...selectedIds].some(id => !weekParty.includes(id))
 
   return (
     <div style={{ background: '#16213e', padding: 24, borderRadius: 8, width: 520 }}>
-      <h3 style={{ margin: '0 0 12px', fontSize: 15 }}>Roster — click to select up to {maxParty} heroes for this week</h3>
+      <h3 style={{ margin: '0 0 12px', fontSize: 15 }}>Roster — click to select {exactParty ? '' : 'up to '}{maxParty} heroes for {exactParty ? 'the next fight' : 'this week'}</h3>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 16 }}>
         {roster.map(r => {
           const selected = selectedIds.has(r.hero_id)
@@ -219,16 +222,17 @@ function HubPanel({ roster, weekParty, maxParty, runs, onAction, onFightStart, a
       <div style={{ display: 'flex', gap: 8 }}>
         <button
           onClick={() => onAction('select_party', { hero_ids: [...selectedIds] })}
-          disabled={loading || selectedIds.size === 0 || !selectionChanged}
+          disabled={loading || !canConfirm || !selectionChanged}
           style={{
-            flex: 1, background: selectionChanged && selectedIds.size > 0 ? '#2471a3' : '#333',
+            flex: 1, background: selectionChanged && canConfirm ? '#2471a3' : '#333',
             color: '#fff', border: 'none', borderRadius: 4, padding: '9px 0', fontSize: 13, cursor: 'pointer',
-            opacity: (loading || selectedIds.size === 0 || !selectionChanged) ? 0.5 : 1,
+            opacity: (loading || !canConfirm || !selectionChanged) ? 0.5 : 1,
           }}
         >
           Confirm Party ({selectedIds.size}/{maxParty})
         </button>
       </div>
+      {children ?? <>
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
         {runs.map(run => {
           const nextFight = run.fights[run.next_index]
@@ -286,6 +290,7 @@ function HubPanel({ roster, weekParty, maxParty, runs, onAction, onFightStart, a
       >
         End Week {'→'}
       </button>
+      </>}
       {!partyConfirmed && (
         <div style={{ fontSize: 11, color: '#666', marginTop: 8, textAlign: 'center' }}>
           Select heroes and click Confirm Party before fighting
@@ -333,7 +338,7 @@ function SwapNote({ item, used }) {
 
 // What giving this hero the item means for what they're using now. alsoNew: the other items
 // they're being given on this screen, in order
-function LootNote({ item, hero, alsoNew }) {
+export function LootNote({ item, hero, alsoNew }) {
   if (!hero) return null
   const later = alsoNew.filter(it => itemsConflict(it, item))
   const replaced = hero.loot.filter(it => it.active && itemsConflict(it, item))
@@ -348,6 +353,31 @@ function LootNote({ item, hero, alsoNew }) {
 // Sent as the hero_id of an item the player throws away (matches DISCARD in api/campaign_session.py)
 const DISCARD = 'discard'
 
+// What each hero has already, with anything that has dropped again in gold
+export function CurrentItems({ title, heroes, pendingLoot }) {
+  const pendingIds = new Set(pendingLoot.map(item => item.id))
+  return (
+    <div style={{ background: '#0a0a14', borderRadius: 4, border: '1px solid #222', padding: '8px 12px', marginBottom: 16 }}>
+      <div style={{ fontSize: 12, color: '#aaa', marginBottom: 6 }}>{title}</div>
+      {heroes.map(r => (
+        <div key={r.hero_id} style={{ display: 'flex', gap: 8, fontSize: 12, lineHeight: 1.7 }}>
+          <span style={{ fontWeight: 700, minWidth: 90, color: '#eee' }}>{r.display_name}</span>
+          <span style={{ color: r.loot.length ? '#ccc' : '#555' }}>
+            {r.loot.length === 0 ? 'No items' : r.loot.map((it, i) => (
+              <span key={i} {...tip(<ItemLines items={[it]} />)}>
+                {i > 0 && ', '}
+                <span style={{ color: pendingIds.has(it.id) ? '#f1c40f' : it.active ? '#ccc' : '#777' }}>
+                  {it.name}{it.active ? '' : ' (in pack)'}
+                </span>
+              </span>
+            ))}
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function LootPanel({ roster, weekParty, pendingLoot, crafted, onAssign, loading }) {
   // Boss loot goes to the party that won it; the weekly crafted item to anyone on the roster
   const partyRoster = crafted ? roster : roster.filter(r => weekParty.includes(r.hero_id))
@@ -358,7 +388,6 @@ function LootPanel({ roster, weekParty, pendingLoot, crafted, onAssign, loading 
     return init
   })
 
-  const pendingIds = new Set(pendingLoot.map(item => item.id))
   const countOwned = (rosterEntry, itemId) =>
     rosterEntry ? rosterEntry.loot.filter(it => it.id === itemId).length : 0
 
@@ -377,24 +406,7 @@ function LootPanel({ roster, weekParty, pendingLoot, crafted, onAssign, loading 
           ? 'Your crafters made something from the spoils of the week. Choose which hero receives it.'
           : 'Choose which hero receives each item.'}
       </p>
-      <div style={{ background: '#0a0a14', borderRadius: 4, border: '1px solid #222', padding: '8px 12px', marginBottom: 16 }}>
-        <div style={{ fontSize: 12, color: '#aaa', marginBottom: 6 }}>{crafted ? "Roster's current items" : "Party's current items"}</div>
-        {partyRoster.map(r => (
-          <div key={r.hero_id} style={{ display: 'flex', gap: 8, fontSize: 12, lineHeight: 1.7 }}>
-            <span style={{ fontWeight: 700, minWidth: 90, color: '#eee' }}>{r.display_name}</span>
-            <span style={{ color: r.loot.length ? '#ccc' : '#555' }}>
-              {r.loot.length === 0 ? 'No items' : r.loot.map((it, i) => (
-                <span key={i} {...tip(<ItemLines items={[it]} />)}>
-                  {i > 0 && ', '}
-                  <span style={{ color: pendingIds.has(it.id) ? '#f1c40f' : it.active ? '#ccc' : '#777' }}>
-                    {it.name}{it.active ? '' : ' (in pack)'}
-                  </span>
-                </span>
-              ))}
-            </span>
-          </div>
-        ))}
-      </div>
+      <CurrentItems title={crafted ? "Roster's current items" : "Party's current items"} heroes={partyRoster} pendingLoot={pendingLoot} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 20 }}>
         {pendingLoot.map((item, i) => (
           <div key={item.id} style={{ background: '#0f1a2e', borderRadius: 4, border: '1px solid #2c3e50', padding: '10px 14px' }}>

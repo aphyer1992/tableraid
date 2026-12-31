@@ -1,9 +1,10 @@
 import combat_trace
+from coords import Coords
 from figure import Figure, FigureType
 from game_targeting import TargetingContext
 from game_events import GameEvent
 from game_conditions import Condition
-from encounters.enemy_ai import choose_target_hero, make_enemy_move
+from encounters.enemy_ai import choose_target_hero, make_enemy_move, reach
 import random
 
 HELLFIRE_THRESHOLD = 3  # Elemental damage in one hit that sets off Hellfire
@@ -18,16 +19,23 @@ def como_hellfire_listener(figure, damage_dealt, **kwargs):
     (8 Burning -> 11 explodes too). This fires mid-hit
     (DAMAGE_TAKEN comes before the health loss), so it only marks the hero; the
     encounter sets the explosion off once the attack is over
-    (EncounterComo.resolve_hellfire_explosions)."""
+    (EncounterComo.resolve_hellfire_explosions).
+
+    Two players: a proc on a hero who is already Burning makes them explode, once per proc."""
     encounter = figure.map.encounter
     if getattr(encounter, 'hellfire_suppressed', False):
         return  # Hellfire explosions don't proc Hellfire
     if figure.figure_type == FigureType.HERO and damage_dealt['elemental'] >= HELLFIRE_THRESHOLD:
+        tuning = getattr(encounter, 'tuning', {})
+        if tuning.get('hellfire_explodes_if_burning') and figure.get_condition(Condition.BURN):
+            pending = figure.get_effect('hellfire_explosion_pending', 0)
+            figure.add_effect('hellfire_explosion_pending', pending + 1, overwrite=True)
+            print(f"{figure.name} was already Burning and is about to explode!")
         figure.add_condition(Condition.BURN, HELLFIRE_BURN, incremental=True)
         print(f"{figure.name} suffers Burning 3 from Hellfire!")
-        threshold = getattr(encounter, 'tuning', {}).get('hellfire_explosion_burning')
+        threshold = tuning.get('hellfire_explosion_burning')
         if threshold and (figure.get_condition(Condition.BURN) or 0) >= threshold:
-            figure.add_effect('hellfire_explosion_pending', True, overwrite=True)
+            figure.add_effect('hellfire_explosion_pending', 1, overwrite=True)
             print(f"{figure.name} is about to explode!")
 
 def como_basic_action(map, como, encounter=None):
@@ -78,9 +86,11 @@ def como_meteor_falls_listener(map, encounter):
                              move=1, physical_dmg=2, elemental_dmg=0, attack_range=1, icon='doomguard')
             map.add_figure(doomguard, marker.position, on_occupied='colocate')
             print(f"A Doomguard spawns at {marker.position}!")
-            encounter.spawn_doomguard_on_meteor = False  # Reset flag after spawning
+            if not encounter.tuning['doomguard_per_meteor']:
+                encounter.spawn_doomguard_on_meteor = False  # only the first one
         
         map.remove_figure(marker)
+    encounter.spawn_doomguard_on_meteor = False
 
 def como_aim_meteor(map, encounter):
     """Aim a meteor at one random targetable hero"""
@@ -143,12 +153,12 @@ def como_flames_of_the_pit(map):
 # Special Cards
 
 def como_meteor_shower(map):
-    """Meteor Shower - Summon 2 additional meteors this turn"""
+    """Meteor Shower - Summon 2 additional meteors this turn (3 with two players)"""
     como = map.get_figures_by_type(FigureType.BOSS)[0]
     como_basic_action(map, como, map.encounter)
     
-    # Aim 2 extra meteors (in addition to the one aimed at end of turn)
-    for _ in range(2):
+    # Aim the extra meteors (in addition to those aimed at end of turn)
+    for _ in range(map.encounter.tuning['shower_meteors']):
         como_aim_meteor(map, map.encounter)
 
 VISAGE_FLEE_DISTANCE = 3
@@ -164,9 +174,10 @@ def como_visage(map):
     only after everyone has fled (see EncounterComo.perform_boss_turn)."""
     como = map.get_figures_by_type(FigureType.BOSS)[0]
     como_basic_action(map, como, map.encounter)
+    map.encounter.resolve_hellfire_explosions()  # before anyone is asked: it may kill who would be
 
     heroes = map.get_figures_by_type(FigureType.HERO, {TargetingContext.ENEMY_TARGETABLE: True})
-    heroes.sort(key=lambda h: map.distance_between(h.position, como.position), reverse=True)
+    heroes.sort(key=lambda h: map.distance_to_figure(h.position, como), reverse=True)
 
     map.encounter.visage_flee_queue = list(heroes)
     como_visage_process_next_flee(map)
@@ -242,6 +253,25 @@ def como_visage_process_next_flee(map):
 
     _visage_finish(map)
 
+def _rite_move_big(map, como, lava_tiles, heroes):
+    """Rite of Flame's move for a 2x2 Comorragh: onto the lava tile furthest from any hero that he fits
+    on, covering it with whichever of his squares leaves him furthest from them."""
+    def nearest_hero(squares):
+        return min(map.distance_between(square, hero.position) for square in squares for hero in heroes)
+
+    def fits(corner):
+        return all(map.coords_in_bounds(c) and not any(f.solid and f is not como for f in map.get_square_contents(c))
+                   for c in map.squares_of(como, corner))
+
+    if not heroes:
+        return
+    for lava in sorted(lava_tiles, key=lambda tile: nearest_hero([tile.position]), reverse=True):
+        corners = [Coords(lava.position.x - dx, lava.position.y - dy) for dx in range(como.size) for dy in range(como.size)]
+        corners = [c for c in corners if fits(c)]
+        if corners:
+            map.move_figure(como, max(corners, key=lambda c: nearest_hero(map.squares_of(como, c))))
+            return
+
 def como_rite(map):
     """Rite of Flame - Move to furthest lava, gain shields, heal while shielded"""
     como = map.get_figures_by_type(FigureType.BOSS)[0]
@@ -251,7 +281,9 @@ def como_rite(map):
     lava_tiles = map.get_figures_by_name("LAVA")
     heroes = map.get_figures_by_type(FigureType.HERO)
     
-    if lava_tiles and heroes:
+    if como.size > 1:
+        _rite_move_big(map, como, lava_tiles, heroes)
+    elif lava_tiles and heroes:
         best_lava = None
         max_min_distance = -1
         
@@ -265,7 +297,7 @@ def como_rite(map):
         if best_lava:
             map.move_figure(como, best_lava.position)
     
-    # Gain shield counters (10, 15 on heroic)
+    # Gain shield counters (10, 15 on heroic, 20 with two players)
     como.add_condition(Condition.SHIELDED, map.encounter.tuning['rite_shield'], incremental=True)
     
     # Set up healing listener
@@ -305,41 +337,61 @@ def como_form_champion(map):
     print(f"Comorragh enters Form of the Champion! Physical Def: {como.physical_def}, Elemental Def: {como.elemental_def}")
 
 def como_form_champion_attack(map, como):
-    """Attack while in Form of the Champion - 5 physical damage in a line"""
+    """Attack while in Form of the Champion - 5 physical damage in a line. With two players he attacks
+    several times: he moves once, then picks each target among the heroes in reach, where every attack
+    a hero has been the target of this turn counts as one level less targeting priority."""
     target_hero = choose_target_hero(map, como)
     if not target_hero:
         return
     
     make_enemy_move(map, enemy=como, player=target_hero)
     
-    if map.distance_between(como.position, target_hero.position) <= como.attack_range:
-        # Deal damage to primary target. Grab its square first: if this kills it,
-        # target_hero.position becomes None but the line behind it still gets hit.
-        target_pos = target_hero.position
-        
-        # Hit targets in a straight line behind the primary target, out to
-        # Range 3 of Comorragh (the card text). A very tight cone (cos ~5.7°)
-        # keeps it to the squares on that line.
-        target_area = map.squares_within_cone(
-            origin=como.position,
-            target=target_pos,
-            distance=3,
-            angle_threshold=0.995
-        )
-        
-        # Animated as one attack streak from Comorragh to the far end of the line.
-        line_end = max(target_area | {target_pos},
-                       key=lambda sq: (map.distance_between(como.position, sq),
-                                       -abs((sq.x - como.position.x) * (target_pos.y - como.position.y)
-                                            - (sq.y - como.position.y) * (target_pos.x - como.position.x))))
-        
-        damage = map.encounter.tuning['champion_physical']
-        with combat_trace.simultaneous():
-            combat_trace.record('line', source=como, to=line_end, physical=damage, elemental=0)
-            map.deal_damage(como, target_hero, physical_damage=damage, elemental_damage=0)
-            for hero in map.get_figures_by_type(FigureType.HERO, {TargetingContext.AOE_ABILITY_HITTABLE: True}):
-                if hero != target_hero and hero.position in target_area:
-                    map.deal_damage(como, hero, physical_damage=damage, elemental_damage=0)
+    times_targeted = {}
+    for attack in range(map.encounter.tuning['champion_attacks']):
+        if attack:
+            target_hero = _next_champion_target(map, como, times_targeted)
+        if target_hero is None or reach(map, como, target_hero) > como.attack_range:
+            return
+        times_targeted[target_hero] = times_targeted.get(target_hero, 0) + 1
+        _champion_strike(map, como, target_hero)
+
+def _next_champion_target(map, como, times_targeted):
+    in_reach = [h for h in map.get_figures_by_type(FigureType.HERO, {TargetingContext.ENEMY_TARGETABLE: True})
+                if reach(map, como, h) <= como.attack_range]
+    random.shuffle(in_reach)
+    return max(in_reach, default=None, key=lambda h: h.targeting_parameters[TargetingContext.TARGETING_PRIORITY]
+               - times_targeted.get(h, 0))
+
+def _champion_strike(map, como, target_hero):
+    """One attack in Form of the Champion: the target and everyone in a line behind it."""
+    # Grab the target's square first: if this kills it, target_hero.position becomes None
+    # but the line behind it still gets hit.
+    target_pos = target_hero.position
+    origin = map.nearest_square_of(como, target_pos)  # where the line starts, if he covers several squares
+
+    # Hit targets in a straight line behind the primary target, out to
+    # Range 3 of Comorragh (the card text). A very tight cone (cos ~5.7°)
+    # keeps it to the squares on that line.
+    target_area = map.squares_within_cone(
+        origin=origin,
+        target=target_pos,
+        distance=3,
+        angle_threshold=0.995
+    )
+
+    # Animated as one attack streak from Comorragh to the far end of the line.
+    line_end = max(target_area | {target_pos},
+                   key=lambda sq: (map.distance_between(origin, sq),
+                                   -abs((sq.x - origin.x) * (target_pos.y - origin.y)
+                                        - (sq.y - origin.y) * (target_pos.x - origin.x))))
+
+    damage = map.encounter.tuning['champion_physical']
+    with combat_trace.simultaneous():
+        combat_trace.record('line', source=como, to=line_end, physical=damage, elemental=0, drawn_from=origin)
+        map.deal_damage(como, target_hero, physical_damage=damage, elemental_damage=0)
+        for hero in map.get_figures_by_type(FigureType.HERO, {TargetingContext.AOE_ABILITY_HITTABLE: True}):
+            if hero != target_hero and hero.position in target_area:
+                map.deal_damage(como, hero, physical_damage=damage, elemental_damage=0)
 
 def como_form_inferno(map):
     """Enter Form of the Inferno - Changes basic attack to AOE attack"""
@@ -358,29 +410,32 @@ def como_form_inferno(map):
     print(f"Comorragh enters Form of the Inferno! Physical Def: {como.physical_def}, Elemental Def: {como.elemental_def}")
 
 def como_form_inferno_attack(map, como):
-    """Attack while in Form of the Inferno - 2/2 damage plus AOE splash"""
+    """Attack while in Form of the Inferno - 2/2 damage plus AOE splash (two players: 3/3, and a
+    splash that reaches 2 squares, like a meteor's)"""
     target_hero = choose_target_hero(map, como)
     if not target_hero:
         return
     
     make_enemy_move(map, enemy=como, player=target_hero)
     
-    if map.distance_between(como.position, target_hero.position) <= como.attack_range:
+    if reach(map, como, target_hero) <= como.attack_range:
         # Deal damage to primary target (grab its square first in case this kills it)
         target_pos = target_hero.position
         tuning = map.encounter.tuning
         map.deal_damage(como, target_hero, physical_damage=tuning['inferno_physical'],
                         elemental_damage=tuning['inferno_elemental'])
         
-        # Deal 1 elemental to other heroes within range 1 of target (excluding primary target)
-        nearby_heroes = map.get_figures_within_distance(target_pos, 1)
+        # Splash: Elemental damage to other heroes by their distance from the target (excluding primary target)
+        splash = tuning['inferno_splash']  # at range 1, 2...
+        nearby_heroes = map.get_figures_within_distance(target_pos, len(splash))
         with combat_trace.simultaneous():
             # Splash drawn as a burst centred on the primary target, after its own hit.
-            combat_trace.record('aoe', source=como, origin=target_pos, radius=1,
-                                physical=0, elemental=1)
+            combat_trace.record('aoe', source=como, origin=target_pos, radius=len(splash),
+                                physical=0, elemental=splash[0])
             for hero in nearby_heroes:
-                if hero.figure_type == FigureType.HERO and hero != target_hero:
-                    map.deal_damage(como, hero, physical_damage=0, elemental_damage=1)
+                if hero.figure_type == FigureType.HERO and hero != target_hero and hero.position is not None:
+                    distance = max(1, map.distance_between(target_pos, hero.position))
+                    map.deal_damage(como, hero, physical_damage=0, elemental_damage=splash[distance - 1])
 
 def como_form_swap(map):
     """Swap Forms between Champion and Inferno"""

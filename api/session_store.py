@@ -5,7 +5,8 @@ end them.
 One small JSON file per game, rewritten after every command:
   <id>.fight.json     a single-encounter fight
   <id>.campaign.json  a campaign, including the fight in progress and unassigned loot
-  <id>.duo.json       a two-player fight and who is playing it (api/duo.py)
+  <id>.duo.json       a two-player fight or campaign and who is playing it (api/duo.py,
+                      api/duo_campaign.py)
 <id> is a hash of the browser tab's session id: that id is all a player needs to control
 their game, and it comes from the client, so it's never used as a file name directly.
 A signed-in player's campaign is player-<hash of the player's id>.campaign.json instead,
@@ -32,7 +33,7 @@ import os
 import time
 
 from api.campaign_session import CampaignSession
-from api.duo import dump_room, load_room
+from api.duo_campaign import dump_any_room, load_any_room
 from api.game_session import GameSession
 from game_log import snapshot_state
 
@@ -128,22 +129,18 @@ def load_fight(data: dict) -> tuple[GameSession, bool]:
 # Campaigns
 # ---------------------------------------------------------------------------
 
-_CAMPAIGN_FIELDS = ('week', 'progress', 'runs_ended', 'best_kills', 'phase', 'fight_mode', 'roster',
-                    'week_party', 'pending_loot', 'loot_source', 'log')
-
-
 def dump_campaign(cs: CampaignSession) -> dict:
-    data = {f: getattr(cs, f) for f in _CAMPAIGN_FIELDS}
+    data = {f: getattr(cs, f) for f in cs.SAVED_FIELDS}
     data['fight'] = dump_fight(cs.current_fight) if cs.current_fight is not None else None
     return data
 
 
-def load_campaign(data: dict) -> tuple[CampaignSession, bool]:
+def load_campaign(data: dict, cls=CampaignSession) -> tuple[CampaignSession, bool]:
     """Rebuild a campaign from dump_campaign's dict. Returns (campaign, resumed); resumed is
     False if its fight had to be started over or dropped."""
     # Player save strings never hold a fight or boss loot, so load it as one at the hub
     # (which checks the roster etc.), then put those back.
-    cs = CampaignSession._from_payload({**data, 'phase': 'hub', 'pending_loot': [], 'loot_source': None})
+    cs = cls._from_payload({**data, 'phase': 'hub', 'pending_loot': [], 'loot_source': None})
     if data['phase'] == 'fight':
         try:
             cs.current_fight, resumed = load_fight(data['fight'])
@@ -166,7 +163,7 @@ def load_campaign(data: dict) -> tuple[CampaignSession, bool]:
 # ---------------------------------------------------------------------------
 
 _KINDS = {'fight': (dump_fight, load_fight), 'campaign': (dump_campaign, load_campaign),
-          'duo': (dump_room, load_room)}
+          'duo': (dump_any_room, load_any_room)}
 
 
 class SessionStore:

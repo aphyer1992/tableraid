@@ -15,7 +15,8 @@ Record kinds and their data (figures are passed as Figure objects; the
 listener decides how to serialize them):
     'attack'  source, target, physical, elemental
     'aoe'     source, origin (Coords), radius (None = whole board), physical, elemental,
-              optionally toward (Coords) + half_angle (degrees) for a cone
+              optionally toward (Coords) + half_angle (degrees) for a cone,
+              and waves (how many rings follow each other, default 1)
               (recorded inside the simultaneous() block of an area attack; the
               frontend draws an expanding ring instead of one streak per target)
     'line'    source, to (Coords), physical, elemental

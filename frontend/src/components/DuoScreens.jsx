@@ -48,7 +48,7 @@ export function DuoLobby({ meta, duo, onBack }) {
           <button onClick={onBack} style={backLink}>← Back</button>
           {status === 'choose' ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <p style={{ fontSize: 14 }}>You've already joined this two-player fight in this browser.</p>
+              <p style={{ fontSize: 14 }}>You've already joined this two-player game in this browser.</p>
               <button onClick={() => duo.comeBack(codeInAddress())} style={button('#27ae60')}>Go back to my heroes</button>
               <button onClick={() => duo.join(codeInAddress(), null)} style={button('#2471a3')}>Join as the other player</button>
             </div>
@@ -59,12 +59,14 @@ export function DuoLobby({ meta, duo, onBack }) {
       </div>
     )
   }
-  return <PartyLobby key={room.code} meta={meta} duo={duo} onBack={onBack} />
+  const size = meta.encounters.find(e => e.id === room.encounter).duo_party_size
+  return <PartyLobby key={`${room.code} ${size}`} meta={meta} duo={duo} onBack={onBack} />
 }
 
 function PartyLobby({ meta, duo, onBack }) {
   const { room } = duo
   const encounter = meta.encounters.find(e => e.id === room.encounter)
+  const bosses = meta.encounters.filter(e => e.duo)
   const size = encounter.duo_party_size
   const saved = room.parties[room.seat]
   const [party, setParty] = useState(() => saved?.heroes ?? Array.from({ length: size }, (_, i) => meta.heroes[i % meta.heroes.length]))
@@ -99,6 +101,13 @@ function PartyLobby({ meta, duo, onBack }) {
             <EncyclopediaButton boss={room.encounter} mode="duo" />
           </div>
         </div>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, marginBottom: 12 }}>
+          Boss
+          <select value={room.encounter} disabled={busy} onChange={e => { const id = e.target.value; send(seat => api.duoEncounter(seat, id)) }}
+            style={{ flex: 1, background: '#0f3460', color: '#eee', border: '1px solid #333', borderRadius: 3, padding: '4px 6px', fontSize: 13 }}>
+            {bosses.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
+        </label>
         <p style={{ fontSize: 13, color: '#aaa', lineHeight: 1.5, marginBottom: 12 }}>
           You each bring {size} heroes and act at the same time. Activation costs count separately for each of you, and
           the turn ends when you have both pressed End Turn.
@@ -146,9 +155,10 @@ function PartyLobby({ meta, duo, onBack }) {
 export function DuoHeader({ duo, phase, onBack, onError }) {
   const { room } = duo
   const other = otherPlayer(room)
-  const theirs = (vote) => room.votes[vote].includes(1 - room.seat)
+  const theirs = (vote) => room.votes[vote]?.includes(1 - room.seat)
   const asks = [
     theirs('restart_round') && 'wants to restart the round. Press Restart to agree.',
+    theirs('resign') && 'wants to resign the fight. Press Resign Fight to agree.',
     theirs('end_turn') && 'is ready to end the turn.',
     theirs('end_fight') && 'wants to end the fight.',
     theirs('continue_fight') && 'wants to keep fighting.',
@@ -165,7 +175,7 @@ export function DuoHeader({ duo, phase, onBack, onError }) {
         </span>
       )}
       <span style={{ flex: 1 }} />
-      {phase === 'game_over' && <button onClick={() => send(api.duoLeaveFight)} style={{ ...small, background: '#1e6b3a' }}>Fight again</button>}
+      {phase === 'game_over' && <button onClick={() => send(api.duoLeaveFight)} style={{ ...small, background: '#1e6b3a' }}>{duo.campaign ? 'Back to the campaign' : 'Fight again'}</button>}
       {!other.taken ? <CopyLink code={room.code} label="Copy invite link" />
         : !other.online && !duo.offline && <button onClick={() => send(api.duoFreeSeat)} style={small}
           title="Their heroes stay in the fight. Whoever opens the link next takes them over.">Let someone else take over</button>}

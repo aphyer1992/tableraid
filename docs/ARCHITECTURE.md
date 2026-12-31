@@ -137,15 +137,27 @@ rather than becoming a formal base class.)
   never true of a hero, and `hero.archetype['name']` for a hero's class.
 - **Two-player fights (`duo.py`, `DuoRoom`)**: one `GameSession` with two teams of heroes
   (`hero.team`), each with its own activation count (`Map.team_activations`). Encounters opt in
-  with `DUO_MODES`; only Sa'el does so far.
+  with `DUO_MODES`; Sa'el and Comorragh do. Either player picks the boss in the lobby (`set_encounter`).
   - Both players act at once, and commands run one at a time in the order they arrive. A command
     carries all its choices (`picks`). If one is missing, the server runs the command on a copy of
     the fight (`GameSession.rehearsal`), answers with the next choice and changes nothing. So a
     half-made choice never blocks the other player, and a square that has just been taken is
     simply no longer offered.
+  - A choice in the enemy turn (Visage of Terror) is the one that does hold up the fight: only the player
+    whose hero it's about is shown it, and answers with `select`.
   - End Turn, Restart, Keep fighting and End fight take both players' votes. Undo only works on
     the latest action, by the player who made it.
   - `/api/duo/events` only says that something changed; the page then fetches `/api/duo/state`.
+- **Two-player campaign (`duo_campaign.py`)**: `DuoCampaign` is a `CampaignSession` with one run a
+  week (mode `duo`) and a `seat` on every roster entry; `CampaignRoom` is a `DuoRoom` whose
+  `session` is that campaign's fight, so fights work as above. It's saved as a `duo` save.
+  - An encounter joins by getting `DUO_MODES`, if it's in `CAMPAIGN_FIGHTS`; nothing else to change.
+    The party is `DUO_PARTY_SIZE` heroes from each player.
+  - Fighting, farming and ending the week happen once both players choose it (`BALLOTS`).
+  - Loot is `BASE_LOOT_ROLLS` (3) items, +1 per milestone, which come at every quarter of the boss's
+    health in any two-player fight (`GameSession.milestone_step`). `CRAFTED_PER_WEEK` is 2.
+  - Players alternate `take_loot` / `pass_loot`; two passes in a row discard what's left.
+    `next_first_pick` says who starts, alternating separately for boss loot and crafted items.
 - **Figures bigger than a square** (`Figure.size`): `position` is the bottom-left square, and the
   figure is in every square it covers. Measure with `Map.distance_to_figure`, not `position`.
 

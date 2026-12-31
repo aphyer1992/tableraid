@@ -4,7 +4,7 @@ import { HeroClassInfo } from './Info.jsx'
 import { HelpButton } from './Guide.jsx'
 import { NameInput } from './SetupScreen.jsx'
 
-export default function CampaignSetupScreen({ meta, onStart, onBack, error, loading }) {
+export default function CampaignSetupScreen({ meta, onStart, onBack, error, loading, title = 'New Campaign — Build Roster', minHeroes = 1, children }) {
   const defaultSize = Math.min(6, meta.heroes.length)
   const [roster, setRoster] = useState(
     Array.from({ length: defaultSize }, (_, i) => meta.heroes[i % meta.heroes.length])
@@ -13,7 +13,7 @@ export default function CampaignSetupScreen({ meta, onStart, onBack, error, load
 
   const setSlot = (idx, name) => setRoster(r => { const n = [...r]; n[idx] = name; return n })
   const addSlot = () => roster.length < 12 && setRoster(r => [...r, meta.heroes[0]])
-  const removeSlot = () => roster.length > 1 && setRoster(r => r.slice(0, -1))
+  const removeSlot = () => roster.length > minHeroes && setRoster(r => r.slice(0, -1))
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 'calc(100vh - var(--site-bar-height, 0px))', gap: 20, padding: 40, background: '#0f0f1a', color: '#eee' }}>
@@ -26,10 +26,11 @@ export default function CampaignSetupScreen({ meta, onStart, onBack, error, load
         >
           ← Back
         </button>
-        <h2 style={{ margin: '0 0 6px', fontSize: 18 }}>New Campaign — Build Roster</h2>
+        <h2 style={{ margin: '0 0 6px', fontSize: 18 }}>{title}</h2>
         <p style={{ fontSize: 12, color: '#888', margin: '0 0 16px' }}>
           Build your starting roster. You can recruit additional heroes from the hub between weeks.
         </p>
+        {children}
         <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
           <HelpButton tab="campaign" label="How campaigns work" />
           <HelpButton tab="heroes" label="Meet the heroes" />
@@ -62,8 +63,8 @@ export default function CampaignSetupScreen({ meta, onStart, onBack, error, load
           </button>
           <button
             onClick={removeSlot}
-            disabled={roster.length <= 1}
-            style={{ flex: 1, background: '#444', color: '#fff', border: 'none', borderRadius: 4, padding: '5px 0', fontSize: 12, cursor: 'pointer', opacity: roster.length <= 1 ? 0.4 : 1 }}
+            disabled={roster.length <= minHeroes}
+            style={{ flex: 1, background: '#444', color: '#fff', border: 'none', borderRadius: 4, padding: '5px 0', fontSize: 12, cursor: 'pointer', opacity: roster.length <= minHeroes ? 0.4 : 1 }}
           >
             − Remove
           </button>

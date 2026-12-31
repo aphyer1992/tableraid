@@ -582,7 +582,7 @@ class Map:
             }
         """
         flee_pos = fleeing_figure.position
-        threat_pos = threat_figure.position
+        threat_pos = self.nearest_square_of(threat_figure, flee_pos)
         
         # Calculate direction vector from threat to fleeing figure
         dx = flee_pos.x - threat_pos.x

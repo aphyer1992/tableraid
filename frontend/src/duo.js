@@ -3,15 +3,19 @@
 // The server holds no half-made choices: this page keeps the action being chosen (`draft`: the
 // command and the squares picked so far) and sends it again with each pick. The server answers
 // with the next choice, or carries it out. So cancelling is only forgetting the draft.
+// A choice in the enemy turn (a boss card's) is the server's instead: it's in the fight, not a draft.
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { api } from './api.js'
 
 const tokenKey = (code) => `tableraid_duo_${code}`
+const CAMPAIGN_KEY = 'tableraid_duo_campaign' // the code of the campaign this browser last played
 const HERO_ACTIONS = ['activate', 'move', 'attack', 'cast_ability']
 
 export const codeInAddress = () => new URLSearchParams(window.location.search).get('duo')
 export const inviteLink = (code) => `${window.location.origin}/?duo=${code}`
+
+export const lastCampaign = () => localStorage.getItem(CAMPAIGN_KEY)
 
 function showInAddress(code) {
   window.history.replaceState(null, '', code ? `/?duo=${code}` : '/')
@@ -25,7 +29,7 @@ export function useDuo(playback) {
   const [error, setError] = useState(null)
   const [offline, setOffline] = useState(false)
   const [seat, setSeat] = useState(null) // { code, token }
-  const [view, setView] = useState(null) // the server's latest { duo, fight }
+  const [view, setView] = useState(null) // the server's latest { duo, fight, campaign }
   const [draft, setDraft] = useState(null) // { command, pending }
   const seatRef = useRef(null)
   const viewRef = useRef(null)
@@ -41,7 +45,7 @@ export function useDuo(playback) {
   const apply = useCallback((res) => {
     const had = viewRef.current
     if (had && res.duo.version < had.duo.version) return false
-    viewRef.current = { duo: res.duo, fight: res.fight }
+    viewRef.current = { duo: res.duo, fight: res.fight, campaign: res.campaign ?? null }
     setView(viewRef.current)
     const news = had ? res.updates.filter(u => u.version > had.duo.version) : []
     for (const u of news) addPlayback(u.steps, u.seat === 1 - res.duo.seat)
@@ -112,6 +116,7 @@ export function useDuo(playback) {
     const code = res.duo.code
     sessionStorage.setItem(tokenKey(code), res.token)
     localStorage.setItem(tokenKey(code), res.token)
+    if (res.campaign) localStorage.setItem(CAMPAIGN_KEY, code)
     showInAddress(code)
     viewRef.current = null
     keepDraft(null)
@@ -132,8 +137,15 @@ export function useDuo(playback) {
     }
   }, [enter])
 
-  const create = useCallback(() => attempt(() => api.duoCreate()), [attempt])
-  const join = useCallback((code, token) => attempt(() => api.duoJoin(code, token)), [attempt])
+  const create = useCallback((campaign = false) => attempt(() => api.duoCreate(campaign)), [attempt])
+  const join = useCallback((code, token) => attempt(async () => {
+    try {
+      return await api.duoJoin(code, token)
+    } catch (e) {
+      if (e.status === 404 && lastCampaign() === code) localStorage.removeItem(CAMPAIGN_KEY)
+      throw e
+    }
+  }), [attempt])
 
   // From an invite link, or after refreshing the page
   const open = useCallback((code) => {
@@ -173,9 +185,10 @@ export function useDuo(playback) {
     let command = { type, ...extra }
     let picks = []
     if (type === 'select' || type === 'skip') {
-      if (!d) return null
-      command = d.command
-      picks = type === 'select' ? [...d.pending.picks, [extra.x, extra.y]] : d.pending.picks
+      if (d) {
+        command = d.command
+        picks = type === 'select' ? [...d.pending.picks, [extra.x, extra.y]] : d.pending.picks
+      } else if (type === 'skip' || !viewRef.current?.fight?.pending_interaction) return null
     }
     busyRef.current = true
     try {
@@ -198,7 +211,8 @@ export function useDuo(playback) {
   return {
     status, error, offline,
     room: view?.duo ?? null,
-    fight: view?.fight ? { ...view.fight, pending_interaction: draft?.pending ?? null } : null,
+    fight: view?.fight ? { ...view.fight, pending_interaction: draft?.pending ?? view.fight.pending_interaction } : null,
+    campaign: view?.campaign ?? null, // in a two-player campaign, what CampaignScreen shows
     create, open, join, comeBack, leave, ask, act,
   }
 }
