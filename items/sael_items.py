@@ -178,7 +178,7 @@ class ManaStormPotion(Item):
             # figure is hero.figure (Figure object); caster is the hero
             caster = figure.hero
             caster.ability_cost_modifier = -1
-            caster.abilities[-1].per_fight_used = True  # mark the potion itself as used
+            potion_ability.per_fight_used = True  # mark the potion itself as used
 
             def reset_listener(**kwargs):
                 caster.ability_cost_modifier = 0
