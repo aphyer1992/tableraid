@@ -12,6 +12,9 @@ class FigureType(Enum):
     MARKER = 'marker'
 
 
+BEST_DEFENSE = 2  # however many bonuses stack, a defense is never better than 2+
+
+
 class Figure:
     def __init__(self, name, figure_type, health=None, physical_def=0, elemental_def=0, move=0, physical_dmg=0, elemental_dmg=0, attack_range=1, fixed_representation=None, cell_color=None, icon=None, hazard_damage=0, attack_color=None, shares_square=False, size=1):
         self.name = name
@@ -83,11 +86,22 @@ class Figure:
         self.map.events.trigger(GameEvent.GET_MOVE, figure=self, move_data=move_data)
         return move_data["value"]
 
+    # physical_def / elemental_def add up every bonus and can go below BEST_DEFENSE, so each
+    # bonus comes off cleanly when it ends. Anything that rolls against, predicts or shows a
+    # defense should read these instead: a 1 never blocks.
+    @property
+    def effective_physical_def(self):
+        return max(BEST_DEFENSE, self.physical_def)
+
+    @property
+    def effective_elemental_def(self):
+        return max(BEST_DEFENSE, self.elemental_def)
+
     def roll_defense(self, damage_type, damage_source=None):
         if damage_type == 'Physical':
-            effective_def = self.physical_def
+            effective_def = self.effective_physical_def
         elif damage_type == 'Elemental':
-            effective_def = self.elemental_def
+            effective_def = self.effective_elemental_def
         else:
             raise ValueError("Invalid damage type")
         

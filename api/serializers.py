@@ -31,8 +31,8 @@ def serialize_pending_interaction(pending):
 def _stats(figure, game_map):
     """The numbers a player needs to judge a figure, as they stand right now."""
     stats = {
-        'physical_def': figure.physical_def,
-        'elemental_def': figure.elemental_def,
+        'physical_def': figure.effective_physical_def,
+        'elemental_def': figure.effective_elemental_def,
         'base_move': figure.base_move,
         # .move asks the map's listeners (Slowed, Stunned), so it needs the figure to be on it
         'move': figure.move if figure.map is not None else figure.base_move,
@@ -138,8 +138,8 @@ def serialize_hero(hero, game_map):
         'activation_cost': hero.activation_cost(),  # cost to activate next (after item discounts)
         'current_health': fig.current_health,
         'max_health': fig.max_health,
-        'physical_def': fig.physical_def,
-        'elemental_def': fig.elemental_def,
+        'physical_def': fig.effective_physical_def,
+        'elemental_def': fig.effective_elemental_def,
         'stats': _stats(fig, game_map),
         'archetype': hero.archetype['name'],
         'owner': hero.owner.name if hero.is_pet else None,

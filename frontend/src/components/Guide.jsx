@@ -204,7 +204,7 @@ function Fight({ meta }) {
       <table style={{ borderCollapse: 'collapse', marginBottom: 8 }}>
         <thead><tr><th style={cell}>Defense</th><th style={cell}>Blocks on</th><th style={cell}>6 damage costs about</th></tr></thead>
         <tbody>
-          {[3, 4, 5, 6, 7].map(d => (
+          {[2, 3, 4, 5, 6, 7].map(d => (
             <tr key={d}>
               <td style={cell}>{defenseLabel(d)}</td>
               <td style={cell}>{d > 6 ? 'never' : d === 6 ? '6' : `${d} to 6`}</td>
@@ -213,7 +213,7 @@ function Fight({ meta }) {
           ))}
         </tbody>
       </table>
-      <P>"+1 defense" always means better, so 5+ becomes 4+.</P>
+      <P>"+1 defense" always means better, so 5+ becomes 4+. Bonuses add up, but 2+ is the best there is: a roll of 1 always fails.</P>
 
       <H>Who enemies attack</H>
       <P>Most enemies go for the hero they can reach with the least movement. If several are equally close, a hero who is taunting is

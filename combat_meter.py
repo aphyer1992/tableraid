@@ -122,8 +122,8 @@ class CombatMeter:
         dice = physical + elemental
         if dice <= 0:
             return
-        expected = (physical * _pass_chance(target.physical_def)
-                    + elemental * _pass_chance(target.elemental_def))
+        expected = (physical * _pass_chance(target.effective_physical_def)
+                    + elemental * _pass_chance(target.effective_elemental_def))
         if _is_hero(target):
             label = _name(source) or 'Unknown'
             if isinstance(source, str) and source in CONDITION_TICK_SOURCES:

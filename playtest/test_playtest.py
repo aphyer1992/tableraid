@@ -43,7 +43,7 @@ def test_every_agent_finishes_a_game():
     for enc in ('sael', 'como', 'across'):
         for name in AGENTS:
             game = play(PlaytestGame(enc, PARTY, seed=3, max_rounds=6), AGENTS[name](3))
-            assert game.result in ('victory', 'defeat', 'timeout', 'error'), game.result
+            assert game.result in ('victory', 'defeat', 'timeout'), (enc, name, game.result, game.error)
     print("ok  every agent plays every encounter to an end state")
 
 
@@ -60,9 +60,27 @@ def test_legal_actions_all_apply():
     print("ok  every offered first action applies cleanly")
 
 
+def test_cancel_refunds_the_action():
+    """Cancelling a cast puts the fight back to just before it, and the game still replays."""
+    base = play(PlaytestGame('sael', PARTY, seed=11, max_rounds=2), AGENTS['balanced'](11))
+    game = replay('sael', PARTY, 11, base.history[:len(PARTY)] + ['activate:Priest'])
+    priest = game.hero_by_name('Priest')
+    before = (priest.current_energy, priest.move_available, priest.attack_available, game.hp_table(), list(game.history))
+    cast = next(a for a in game.legal_actions() if a.kind == 'cast' and 'Renew' in a.label)
+    game.apply(cast)
+    assert game.pending is not None
+    game.apply('cancel')
+    priest = game.hero_by_name('Priest')
+    assert game.result is None and game.pending is None, game.error
+    assert before == (priest.current_energy, priest.move_available, priest.attack_available, game.hp_table(), game.history)
+    assert cast.key in {a.key for a in game.legal_actions()}
+    print("ok  cancelling refunds the action")
+
+
 if __name__ == '__main__':
     test_fast_distance_matches_bfs()
     test_replay_is_deterministic()
     test_every_agent_finishes_a_game()
     test_legal_actions_all_apply()
+    test_cancel_refunds_the_action()
     print("all playtest checks passed")

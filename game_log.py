@@ -109,8 +109,8 @@ def snapshot_state(session):
             'pos': _xy(game_map.get_figure_position(fig)),
             'hp': fig.current_health,
             'max_hp': fig.max_health,
-            'phys_def': fig.physical_def,
-            'elem_def': fig.elemental_def,
+            'phys_def': fig.effective_physical_def,
+            'elem_def': fig.effective_elemental_def,
             'conditions': _plain(fig.conditions),
             'effects': {k: _plain(v) for k, v in fig.active_effects.items()
                         if not k.startswith('_') and v is not None and not callable(v)},
@@ -169,8 +169,8 @@ def _hero_loadout(hero):
         'name': hero.name,
         'archetype': hero.archetype.get('name') if isinstance(hero.archetype, dict) else None,
         'hp': fig.max_health,
-        'phys_def': fig.physical_def,
-        'elem_def': fig.elemental_def,
+        'phys_def': fig.effective_physical_def,
+        'elem_def': fig.effective_elemental_def,
         'move': fig.base_move,
         'max_energy': hero.max_energy,
         'abilities': [{
@@ -346,7 +346,7 @@ class GameLog:
             self.record('print', text=line)
 
     def on_defense_roll(self, figure, roll_data, damage_type, damage_source=None, **_):
-        target = figure.physical_def if damage_type == 'Physical' else figure.elemental_def
+        target = figure.effective_physical_def if damage_type == 'Physical' else figure.effective_elemental_def
         self._rolls.append((damage_type, roll_data, target))
 
     def on_damage_taken(self, figure, damage_taken, damage_source=None, **_):

@@ -118,7 +118,7 @@ class GlacialBulwark(Item):
             if kwargs.get('damage_type') != 'Physical':
                 return
             roll_data = kwargs['roll_data']
-            if roll_data['value'] < hero.figure.physical_def:
+            if roll_data['value'] < hero.figure.effective_physical_def:
                 charges = hero.figure.get_effect('gb_charges') or 0
                 if charges > 0:
                     hero.figure.add_effect('gb_charges', charges - 1, overwrite=True)

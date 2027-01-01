@@ -58,6 +58,10 @@ explicitly since it isn't obvious just from reading the code:
   roll**: d6 vs. the target's physical/elemental defense stat. Roll >=
   defense stat = damage point is prevented. Damage that gets through reduces
   health 1-for-1.
+- Defense bonuses stack, but a defense is never better than 2+: a roll of 1
+  always fails. The stored stat can go lower (so bonuses come off cleanly);
+  read `Figure.effective_physical_def` / `effective_elemental_def` for the
+  defense that counts.
 - There's no "to-hit" separate from this — defenses double as both.
 - Trade-off: raising a defense stat is a flat, roll-independent reduction in
   expected damage taken, per damage type.

@@ -47,6 +47,9 @@ class FastSession(GameSession):
     def _take_snapshot(self):
         return None
 
+    def _push_undo(self, hero):
+        self.undo_stack.append(None)  # a placeholder: GameSession pops one when an action is refused
+
     def _trim_undo_stack(self):
         pass
 
@@ -257,12 +260,21 @@ class PlaytestGame:
         n = self._undoable_count()
         if not n:
             raise ValueError("Nothing to undo this round")
-        keep = self.history[:-n]
-        rebuilt = replay(self.encounter_id, self.party, self.seed, keep, items=self.items,
+        self._rebuild(self.history[:-n])
+        self.undos += 1
+
+    def _cancel_action(self):
+        """Cancel an action at its first choice. The session would restore a snapshot, which
+        FastSession doesn't take, so replay up to just before the action (always the last one)."""
+        self._rebuild(self.history[:-1])
+
+    def _rebuild(self, history):
+        """Become the game that `history` leads to."""
+        rebuilt = replay(self.encounter_id, self.party, self.seed, history, items=self.items,
                          max_rounds=self.max_rounds, bonus_energy=self.bonus_energy)
-        undos = self.undos + 1
+        undos, verbose = self.undos, self.verbose
         self.__dict__.update(rebuilt.__dict__)
-        self.undos = undos
+        self.undos, self.verbose = undos, verbose
 
     def _pending_actions(self):
         pi = self.pending
@@ -301,6 +313,9 @@ class PlaytestGame:
         action = legal[key]
         if action.kind == 'undo':
             self.undo()
+            return []
+        if action.kind == 'cancel' and self.pending.get('undo'):
+            self._cancel_action()
             return []
         self.history.append(key)
         record = self.rounds[-1]
@@ -467,7 +482,7 @@ class PlaytestGame:
                 extras.append(f"attack {'available' if h.attack_available else 'used'}")
             lines.append(
                 f"  {h.name} @({f.position.x},{f.position.y}) HP {f.current_health}/{f.max_health} "
-                f"energy {h.current_energy}/{h.max_energy} def P{f.physical_def}/E{f.elemental_def} "
+                f"energy {h.current_energy}/{h.max_energy} def P{f.effective_physical_def}/E{f.effective_elemental_def} "
                 f"move {f.move} range {h.archetype['attack_range']} "
                 f"dmg {_dmg_text(h.archetype['physical_dmg'], h.archetype['elemental_dmg'])} "
                 f"[{state}{'; ' + ', '.join(extras) if extras else ''}]{_status_text(f)}")
@@ -480,7 +495,7 @@ class PlaytestGame:
             tgt = '' if f.targeting_parameters.get(TargetingContext.ENEMY_TARGETABLE, True) else ' UNTARGETABLE'
             lines.append(
                 f"  {f.name}#{f.id} ({f.figure_type.value}) @({f.position.x},{f.position.y}) "
-                f"HP {f.current_health}/{f.max_health} def P{f.physical_def}/E{f.elemental_def} "
+                f"HP {f.current_health}/{f.max_health} def P{f.effective_physical_def}/E{f.effective_elemental_def} "
                 f"move {f.move} range {f.attack_range} dmg {_dmg_text(f.physical_dmg, f.elemental_dmg)}"
                 f"{tgt}{_status_text(f)}")
         markers = [f for f in m.figures if f.figure_type in (FigureType.MARKER, FigureType.OBSTACLE)]

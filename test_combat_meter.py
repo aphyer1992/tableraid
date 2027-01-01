@@ -97,8 +97,10 @@ def test_attacks_taken_and_defense_boundaries():
     assert st['attacks_taken'] == 2
     assert st['attacks_taken_by'] == {b.name: 1, 'Knockback collision': 1}
     assert st['physical_dice_taken'] == 3 and st['elemental_dice_taken'] == 3
-    assert st['expected_damage_taken'] == 3
-    assert st['expected_damage_taken_by'] == {b.name: 3}
+    # the best defense is 2+, so even at -1 each Physical die has a 1 in 6 chance to land
+    assert abs(st['expected_damage_taken'] - 3.5) < 1e-9
+    assert abs(st['expected_damage_taken_by'][b.name] - (3 + 2 / 6)) < 1e-9
+    assert abs(st['expected_damage_taken_by']['Knockback collision'] - 1 / 6) < 1e-9
     print("✓ test_attacks_taken_and_defense_boundaries")
 
 

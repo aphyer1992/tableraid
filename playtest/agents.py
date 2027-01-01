@@ -54,7 +54,7 @@ def pass_chance(defense):
 
 
 def expected_damage(phys, elem, target):
-    ev = phys * pass_chance(target.physical_def) + elem * pass_chance(target.elemental_def)
+    ev = phys * pass_chance(target.effective_physical_def) + elem * pass_chance(target.effective_elemental_def)
     shield = target.get_condition(Condition.SHIELDED) or 0
     return max(0.0, ev - shield * 0.5)  # shields soak; don't fully ignore them
 

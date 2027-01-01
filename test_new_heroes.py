@@ -7,6 +7,7 @@ Run with:  python test_new_heroes.py
 
 import sys
 import os
+from unittest.mock import patch
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from api.game_session import GameSession
@@ -145,7 +146,14 @@ def test_drain_life():
     pick(s, b)
     assert hp - b.current_health == 4  # 2 + X
     assert wl.figure.current_health == 5  # healed 4, capped at max 5
-    assert wl.current_energy == 3 and not wl.attack_available
+    assert wl.current_energy == 3 and not wl.attack_available and not wl.move_available
+
+    s = make_session(['Warlock'])  # no Drain Life once the Move is spent
+    wl = s._get_hero('Warlock')
+    s.action_activate_hero('Warlock')
+    assert wl.abilities[0].is_castable()
+    wl.move_available = False
+    assert 'Move' in wl.abilities[0].cast_blocker()
     print("✓ test_drain_life")
 
 
@@ -231,9 +239,32 @@ def test_stoneskin_stacks_with_bastion():
     s.action_activate_hero('Warrior')
     cast(s, 'Warrior', 'Bastion')
     assert (wa.figure.physical_def, wa.figure.elemental_def) == (1, 3)
+    # 1+ counts, and shows, as 2+: a roll of 1 always fails
+    shown = next(h for h in serialize_session(s)['heroes'] if h['name'] == 'Warrior')
+    assert (shown['stats']['physical_def'], shown['stats']['elemental_def']) == (2, 3)
+    for roll, damage in ((1, 2), (2, 0)):
+        with patch('figure.random.randint', return_value=roll):
+            assert wa.figure.take_damage(2, 0, reduce_health=False) == damage
     s.map.events.trigger(GameEvent.HERO_TURN_START)
     assert (wa.figure.physical_def, wa.figure.elemental_def) == (3, 5)
     print("✓ test_stoneskin_stacks_with_bastion")
+
+
+def test_shaman_range():
+    """All three abilities reach 5 squares and no further."""
+    for skill in ('Arc of Lightning', 'Arc of Healing', 'Stoneskin'):
+        for dist in (5, 6):
+            s = make_session(['Shaman', 'Warrior'])
+            sh, wa, b = s._get_hero('Shaman'), s._get_hero('Warrior'), boss(s)
+            target = b if skill == 'Arc of Lightning' else wa.figure
+            s.map.move_figure(sh.figure, square_at(s, target, dist))
+            s.action_activate_hero('Shaman')
+            cast(s, 'Shaman', skill)
+            pending = s.controller.pending_interaction
+            offered = {(c['x'], c['y']) for c in pending['valid_choices']} if pending else set()
+            squares = {(c.x, c.y) for c in s.map.squares_of(target)}
+            assert bool(offered & squares) == (dist == 5), (skill, dist)
+    print("✓ test_shaman_range")
 
 
 def test_arc_of_lightning_chains():
@@ -346,6 +377,7 @@ if __name__ == '__main__':
     test_arcane_blast_stacks()
     test_evocation_and_arcane_link()
     test_stoneskin_stacks_with_bastion()
+    test_shaman_range()
     test_arc_of_lightning_chains()
     test_arc_of_healing_bounces()
     test_arc_of_lightning_jump_range_and_origin()

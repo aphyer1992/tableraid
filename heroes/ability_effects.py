@@ -139,7 +139,7 @@ def mage_combustion_listener(mage_hero, figure, roll_data, damage_type, damage_s
         if roll == 1:
             print('Mage Combustion triggered for bonus Energy!')
             mage_hero.gain_energy(1)
-        elif roll == figure.elemental_def:  # if you just barely missed
+        elif roll == figure.effective_elemental_def:  # if you just barely missed
             # Reduce the roll by 1 so it fails the defense
             roll_data["value"] = roll - 1
             print('Mage Combustion triggered for extra damage!')
@@ -205,6 +205,7 @@ def _attack_with_followup(figure, ui, rng, physical, elemental, followup=None):
 
 # --- Shaman -----------------------------------------------------------------
 
+SHAMAN_RANGE = 5  # all three abilities
 ARC_JUMP_RANGE = 2  # how far both Arcs jump from their first target
 
 
@@ -216,7 +217,7 @@ def shaman_arc_of_lightning(figure, energy_spent, ui=None):
     def strike(target, jump):
         ui.execute_attack(figure, target, 0, 2 if jump else 4)
 
-    _choose_enemy(figure, ui, 4, lambda target: chain_effect(
+    _choose_enemy(figure, ui, SHAMAN_RANGE, lambda target: chain_effect(
         figure, target, strike, enemies, ARC_JUMP_RANGE, max_jumps=1))
 
 
@@ -228,14 +229,14 @@ def shaman_arc_of_healing(figure, energy_spent, ui=None):
     def strike(target, jump):
         target.heal(2 if jump else 4, source=figure)
 
-    ui.choose_friendly_target(figure.position, range=4, callback_fn=lambda target: chain_effect(
+    ui.choose_friendly_target(figure.position, range=SHAMAN_RANGE, callback_fn=lambda target: chain_effect(
         figure, target, strike, wounded, ARC_JUMP_RANGE, max_jumps=1))
 
 
 def shaman_stoneskin(figure, energy_spent, ui=None):
     # Lower defence numbers are better (you block on a roll >= your defence).
     callback_fn = lambda target: modify_stat_temporarily(target, {'physical_def': -1, 'elemental_def': -1})
-    ui.choose_friendly_target(figure.position, range=4, callback_fn=callback_fn)
+    ui.choose_friendly_target(figure.position, range=SHAMAN_RANGE, callback_fn=callback_fn)
 
 
 # --- Warlock ----------------------------------------------------------------
