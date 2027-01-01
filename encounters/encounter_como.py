@@ -14,7 +14,8 @@ from encounters.card_effects_como import (
     como_form_champion,
     como_form_inferno,
     como_form_swap,
-    como_hellfire_listener
+    como_hellfire_listener,
+    add_lava,
 )
 
 como_basic_cards = [
@@ -203,8 +204,7 @@ class EncounterComo(EncounterBase):
 
         # Create actual LAVA figures at the initial lava tile locations
         for lava_coord in self.initial_lava_coords:
-            lava_tile = Figure("LAVA", FigureType.MARKER, cell_color="#ff4500", hazard_damage=1, icon='lava')
-            map.add_figure(lava_tile, lava_coord, on_occupied='colocate')
+            add_lava(map, lava_coord)
         
         # Start in champion form
         self.current_form = 'champion'
@@ -214,6 +214,8 @@ class EncounterComo(EncounterBase):
         
         # Set up Hellfire passive effect
         map.events.register(GameEvent.DAMAGE_TAKEN, como_hellfire_listener)
+        # Heroes still standing on lava when their turn ends get burned
+        map.events.register(GameEvent.HERO_TURN_END, self.lava_end_of_hero_turn)
     
 
     def activate_doomguards(self):
@@ -249,10 +251,10 @@ class EncounterComo(EncounterBase):
 
     def _meteor_and_hellfire_info(self):
         """The rules that apply all fight, as display items."""
-        from encounters.card_effects_como import METEOR_TEXT, HELLFIRE_THRESHOLD, HELLFIRE_BURN
+        from encounters.card_effects_como import METEOR_TEXT, LAVA_TEXT, HELLFIRE_THRESHOLD, HELLFIRE_BURN
         hellfire = (f"A hero hit by {HELLFIRE_THRESHOLD}+ Elemental damage at once gains Burn {HELLFIRE_BURN}, "
                     f"even if they block it all.")
-        items = [{'name': 'Meteors', 'text': METEOR_TEXT}]
+        items = [{'name': 'Meteors', 'text': METEOR_TEXT}, {'name': 'Lava', 'text': LAVA_TEXT}]
         if self.tuning['hellfire_explodes_if_burning']:
             items = items + [{'name': 'Hellfire (Two Players)', 'text': (
                 f"{hellfire} If they were already Burning, they also explode for "
@@ -283,7 +285,7 @@ class EncounterComo(EncounterBase):
         return super().get_figure_attack(figure)
 
     def get_figure_notes(self, figure):
-        from encounters.card_effects_como import METEOR_TEXT
+        from encounters.card_effects_como import METEOR_TEXT, LAVA_TEXT
         lava_heal = f"Ending the enemy turn on lava heals {self.tuning['lava_heal']} HP."
         if figure.figure_type == FigureType.BOSS:
             swap_in = 3 - self.cards_since_form_swap
@@ -294,6 +296,8 @@ class EncounterComo(EncounterBase):
                     lava_heal]
         if figure.is_called('Doomguard'):
             return ["Acts first each enemy turn: moves toward the nearest hero and attacks.", lava_heal]
+        if figure.is_called('LAVA'):
+            return [LAVA_TEXT, f"Comorragh and his Doomguards heal {self.tuning['lava_heal']} HP when they end the enemy turn on lava."]
         if figure.is_called('Incoming Meteor'):
             notes = ["Lands next enemy turn. " + METEOR_TEXT]
             if self.spawn_doomguard_on_meteor:
@@ -340,6 +344,13 @@ class EncounterComo(EncounterBase):
         # until nobody is still choosing, as they could kill whoever is.
         if self.tuning['hellfire_explodes_if_burning'] and self.map.ui.pending_interaction is None:
             self.resolve_hellfire_explosions()
+
+    def lava_end_of_hero_turn(self):
+        """Heroes on lava when the heroes' turn ends take 3 Elemental (Hellfire counts it);
+        any Hellfire explosions that sets off go off straight away."""
+        from encounters.card_effects_como import como_lava_end_of_hero_turn
+        como_lava_end_of_hero_turn(self.map)
+        self.resolve_hellfire_explosions()
 
     def lava_heal(self):
         """Heal all Boss and Minion figures standing in lava (1 HP, 2 on heroic)"""

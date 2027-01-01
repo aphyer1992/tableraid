@@ -1,4 +1,5 @@
 import combat_trace
+from attack_colors import FIRE
 from coords import Coords
 from figure import Figure, FigureType
 from game_targeting import TargetingContext
@@ -55,6 +56,43 @@ METEOR_TEXT = ("A meteor deals 3 Physical and 3 Elemental damage to a hero on it
                "1 square away and 1 Elemental to heroes 2 squares away, then leaves lava.")
 
 
+LAVA_NAME = "LAVA"
+LAVA_MOVE_DAMAGE = 1      # Elemental damage for each lava square a hero moves onto (its hazard_damage)
+LAVA_END_TURN_DAMAGE = 3  # Elemental damage to a hero still on lava when the heroes' turn ends
+LAVA_TEXT = (f"A hero takes {LAVA_MOVE_DAMAGE} Elemental damage for each lava square they move onto, and "
+             f"{LAVA_END_TURN_DAMAGE} Elemental damage if they're standing on lava when the heroes' turn ends "
+             f"(enough to set off Hellfire). A square holds at most one lava.")
+
+
+def lava_at(map, coords):
+    """The lava on a square, or None."""
+    return next((f for f in map.get_square_contents(coords) if f.is_called(LAVA_NAME)), None)
+
+
+def add_lava(map, coords):
+    """Put lava on a square, unless it already has some: one lava per square."""
+    if lava_at(map, coords) is not None:
+        return None
+    lava_tile = Figure(LAVA_NAME, FigureType.MARKER, cell_color="#ff4500", hazard_damage=LAVA_MOVE_DAMAGE, icon='lava')
+    map.add_figure(lava_tile, coords, on_occupied='colocate')
+    return lava_tile
+
+
+def como_lava_end_of_hero_turn(map):
+    """Every hero standing on lava when the heroes' turn ends takes 3 Elemental damage, all at once.
+    It's one 3-Elemental hit, so Hellfire counts it."""
+    hits = [(hero, lava_at(map, hero.position)) for hero in map.get_figures_by_type(FigureType.HERO)
+            if hero.position is not None]
+    hits = [(hero, lava) for hero, lava in hits if lava is not None]
+    if not hits:
+        return
+    combat_trace.record('banner', text='The lava burns!')
+    with combat_trace.color(FIRE), combat_trace.simultaneous():
+        for hero, lava in hits:
+            if hero.position is not None:
+                map.deal_damage(lava, hero, physical_damage=0, elemental_damage=LAVA_END_TURN_DAMAGE)
+
+
 def como_meteor_falls_listener(map, encounter):
     """Handle meteor impacts when they fall"""
     markers = map.get_figures_by_name("Incoming Meteor")
@@ -76,8 +114,7 @@ def como_meteor_falls_listener(map, encounter):
                     map.deal_damage(marker, hero, physical_damage=physical, elemental_damage=elemental)
 
     for marker in markers:
-        lava_tile = Figure("LAVA", FigureType.MARKER, cell_color="#ff4500", hazard_damage=1, icon='lava')
-        map.add_figure(lava_tile, marker.position, on_occupied='colocate')
+        add_lava(map, marker.position)
 
         # Spawn Doomguard if Call of the Legion was used
         if encounter.spawn_doomguard_on_meteor:
