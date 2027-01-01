@@ -85,6 +85,7 @@ Defined in `game_conditions.py`, ticked by listeners in `conditions.py`:
 |---|---|---|
 | Burn | 1 elemental dmg | end of turn |
 | Bleed | 1 physical dmg | end of turn |
+| Poison | 1 true dmg (no defense roll) | end of turn |
 | Regen | heal 1 | start of turn |
 | Slowed | move capped at 1 | end of turn |
 | Stunned | no move/attack/abilities | end of turn |

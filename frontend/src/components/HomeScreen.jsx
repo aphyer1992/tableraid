@@ -3,7 +3,7 @@ import { openGuide } from './Guide.jsx'
 const referenceButton = { background: 'none', color: '#f1c40f', border: '1px solid #c8a96b', padding: '10px 32px', fontSize: 15 }
 
 export default function HomeScreen({
-  onTutorial, onSingle, onDuo, onDuoCampaign, onContinueDuoCampaign, onCampaign, onReplay, onResume,
+  onTutorial, onSingle, onDuo, onDuoCampaign, onContinueDuoCampaign, onCampaign, onReplay, onLeaderboard, onResume,
   campaignWeek, onContinueCampaign, tabCampaignWeek, onUseTabCampaign, error, loading,
 }) {
   return (
@@ -89,6 +89,7 @@ export default function HomeScreen({
         </button>
       </div>
       <div style={{ display: 'flex', gap: 16 }}>
+        <button onClick={onLeaderboard} style={referenceButton}>Leaderboard</button>
         <button onClick={() => openGuide()} style={referenceButton}>How to Play</button>
         <button onClick={() => openGuide('encyclopedia')} style={referenceButton}>Encyclopedia</button>
       </div>

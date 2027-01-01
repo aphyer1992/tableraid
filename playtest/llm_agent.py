@@ -46,7 +46,7 @@ RULES DIGEST
 - An activated hero gets one basic move and one basic attack. Some abilities consume the move and/or the attack.
 - Movement: orthogonal steps cost 1; diagonal steps alternate 1,2,1,2. Moving through hazard tiles (e.g. lava) deals damage per tile crossed.
 - Combat: every point of damage is a separate d6 defense roll; a roll >= the defender's defense stat (physical or elemental) blocks that point. So a LOWER defense number is BETTER for the defender. Defense 4 blocks half; defense 7 blocks nothing.
-- Conditions: Burn (1 elemental dmg each end of turn), Bleed (1 physical), Regen (heal 1 at start of turn), Slowed (move capped at 1), Stunned (no actions), Shielded (absorbs damage 1-for-1).
+- Conditions: Burn (1 elemental dmg each end of turn), Bleed (1 physical), Poison (1 true damage, no defense roll), Regen (heal 1 at start of turn), Slowed (move capped at 1), Stunned (no actions), Shielded (absorbs damage 1-for-1).
 - Enemy AI: enemies target the nearest hero (by movement needed to get in range); ties go to Taunt-ing heroes, away from Vanish-ed ones, else random.
 - The boss's next card is shown during your turn: read it and plan for it.
 

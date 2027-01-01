@@ -10,7 +10,7 @@ identity, because a restored snapshot swaps in fresh Figure objects.
 
 Attribution rules:
   - Damage done: HP a hero takes off a non-hero figure (overkill on a dying
-    minion is not counted; boss overtime damage is). Burn/Bleed ticks count for
+    minion is not counted; boss overtime damage is). Burn/Bleed/Poison ticks count for
     the hero who last applied that condition to the target.
   - Healing done: HP a hero restores to a hero (self included). Overhealing is
     the part of a heal that hit full health. Regen ticks count for whoever
@@ -35,6 +35,7 @@ from game_conditions import Condition
 CONDITION_TICK_SOURCES = {
     'Burning condition': Condition.BURN.value,
     'Bleeding condition': Condition.BLEED.value,
+    'Poison condition': Condition.POISON.value,
     'Regen condition': Condition.REGEN.value,
 }
 

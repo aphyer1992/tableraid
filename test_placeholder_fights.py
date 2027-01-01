@@ -1,4 +1,4 @@
-"""Placeholder scaffolding for campaign fights 3 and 4 (Blazing Ramparts, Aveliss)
+"""Blazing Ramparts, whole rounds of it and of Aveliss (her own tests: test_aveliss.py),
 plus the engine pieces they added (line_of_sight.py, off-board sprite highlights).
 Plain script like the other tests: run the whole file."""
 import os
@@ -224,87 +224,6 @@ def test_ramparts_cards():
     print("✓ test_ramparts_cards")
 
 
-# ---------------------------------------------------------------- Aveliss
-
-def test_aveliss_consort_true_damage():
-    s = start('aveliss')
-    av = boss(s)
-    consort = s.map.get_figures_by_name(CONSORT_NAME)[0]
-    consort.physical_def = consort.elemental_def = 1  # would block every die from anyone else
-    w = hero(s, 'Warrior')
-    assert s.map.deal_damage(w, consort, 3, 0) == 0
-    assert s.map.deal_damage(av, consort, 3, 2) == 5
-    print("✓ test_aveliss_consort_true_damage")
-
-
-def test_aveliss_death_bolt_blocked_by_consort():
-    s = start('aveliss')
-    enc = s.map.encounter
-    av = boss(s)
-    consort = s.map.get_figures_by_name(CONSORT_NAME)[0]
-    mage = hero(s, 'Mage')
-    put(s, consort, C(5, 6))
-    put(s, mage, C(5, 3))
-    for f in s.map.figures:
-        if f not in (av, consort, mage) and f.position and f.position.x == 5 and f.figure_type != FigureType.MARKER:
-            put(s, f, C(0, f.position.y))
-    enc.death_bolt_target = mage
-    assert enc.death_bolt_hit() is consort
-    hp = consort.current_health
-    enc.resolve_death_bolt()
-    assert consort.current_health == hp - enc.tuning['death_bolt_damage']  # true damage from Aveliss
-    assert enc.death_bolt_target is None
-    print("✓ test_aveliss_death_bolt_blocked_by_consort")
-
-
-def test_aveliss_enrage_and_break():
-    s = start('aveliss')
-    enc = s.map.encounter
-    from encounters.encounter_aveliss import enrage, chain_of_demise
-    from game_targeting import TargetingContext as T
-    av = boss(s)
-    enrage(enc, av)
-    w = hero(s, 'Warrior')
-    base = w.targeting_parameters[T.TARGETING_PRIORITY]
-    w.physical_def = 7
-    s.map.deal_damage(av, w, 1, 0)
-    s.map.deal_damage(av, w, 1, 0)
-    assert w.targeting_parameters[T.TARGETING_PRIORITY] == base - 2
-    enc._restore_threat()
-    assert w.targeting_parameters[T.TARGETING_PRIORITY] == base
-    consort = s.map.get_figures_by_name(CONSORT_NAME)[0]
-    consort.lose_health(consort.current_health)
-    assert not enc.enraged and enc.enrages_broken == 1 and enc.deck[-1]['name'] == 'Enrage'
-    # Chain of Demise runs without error and never hits the same figure twice
-    chain_of_demise(enc, av)
-    print("✓ test_aveliss_enrage_and_break")
-
-
-def test_chain_of_demise_jumps():
-    """Hits everyone in reach once, 1 more damage each jump, each streak from the target before."""
-    import combat_trace
-    from api.serializers import TraceStepRecorder
-    from encounters.encounter_aveliss import chain_of_demise
-    for seed in range(10):
-        random.seed(seed)
-        s = start('aveliss')
-        av = boss(s)
-        recorder = TraceStepRecorder(s)
-        with combat_trace.recording(recorder):
-            chain_of_demise(s.map.encounter, av)
-        attacks = [st for st in recorder.steps if st['kind'] == 'attack']
-        assert len(attacks) > 1  # the party starts close together
-        assert [a['elemental'] for a in attacks] == list(range(1, len(attacks) + 1))
-        ids = [a['target']['id'] for a in attacks]
-        assert len(set(ids)) == len(ids)
-        center = s.map.center_of(av)
-        assert attacks[0]['source']['position'] == {'x': center.x, 'y': center.y}
-        for before, after in zip(attacks, attacks[1:]):
-            assert after['source']['id'] == attacks[0]['source']['id']  # still Aveliss's attack
-            assert after['source']['position'] == before['target']['position']
-    print("✓ test_chain_of_demise_jumps")
-
-
 # ---------------------------------------------------------------- whole fights
 
 def play_rounds(encounter, rounds, mode='normal', seed=0):
@@ -340,9 +259,5 @@ if __name__ == "__main__":
     test_ramparts_round_schedule()
     test_ramparts_fire_and_breath()
     test_ramparts_cards()
-    test_aveliss_consort_true_damage()
-    test_aveliss_death_bolt_blocked_by_consort()
-    test_aveliss_enrage_and_break()
-    test_chain_of_demise_jumps()
     test_full_rounds()
     print("All placeholder fight tests passed.")

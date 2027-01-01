@@ -37,6 +37,7 @@ python test_duo_campaign.py  # the two-player campaign: rosters, votes, sharing 
 python test_duo_como.py     # the two-player Comorragh, choices in the enemy turn, picking the boss in the lobby
 python test_session_store.py # fights and campaigns survive a server restart (api/session_store.py)
 python test_player_campaigns.py # signed-in players' campaigns (player.py cookie, /api/campaign/open)
+python test_leaderboard.py  # campaign scores: ranking, submitting, surviving a restart (api/leaderboard.py)
 python test_replay_sharing.py # replays saved as files and opened by someone else (api/replay.py)
 python test_player_logs.py # hosted: Watch Replay lists only that browser's fights, old logs are deleted (api/player_logs.py)
 python test_player_info.py  # hover explanations + How to Play data (stats, notes, why an ability can't be used)
@@ -44,7 +45,8 @@ python test_como_items.py   # Comorragh loot items (Pain and Suffering set, Hell
 python test_sael_items.py   # Sa'el loot items (Icicle Shards)
 python test_item_slots.py   # one item per slot, swapping, old saves
 python test_campaign_modes.py # normal/heroic encounters, single-fight items, campaign runs + final fight
-python test_placeholder_fights.py # line of sight + Blazing Ramparts + placeholder Aveliss
+python test_placeholder_fights.py # line of sight + Blazing Ramparts
+python test_aveliss.py      # Aveliss: Consorts, Spirits, Deathbolts, her cards, Poison, two players
 python test_smite.py        # Mr. Smite, the tutorial fight + per-encounter party size
 python test_darkstar.py     # Darkstar, the experimental black hole fight + pausing the enemy turn for a choice
 python test_hazard_enemy.py # diagnostic script for a specific hazard-pathfinding edge case
@@ -67,7 +69,7 @@ There's no single "run all tests" entrypoint — run the test files individually
 - **`heroes/hero.py`** — wraps `Figure` with the energy system: activating a hero costs `map.heroes_activated` energy (0 for the first activated this round, 1 for the second, etc.), regenerating 1/turn up to `max_energy`. See GAME_DESIGN.md for why this is the central strategic tension.
 - **`heroes/ability.py`** / **`ability_effects.py`** — ability costs (`energy_cost`, `move_cost`, `attack_cost`, `variable_cost`) and their effects.
 - **`events.py`** (`EventManager`, observer pattern) + **`game_events.py`** (`GameEvent` enum) — `map.events.register(GameEvent.X, callback)` / `.trigger(GameEvent.X, **kwargs)`. This is the backbone most cross-cutting behavior (conditions, items, ability effects) hooks into.
-- **`game_conditions.py`** (the `Condition` enum) + **`conditions.py`** (listeners that tick/apply them) — status effects like Burn, Bleed, Regen, Slowed, Stunned, Shielded.
+- **`game_conditions.py`** (the `Condition` enum) + **`conditions.py`** (listeners that tick/apply them) — status effects like Burn, Bleed, Poison, Regen, Slowed, Stunned, Shielded.
 - **`event_helpers.py`** — reusable primitives for effect code: `modify_stat_temporarily` (delta a stat, auto-revert on an event) and `register_temporary_listener`/`schedule_callback` (auto-deregistering listeners). Prefer these over hand-rolled revert logic.
 - **`line_of_sight.py`** — `squares_on_line`, `first_figure_on_line`, `has_line_of_sight`: which squares a centre-to-centre line crosses and what's first in the way (Aveliss's Death Bolt, Ramparts archers).
 - **`combat_helpers.py`** — `aoe_attack`/`aoe_attack_adjacent`/`aoe_attack_all_heroes`, which duck-type on being passed a UI (has `execute_attack`) or a raw `map`, so the same function serves hero abilities and enemy/card effects. `chain_effect` is for any attack or heal that jumps from target to target (Shaman's Arcs, Chain of Demise): it picks each next target and animates the jump from the previous one.

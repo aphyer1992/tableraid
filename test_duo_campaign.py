@@ -95,7 +95,8 @@ def test_fights():
     assert [f['id'] for f in fights][:2] == ['sael', 'como']
     for f in fights:
         encounter = ENCOUNTER_REGISTRY.get(f['id'])
-        assert fight_is_built(f, DUO) == (encounter is not None and DUO in encounter.DUO_MODES)
+        assert fight_is_built(f, DUO) == (encounter is not None and DUO in encounter.DUO_MODES
+                                         and not getattr(encounter, 'PLACEHOLDER', False))
     assert fight_is_built(fights[0], DUO)
     assert [r['mode'] for r in make_room().view(0, BOTH)['campaign']['runs']] == [DUO]
 

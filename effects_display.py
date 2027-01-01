@@ -24,6 +24,16 @@ EFFECTS_DISPLAY = {
         "is_condition": True,  
         "color" : "#8b0000",  # Optional color for display
     },
+    Condition.POISON.value: {
+        "name": "Poison",
+        "description": ("Takes 1 damage, which defense rolls can't stop, at the end of each hero turn, or of "
+                        "each enemy turn if it's on an enemy. Then the counter drops by 1."),
+        "icon": "☠️",
+        "position": "right",
+        "show_quantity": True,
+        "is_condition": True,
+        "color": "#a6c13c",
+    },
     Condition.SHIELDED.value: {
         "name": "Shielded",
         "description": ("Each counter absorbs 1 damage that got past the defense rolls, Physical first. Heroes "
@@ -89,6 +99,36 @@ EFFECTS_DISPLAY = {
         "description": ("From Fires of the Dragonqueen. Each stack makes this enemy's attacks deal +1 "
                         "Elemental damage until it dies."),
         "icon": "🐉",
+        "position": "left",
+        "show_quantity": True,
+        "is_condition": False,
+        "color": "#ff3b2f",
+    },
+    "death_bolt": {   # Aveliss: marked for a Deathbolt
+        "name": "Deathbolt",
+        "description": ("Aveliss fires a Deathbolt at this hero next enemy turn. It hits the first figure "
+                        "in the way."),
+        "icon": "🎯",
+        "position": "left",
+        "show_quantity": False,
+        "is_condition": False,
+        "color": "#a6c13c",
+    },
+    "soul_bound": {   # Aveliss: Soul Binding, the damage they take next
+        "name": "Soul Bound",
+        "description": ("Linked to another hero. Both take this much Elemental damage at the end of the enemy "
+                        "turn, 1 more each time, until they are at least Range 8 apart."),
+        "icon": "🔗",
+        "position": "left",
+        "show_quantity": True,
+        "is_condition": False,
+        "color": "#ff6fb5",
+    },
+    "frenzy": {   # Aveliss: Stolen Power, basic actions in the next enemy turn
+        "name": "Frenzy",
+        "description": ("Takes this many basic actions in the next enemy turn, and 1 more every turn after. "
+                        "Killing a Doomed Consort ends it."),
+        "icon": "💢",
         "position": "left",
         "show_quantity": True,
         "is_condition": False,

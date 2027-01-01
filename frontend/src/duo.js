@@ -209,7 +209,7 @@ export function useDuo(playback) {
   }, [apply, keepDraft, lost, refresh])
 
   return {
-    status, error, offline,
+    status, error, offline, seat,
     room: view?.duo ?? null,
     fight: view?.fight ? { ...view.fight, pending_interaction: draft?.pending ?? view.fight.pending_interaction } : null,
     campaign: view?.campaign ?? null, // in a two-player campaign, what CampaignScreen shows

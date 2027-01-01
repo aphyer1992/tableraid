@@ -17,7 +17,8 @@ const MAX_FILE_BYTES = 5_000_000  // same as MAX_SHARED_CHARS in api/replay.py
 const noop = () => {}
 const EMPTY = new Set()
 
-export default function ReplayScreen({ onBack }) {
+// load: opens one particular replay (as api.replayLoad does) instead of showing the list
+export default function ReplayScreen({ onBack, backLabel = 'Logs', load = null }) {
   const [logs, setLogs] = useState(null)
   const [perPlayer, setPerPlayer] = useState(0)
   const [meta, setMeta] = useState(null)
@@ -31,8 +32,9 @@ export default function ReplayScreen({ onBack }) {
   const playback = usePlayback(1 / speed)
 
   useEffect(() => {
+    if (load) { open(load); return }
     api.replayLogs().then(r => { setLogs(r.logs); setPerPlayer(r.per_player) }).catch(e => setError(e.message))
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const call = useCallback(async (fn, animate) => {
     if (busyRef.current) return null
@@ -123,6 +125,15 @@ export default function ReplayScreen({ onBack }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [meta, frame, stepOnce, seek])
 
+  if (!meta && load) {
+    return (
+      <div style={{ minHeight: 'calc(100vh - var(--site-bar-height, 0px))', boxSizing: 'border-box', background: '#0f0f1a', color: '#eee', padding: 32 }}>
+        <button onClick={onBack} style={{ background: '#333', color: '#ccc', marginBottom: 16 }}>← {backLabel}</button>
+        {error ? <div style={{ color: '#f66' }}>{error}</div> : <div style={{ color: '#aaa' }}>Loading…</div>}
+      </div>
+    )
+  }
+
   // ---------------------------------------------------------------- picker
   if (!meta) {
     return (
@@ -203,7 +214,7 @@ export default function ReplayScreen({ onBack }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - var(--site-bar-height, 0px))', overflow: 'hidden' }}>
       <div style={{ background: '#0a0a14', borderBottom: '1px solid #333', padding: '6px 12px', display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, flexWrap: 'wrap' }}>
-        <button onClick={() => { setMeta(null); setFrame(null); setPlaying(false); playback.skip() }} style={btn}>← Logs</button>
+        <button onClick={() => { if (load) { onBack(); return } setMeta(null); setFrame(null); setPlaying(false); playback.skip() }} style={btn}>← {backLabel}</button>
         <strong style={{ color: '#f1c40f', marginRight: 8 }}>Replay: {meta.encounter}</strong>
         {meta.file && <button onClick={() => saveFile(meta.file)} style={btn} title="Save this replay to send to someone">Save File</button>}
         <button onClick={() => { setPlaying(false); seek(0) }} disabled={busy} style={btn} title="Restart">⏮</button>

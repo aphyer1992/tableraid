@@ -32,8 +32,10 @@ from api.campaign_serializer import serialize_campaign_response
 from api import replay as replay_mod
 from api.duo import DuoRoom, Listeners, RoomFull
 from api.duo_campaign import CampaignRoom
+from api.leaderboard import DUO_BOARD, SOLO, Leaderboard
 from api.reference import game_reference
 from api.player_logs import PlayerLogs, player_id
+from api.save_signing import SaveSigner
 from api.session_store import SessionStore, PLAYER_PREFIX, RESTARTED_NOTE
 from player import COOKIE_NAME, Player, player_from_cookie
 
@@ -78,6 +80,8 @@ campaign_sessions: dict[str, CampaignSession] = {}
 duo_rooms: dict[str, DuoRoom] = {}  # two-player fights, by the code in their invite link
 duo_listeners = Listeners()
 store = SessionStore.from_env()
+leaderboard = Leaderboard(store.save_dir)
+save_signer = SaveSigner(store.save_dir)
 
 # Every fight is logged to <time>_<encounter>.jsonl (see game_log.py / review_log.py)
 player_logs = PlayerLogs.from_env()
@@ -603,14 +607,14 @@ def campaign_export(session_id: str = Depends(campaign_id)):
     cs = find_campaign(session_id)
     if cs is None:
         raise HTTPException(404, NO_CAMPAIGN)
-    return {'save_string': cs.export_save()}
+    return {'save_string': save_signer.sign(cs.export_save())}
 
 
 @app.post("/api/campaign/import")
 @command
 def campaign_import(req: CampaignImportRequest, session_id: str = Depends(campaign_id)):
     try:
-        cs = CampaignSession.from_save(req.save_string)
+        cs = CampaignSession.from_save(req.save_string, signed=save_signer.is_signed(req.save_string))
     except ValueError as e:
         raise HTTPException(400, str(e))
     campaign_sessions[session_id] = cs
@@ -795,6 +799,68 @@ def duo_events(code: str = Query(...), token: str = Query(...)):
 
 
 # ---------------------------------------------------------------------------
+# Leaderboard (see api/leaderboard.py)
+# ---------------------------------------------------------------------------
+
+class LeaderboardSubmitRequest(BaseModel):
+    name: Optional[str] = None
+
+
+class DuoLeaderboardRequest(DuoSeatRequest):
+    name: Optional[str] = None
+
+
+def submit_to_leaderboard(board: str, campaign: CampaignSession, name: str) -> dict:
+    try:
+        leaderboard.submit(board, campaign, name)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except OSError as e:
+        print(f"[leaderboard] could not save: {e!r}")
+        raise HTTPException(500, "The leaderboard couldn't be saved. Try again later.")
+    return leaderboard.view([campaign.campaign_id])
+
+
+@app.get("/api/leaderboard")
+@one_at_a_time
+def get_leaderboard(code: Optional[str] = Query(None), session_id: str = Depends(campaign_id)):
+    """Both boards, with this page's own campaigns marked. code: its two-player campaign, if any."""
+    own = []
+    cs = find_campaign(session_id)
+    if cs is not None:
+        own.append(cs.campaign_id)
+    if code:
+        with contextlib.suppress(HTTPException):  # that campaign is gone
+            room = find_room(code)
+            if isinstance(room, CampaignRoom):
+                own.append(room.campaign.campaign_id)
+    return leaderboard.view(own)
+
+
+@app.post("/api/campaign/leaderboard")
+@command
+def campaign_submit_score(req: LeaderboardSubmitRequest, session_id: str = Depends(campaign_id),
+                          player: Optional[Player] = Depends(current_player)):
+    """Put this campaign on the leaderboard, or update it there. A signed-in player goes by their own name."""
+    cs = find_campaign(session_id)
+    if cs is None:
+        raise HTTPException(404, NO_CAMPAIGN)
+    return submit_to_leaderboard(SOLO, cs, player.name if player else req.name)
+
+
+@app.post("/api/duo/leaderboard")
+@one_at_a_time
+def duo_submit_score(req: DuoLeaderboardRequest):
+    """The same for a two-player campaign. Either player can."""
+    room, _seat = duo_seat(req.code, req.token)
+    if not isinstance(room, CampaignRoom):
+        raise HTTPException(400, "This isn't a campaign")
+    view = submit_to_leaderboard(DUO_BOARD, room.campaign, req.name or ' & '.join(n or 'Guest' for n in room.names))
+    store.save('duo', room.code, room)  # a campaign from before the leaderboard has only now got its id
+    return view
+
+
+# ---------------------------------------------------------------------------
 # Replays (see api/replay.py)
 # ---------------------------------------------------------------------------
 
@@ -857,6 +923,25 @@ def replay_import(req: ReplayImportRequest, session_id: str = Query(...)):
     """Open the text of a replay file, as /api/replay/load does a listed one. It isn't kept."""
     try:
         r = replay_mod.import_replay(req.text)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    replays[session_id] = r
+    return {'meta': r.meta(), 'frame': r.frame()}
+
+
+class LeaderboardReplayRequest(BaseModel):
+    row: str
+    fight: str
+
+
+@app.post("/api/leaderboard/replay")
+@one_at_a_time
+def leaderboard_replay(req: LeaderboardReplayRequest, session_id: str = Query(...)):
+    """Open the fight behind a leaderboard row's kill, as /api/replay/load does a listed one. Anyone can."""
+    try:
+        r = leaderboard.open_replay(req.row, req.fight)
+    except FileNotFoundError:
+        raise HTTPException(404, "There is no replay of that fight.")
     except ValueError as e:
         raise HTTPException(400, str(e))
     replays[session_id] = r

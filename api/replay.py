@@ -19,11 +19,13 @@ replay needs, and import_replay plays such a text back. It comes from a stranger
 _checked_entries takes out only what it recognises and refuses the rest.
 """
 
+import base64
 import glob
 import inspect
 import json
 import os
 import sys
+import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -256,7 +258,20 @@ def export_replay(file_id, log_dir):
     result = next((e.get('result') for e in reversed(entries) if e['kind'] == 'fight_end'), None)
     parts = ['tableraid', start['encounter'], start.get('mode'), result, (start.get('started_at') or '')[:10]]
     return {'name': '-'.join(p for p in parts if p) + '.jsonl',
-            'text': ''.join(file_line(e, replay_only=True) for e in entries)}
+            'text': replay_text(entries)}
+
+
+def replay_text(entries) -> str:
+    return ''.join(file_line(e, replay_only=True) for e in entries)
+
+
+def pack_replay(entries) -> str:
+    """A fight's log as one short string (a few KB), to keep with a campaign's first kills."""
+    return base64.b64encode(zlib.compress(replay_text(entries).encode(), 9)).decode()
+
+
+def open_packed_replay(packed):
+    return import_replay(zlib.decompress(base64.b64decode(packed)).decode())
 
 
 def import_replay(text):

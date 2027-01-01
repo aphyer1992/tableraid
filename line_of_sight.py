@@ -14,6 +14,8 @@ First used by Aveliss's Death Bolt ("hits the first figure on the way"), but
 nothing here is encounter-specific.
 """
 
+import math
+
 from coords import Coords
 from figure import FigureType
 
@@ -48,13 +50,14 @@ def squares_on_line(origin, target, corners_block=False):
     """Squares the line from origin's centre to target's centre passes through,
     in order from origin to target, NOT including origin itself but including
     target. corners_block=True also counts squares the line only touches at a
-    corner (both diagonal neighbours of a perfect diagonal step)."""
+    corner (both diagonal neighbours of a perfect diagonal step).
+    origin can be between squares (Map.center_of a 2x2 figure): the squares around it count."""
     if origin == target:
         return []
     shrink = -_EPS if corners_block else _EPS  # grow the boxes slightly to catch corner touches
     hits = []
-    for x in range(min(origin.x, target.x), max(origin.x, target.x) + 1):
-        for y in range(min(origin.y, target.y), max(origin.y, target.y) + 1):
+    for x in range(math.floor(min(origin.x, target.x)), math.ceil(max(origin.x, target.x)) + 1):
+        for y in range(math.floor(min(origin.y, target.y)), math.ceil(max(origin.y, target.y)) + 1):
             square = Coords(x, y)
             if square == origin:
                 continue

@@ -77,6 +77,16 @@ export const api = {
   campaignImport: (save_string) =>
     request('/campaign/import', { method: 'POST', body: JSON.stringify({ save_string }) }),
 
+  // Leaderboard (api/leaderboard.py): { solo: [row], duo: [row] }, as do the submits.
+  // code: this browser's two-player campaign, so its row can be marked
+  leaderboard: (code = null) => request('/leaderboard' + (code ? `?code=${encodeURIComponent(code)}` : '')),
+  // Opens the fight behind a row's kill, as replayLoad does
+  leaderboardReplay: (row, fight) => request('/leaderboard/replay', { method: 'POST', body: JSON.stringify({ row, fight }) }),
+  campaignSubmitScore: (name) =>
+    request('/campaign/leaderboard', { method: 'POST', body: JSON.stringify({ name }) }),
+  duoSubmitScore: (seat, name) =>
+    request('/duo/leaderboard', { method: 'POST', body: JSON.stringify({ ...seat, name }) }),
+
   // Two-player fights (api/duo.py). seat: { code, token }, plus since: the version this page has
   // campaign: a two-player campaign (api/duo_campaign.py) instead of one fight
   duoCreate: (campaign = false) => request('/duo/create', { method: 'POST', body: JSON.stringify({ campaign }) }),

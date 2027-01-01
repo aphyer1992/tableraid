@@ -15,6 +15,7 @@ import ReplayScreen from './components/ReplayScreen.jsx'
 import { useDuo, codeInAddress, lastCampaign } from './duo.js'
 import { DuoLobby, DuoHeader } from './components/DuoScreens.jsx'
 import DuoCampaignScreen from './components/DuoCampaignScreen.jsx'
+import LeaderboardScreen from './components/Leaderboard.jsx'
 
 // Set while this tab is showing its campaign, so a page refresh goes straight back to it
 const IN_CAMPAIGN_KEY = 'tableraid_in_campaign'
@@ -30,6 +31,9 @@ export default function App() {
   const [error, setError] = useState(null)
   const [meta, setMeta] = useState(null)
   const [loading, setLoading] = useState(false)
+  const [leaderboardFrom, setLeaderboardFrom] = useState('home') // the mode to go back to
+  const [leaderboardBoard, setLeaderboardBoard] = useState('solo')
+  const [watching, setWatching] = useState(null) // { row, fight } of the leaderboard replay on screen
   const [cursorPos, setCursorPos] = useState({ x: 0, y: 0 })
   const playback = usePlayback() // step-by-step animation of each action's results
   const startPlayback = playback.start
@@ -470,6 +474,23 @@ export default function App() {
     return <div style={{ padding: 40 }}>Loading...</div>
   }
 
+  const showLeaderboard = () => { setError(null); setLeaderboardFrom(mode); setLeaderboardBoard(mode === 'duo' ? 'duo' : 'solo'); setMode('leaderboard') }
+
+  if (mode === 'leaderboard') {
+    return (
+      <LeaderboardScreen
+        board={leaderboardBoard}
+        onBoard={setLeaderboardBoard}
+        onWatch={(row, fight) => { setWatching({ row, fight }); setMode('leaderboard_replay') }}
+        onBack={() => setMode(leaderboardFrom)}
+      />
+    )
+  }
+
+  if (mode === 'leaderboard_replay') {
+    return <ReplayScreen backLabel="Leaderboard" load={() => api.leaderboardReplay(watching.row, watching.fight)} onBack={() => setMode('leaderboard')} />
+  }
+
   const leaveDuo = () => { duo.leave(); setError(null); setMode('home') }
 
   if (mode === 'home') {
@@ -488,6 +509,7 @@ export default function App() {
         }}
         onContinueDuoCampaign={lastCampaign() ? () => { setError(null); setMode('duo'); duo.comeBack(lastCampaign()) } : null}
         onCampaign={() => { setError(null); setMode('campaign_setup') }}
+        onLeaderboard={showLeaderboard}
         onReplay={() => { setError(null); setMode('replay') }}
         onResume={fightInProgress ? () => { setError(null); setMode('single_game') } : null}
         campaignWeek={campaignState?.campaign.week}
@@ -501,7 +523,7 @@ export default function App() {
   }
 
   if (mode === 'duo' && duo.status === 'in' && duo.campaign && !duo.fight) {
-    return <DuoCampaignScreen meta={meta} duo={duo} onHome={leaveDuo} />
+    return <DuoCampaignScreen meta={meta} duo={duo} onHome={leaveDuo} onLeaderboard={showLeaderboard} />
   }
 
   if (mode === 'duo' && (duo.status !== 'in' || !duo.fight)) {
@@ -544,7 +566,8 @@ export default function App() {
         onAction={handleCampaignAction}
         onFightStart={handleCampaignFightStart}
         onHome={() => { setError(null); sessionStorage.removeItem(IN_CAMPAIGN_KEY); setMode('home') }}
-        signedIn={account.playerName != null}
+        onLeaderboard={showLeaderboard}
+        playerName={account.playerName}
         availableHeroes={meta.heroes}
         heroClasses={meta.hero_classes}
         error={error}

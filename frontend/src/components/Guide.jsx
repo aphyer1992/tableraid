@@ -311,6 +311,18 @@ function Campaign({ meta, goTo }) {
       <P>Once you've beaten a boss, you can Farm it in later weeks instead of fighting it again. It counts as beaten, and gives as many items as
         your best win against it on that difficulty. Beating a boss by a lot once therefore pays off every week after.</P>
 
+      <H>Leaderboard</H>
+      <P>Once you've beaten a boss, you can submit your campaign to the leaderboard from the campaign screen, and update it after each new boss.
+        Campaigns are ranked by:</P>
+      <List ordered>
+        <li>The furthest boss beaten, on any difficulty.</li>
+        <li>The week you first beat that boss. Earlier is better.</li>
+        <li>The week you first beat the boss before it, then the one before that, and so on.</li>
+        <li>The damage you dealt in overtime in that first win, starting from the furthest boss. More is better.</li>
+      </List>
+      <P>One-player and two-player campaigns have separate leaderboards. Anyone can watch the fights behind a score: the first win against each boss.
+        A campaign imported from a save only counts if the save was exported from this site and hasn't been edited.</P>
+
       <H>Two players</H>
       <P>A two-player campaign is played with a friend, who joins with a link. These rules are different:</P>
       <List>

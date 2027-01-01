@@ -4,8 +4,9 @@ import { tip } from './Tooltip.jsx'
 import { HeroClassInfo, ItemLines, SLOT_LABEL, itemsConflict } from './Info.jsx'
 import { HelpButton, EncyclopediaButton } from './Guide.jsx'
 import { NameInput } from './SetupScreen.jsx'
+import { SubmitScore } from './Leaderboard.jsx'
 
-export default function CampaignScreen({ campaignState, onAction, onFightStart, onHome, signedIn, availableHeroes, heroClasses, error, loading }) {
+export default function CampaignScreen({ campaignState, onAction, onFightStart, onHome, onLeaderboard, playerName, availableHeroes, heroClasses, error, loading }) {
   const { campaign } = campaignState
   const { week, runs, phase, roster, week_party, log } = campaign
 
@@ -60,6 +61,9 @@ export default function CampaignScreen({ campaignState, onAction, onFightStart, 
         </div>
       )}
 
+      <SubmitScore board="solo" kills={campaign.first_kills} verified={campaign.verified} accountName={playerName}
+        submit={api.campaignSubmitScore} onView={onLeaderboard} />
+
       {error && <div style={{ color: '#f66', fontSize: 13 }}>{error}</div>}
 
       {/* Log */}
@@ -69,7 +73,7 @@ export default function CampaignScreen({ campaignState, onAction, onFightStart, 
         ))}
       </div>
 
-      <SaveLoadPanel loading={loading} signedIn={signedIn} />
+      <SaveLoadPanel loading={loading} signedIn={playerName != null} />
     </div>
   )
 }

@@ -12,7 +12,7 @@ and actual encounter code as the source of truth if this disagrees.
 | Sa'el, Frozen Queen | `encounter_sael.py` | **Balanced, complete.** Reference implementation for what a finished fight looks like. |
 | Comorragh, Hellfire Sentinel | `encounter_como.py` | **Balanced, complete.** |
 | Blazing Ramparts | `encounter_ramparts.py` | **Built to ramparts.txt, not playtested.** In the campaign; heroic is +50% HP only and it has no loot table yet (`IN_PROGRESS = True`). |
-| Aveliss the Seducer | `encounter_aveliss.py` | **Placeholder.** Consorts, Death Bolt (line of sight), Enrage and Chain of Demise run; 3 deck cards are TBD fillers. Not in campaign runs yet. |
+| Aveliss the Seducer | `encounter_aveliss.py` | **Built to aveliss.txt, not playtested.** One player and two; heroic is +50% HP only. Not in campaign runs yet and no loot (`PLACEHOLDER = True`). |
 | Darkstar | `encounter_darkstar.py` | **Experimental, built to Andrew's design, not playtested.** Black hole boss outside the campaign, in the Experimental group under Single Encounter. Normal only, no loot. Tokens are simple drawings, not OpenArt art. |
 | Across the Wall | `encounter_across.py` | **In design, not balanced/complete.** A two-phase gauntlet-then-boss fight (12-card gauntlet of Charr minions, then Bonfazz Burntfur spawns). More content/tuning expected here. |
 

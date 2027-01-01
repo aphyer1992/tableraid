@@ -4,7 +4,7 @@ from figure import FigureType
 
 tick_down_at_start = [Condition.REGEN]  # conditions that tick down at start of turn
 tick_down_at_start_hero = [Condition.REGEN, Condition.SHIELDED] # boss shields work differently
-tick_down_at_end = [Condition.BURN, Condition.BLEED, Condition.STUNNED, Condition.SLOWED]  # conditions that tick down at end of turn
+tick_down_at_end = [Condition.BURN, Condition.BLEED, Condition.POISON, Condition.STUNNED, Condition.SLOWED]  # conditions that tick down at end of turn
 
 def condition_turn_end_listener(figure):
     # Create a copy of conditions to avoid "dictionary changed during iteration" errors
@@ -18,6 +18,9 @@ def condition_turn_end_listener(figure):
         elif condition == Condition.BLEED.value:
             print(f"DEBUG: Applying bleed damage to {figure.name}")
             figure.map.deal_damage("Bleeding condition", figure, physical_damage=1, elemental_damage=0)
+        elif condition == Condition.POISON.value:
+            print(f"DEBUG: Applying poison damage to {figure.name}")
+            figure.map.deal_damage("Poison condition", figure, physical_damage=1, elemental_damage=0, true_damage=True)
         
         if any(condition == tick_condition.value for tick_condition in tick_down_at_end):
             # Check if condition still exists (might have been removed during damage dealing)

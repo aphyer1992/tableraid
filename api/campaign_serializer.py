@@ -1,6 +1,6 @@
 """Serializer for CampaignSession → dict for frontend."""
 
-from api.campaign_session import fights_for_mode, fight_is_built
+from api.campaign_session import CAMPAIGN_FIGHTS, fights_for_mode, fight_is_built
 from api.serializers import serialize_session
 from items import active_item_positions, get_item
 
@@ -59,6 +59,11 @@ def serialize_campaign(cs):
         'week': cs.week,
         'runs': [_serialize_run(cs, m) for m in cs.modes],
         'fight_mode': cs.fight_mode,
+        # The campaign's score, in dungeon order (api/leaderboard.py)
+        'first_kills': [{'id': f['id'], 'name': f['name'], 'replay': cs.first_kills[f['id']]['replay'] is not None,
+                         **{k: cs.first_kills[f['id']][k] for k in ('week', 'overtime', 'mode')}}
+                        for f in CAMPAIGN_FIGHTS if f['id'] in cs.first_kills],
+        'verified': cs.verified,  # may go on the leaderboard
         'fight_loot': _serialize_fight_loot(cs),
         'current_boss': {'id': boss['id'], 'name': boss['name'], 'mode': cs.fight_mode} if boss else None,
         'phase': cs.phase,

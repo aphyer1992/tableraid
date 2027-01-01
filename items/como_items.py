@@ -6,11 +6,11 @@ from heroes.ability import Ability
 from attack_colors import FIRE
 
 
-NEGATIVE_CONDITIONS = {Condition.BURN.value, Condition.BLEED.value,
+NEGATIVE_CONDITIONS = {Condition.BURN.value, Condition.BLEED.value, Condition.POISON.value,
                        Condition.SLOWED.value, Condition.STUNNED.value}
 
 # deal_damage() sources used by conditions.py for damage-over-time ticks
-CONDITION_DAMAGE_SOURCES = {"Burning condition", "Bleeding condition"}
+CONDITION_DAMAGE_SOURCES = {"Burning condition", "Bleeding condition", "Poison condition"}
 
 
 # ---------------------------------------------------------------------------

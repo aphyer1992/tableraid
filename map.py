@@ -691,13 +691,14 @@ class Map:
         if remaining_distance > 0:
             figure.take_damage(physical_damage=remaining_distance, elemental_damage=0, damage_source="Knockback collision")
 
-    def deal_damage(self, source, target, physical_damage, elemental_damage, reduce_health=True):
+    def deal_damage(self, source, target, physical_damage, elemental_damage, reduce_health=True, true_damage=False):
         if (isinstance(source, Figure) and source is not target and source in self.positions
                 and source.figure_type in (FigureType.HERO, FigureType.BOSS, FigureType.MINION)
                 and (physical_damage or elemental_damage)):
             combat_trace.record('attack', source=source, target=target,
                                 physical=physical_damage, elemental=elemental_damage)
-        damage_taken = target.take_damage(physical_damage, elemental_damage, damage_source=source, reduce_health=reduce_health)
+        damage_taken = target.take_damage(physical_damage, elemental_damage, damage_source=source, reduce_health=reduce_health,
+                                          true_damage=true_damage)
         return damage_taken
 
     def activations(self, team=None):

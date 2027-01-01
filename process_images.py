@@ -14,7 +14,7 @@ For each <name>.png in images/:
 
 import os
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
 INPUT_DIR  = Path("images")
 OUTPUT_DIR = Path("frontend/public/images")
@@ -42,7 +42,7 @@ HERO_NAMES = [
     "cult_assassin", "cult_legionnaire",
     "rampart_gate", "fireball_marker", "burning",
     # Aveliss
-    "aveliss", "consort", "death_bolt",
+    "aveliss", "consort", "spirit", "death_bolt",
     # Mr. Smite (tutorial)
     "smite",
     # Darkstar (experimental)
@@ -53,13 +53,14 @@ HERO_NAMES = [
     "bonfazz", "beast_bladestorm", "beast_axefiend", "beast_ashwalker",
     "beast_flamecaller", "beast_stalker", "beast_scout", "firestorm_marker",
     # 2x2 dragons (drawn across 2x2 cells, so processed at LARGE_SIZE below)
-    "variel", "sael_dragon", "como_large",
+    "variel", "sael_dragon", "como_large", "aveliss_large",
 ]
 
 # Tokens drawn larger than one cell (2x2 figures) get a bigger output so they stay sharp.
 LARGE_SIZE = 120
-LARGE_NAMES = {"variel", "sael_dragon", "como_large"}
-SOURCES = {"como_large": "como"}  # made from another token's art
+LARGE_NAMES = {"variel", "sael_dragon", "como_large", "aveliss_large"}
+SOURCES = {"como_large": "como", "aveliss_large": "aveliss", "spirit": "consort"}  # made from another token's art
+GHOSTS = {"spirit"}  # recoloured a pale green
 
 
 def colour_distance(c1, c2):
@@ -153,6 +154,11 @@ def process(name: str):
     # Step 4: resize
     size = LARGE_SIZE if name in LARGE_NAMES else OUTPUT_SIZE
     img = img.resize((size, size), Image.LANCZOS)
+
+    if name in GHOSTS:
+        ghost = ImageOps.colorize(img.convert("L"), (10, 30, 22), (225, 255, 235), mid=(95, 175, 130))
+        ghost.putalpha(img.getchannel("A"))
+        img = ghost
 
     # Step 5: save
     dst = OUTPUT_DIR / f"{name}.png"

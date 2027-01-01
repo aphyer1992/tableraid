@@ -293,7 +293,7 @@ def test_choosing_the_boss():
         fight = server.duo_party(ask(who, server.DuoPartyRequest, **party))['fight']
     assert fight['encounter'] == {'id': 'como', 'mode': 'duo'}
     assert status(server.duo_encounter, ask(first, server.DuoEncounterRequest, encounter='sael')) == 400
-    assert {e['id'] for e in GameSession().get_encounters() if e['duo']} == {'sael', 'como'}
+    assert {e['id'] for e in GameSession().get_encounters() if e['duo']} == {'sael', 'como', 'aveliss'}
 
 
 def test_whole_fights():

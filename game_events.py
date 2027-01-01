@@ -38,7 +38,7 @@ class GameEvent(Enum):
     DAMAGE_RESOLVED = "damage_resolved"
     """Triggered at the very end of a hit, after any health loss (the figure may be dead by now).
     For effects that deal follow-up damage of their own, e.g. Biting Cold.
-    Args: figure - the Figure that was hit, damage_source - source of damage"""
+    Args: figure - the Figure that was hit, damage_source - source of damage, health_lost - HP it cost them"""
 
     DEFENSE_ROLL = "defense_roll"
     """Triggered when a figure makes a defense roll.

@@ -113,6 +113,14 @@ rather than becoming a formal base class.)
   saves with a single `boss_index` load as normal-run progress). This is the
   player's own copy, separate from the server's saves below. Never saves mid-fight state
   (`phase` is forced to `'hub'` on export).
+- **`leaderboard.py`**: campaign scores. `CampaignSession.first_kills` records the week, overtime
+  damage and difficulty of each boss's first kill; `rank_key` orders campaigns by it (rules in the
+  file's docstring). A player submits from the campaign screen, and `campaign_id` (also in the
+  export string) makes later submissions update the same row. Kept in `leaderboard.json` in the save
+  folder. `first_kills` also holds each fight's packed replay, which anyone can watch from the board;
+  like any replay, it stops matching if that fight's rules or numbers change later.
+- **`save_signing.py`**: signs export strings. Importing one without a valid signature sets
+  `CampaignSession.verified` to False for good, and the leaderboard refuses that campaign.
 - **`serializers.py`**: converts engine objects to JSON. Notably strips
   non-serializable callables (`pending_interaction['callback']`, boss display
   card `function` entries) and builds the per-figure `effects_display` list

@@ -8,7 +8,7 @@ The campaign is one dungeon, run in this order (`CAMPAIGN_FIGHTS` in
 | 1 | Sa'el, Frozen Queen | Normal, Heroic | Built (`encounter_sael.py`) |
 | 2 | Comorragh, Hellfire Sentinel | Normal, Heroic | Built (`encounter_como.py`) |
 | 3 | Blazing Ramparts | Normal, Heroic | Built, no loot yet (`encounter_ramparts.py`) |
-| 4 | Aveliss the Seducer | Normal, Heroic | Placeholder (`encounter_aveliss.py`) |
+| 4 | Aveliss the Seducer | Normal, Heroic | Built, not let into the campaign yet, no loot (`encounter_aveliss.py`) |
 | 5 | Twin Dragons | Normal, Heroic | Design only |
 | 6 | Heart of Corruption | Heroic only | Not designed yet |
 
@@ -40,7 +40,7 @@ reaches it stops there, and the hub shows it as not built yet.
 
 **Placeholders.** An encounter class with `PLACEHOLDER = True` is registered
 (so it shows up and plays in single-encounter mode) but `fight_is_built`
-still treats it as not built, so campaign runs stop in front of it. Aveliss is a placeholder right now: remove the flag (and add loot) when it's
+still treats it as not built, so campaign runs stop in front of it. Aveliss still has the flag: remove it (and add loot) when she's
 ready for the campaign. Blazing Ramparts is in the campaign with
 `IN_PROGRESS = True` instead, which only marks it as still being made in the
 encyclopedia.
@@ -144,52 +144,31 @@ don't act that turn.
 
 ## Aveliss the Seducer
 
-Resembles Grand Widow Faerlina. She has adds she draws power from: kill them
-at the right time to break her enrage. The other core mechanic is likely that
-she damages the adds herself. A well-organized party gets extra damage out of
-this and absorbs some of her abilities; done badly, she kills them early and
-then wipes the party with an enrage.
+Resembles Grand Widow Faerlina. The full design is in `aveliss.txt` (it replaces the
+fights.txt notes): Consorts make her tougher and can block her Deathbolts, and killing one
+breaks her Frenzy, but leaves a Spirit that can't die and brings another Consort.
+Built in `encounters/encounter_aveliss.py`, one player and two (5 heroes each).
 
-Andrew's notes (fights.txt): two Doomed Consorts (~25 HP, 1-2 Physical
-attacks) take true damage (no defense rolls) from anything Aveliss does. Each
-round she basic-attacks and aims a Death Bolt at a random hero; next round it
-deals 3 Elemental to the first figure on the way, so heroes can hide behind
-Consorts. Enrage sits at the bottom of her deck: 2 extra basic actions a
-round, and each hero she damages loses 1 threat for the turn; killing a
-Consort ends it (so only two Enrages can be broken). Chain of Demise (maybe 2
-copies): 1 Elemental to a random hero, then chains to a not-yet-hit hero or
-Consort within 2, dealing 2, then 3, and so on. Her elemental damage is an
-ugly murky green, not the heal green.
+### Aveliss - readings and gaps
 
-**Placeholder build (`encounters/encounter_aveliss.py`).** 11x11 board.
-Aveliss 100 / 150 HP; Consorts 25 / 37 HP, 2 Physical melee. Turn order:
-Death Bolt lands, Consorts act, her card, basic attack (+2 if Enraged), aim
-the next bolt. The bolt's line is shown on the board during the hero turn and
-uses `line_of_sight.py`. Deck: 2x Chain of Demise + 3 "TBD" filler cards
-shuffled, Enrage at the bottom. Breaking an Enrage reshuffles with Enrage at
-the bottom again. Colour: `attack_colors.BLIGHT`.
-
-### Aveliss - open questions
-
-1. **Line of sight rule.** A line from centre to centre; a square counts if
-   the line passes through its interior, so a shot exactly along a diagonal
-   slips between two diagonal neighbours (decided: corners don't block, for
-   now). Open: what blocks the bolt: any hero, Consort or obstacle
-   (placeholder), or only some of these?
-2. **Death Bolt aim.** Decided: it flies at the target's position when it
-   lands, so it can't be dodged, only intercepted by a figure in the way.
-   Open: if Aveliss moves before it lands, does it start from her new square
-   (placeholder: yes)?
-3. **Turn order** of bolt, Consorts, card and basic attacks (above is a guess).
-4. **Chain of Demise.** Which target when several are in range (placeholder:
-   nearest, ties random)? Range by movement distance or straight line? Does it
-   need line of sight?
-5. **Enrage.** Does it start the round it's drawn (placeholder: yes)? Does the
-   threat drop also come from Death Bolt and Chain damage (placeholder: any
-   damage she deals)? After it's broken, does the deck restart with Enrage at
-   the bottom (placeholder) or continue where it was?
-6. **The rest of her deck** (3 filler cards now), her stats and the Consorts'.
-7. **Heroic** only has more HP so far. Loot table is empty. No art yet.
+1. **Turn order:** Consorts and Spirits act, Deathbolts fly, Unholy Ground, her card, her move
+   and attack, the next Deathbolts are marked, Soul Bindings deal their damage.
+2. **Sweet Venom and Stolen Power start before her minions act**, as they last "this round".
+   So Consort hits and Deathbolts cause Poison too, and two-player Consorts are frenzied at once.
+3. **Deathbolts** start from her centre. Any hero, Consort or Spirit in the way blocks one; a
+   shot exactly along a diagonal slips between two diagonal neighbours.
+4. **Chain of Demise** jumps to the nearest target, ties at random, without line of sight. A
+   Spirit left by a Consort it kills counts as a new target.
+5. **Spirits roll their 4+ against Aveliss**, and only what gets through heals them. Other
+   damage stops at 1 HP.
+6. **Soul Binding** never puts a hero in two links, with one player too. Range is the usual
+   grid distance. The first damage comes in the turn it's cast.
+7. **Unholy Ground stays all fight.** It hits her minions too (healing Spirits), but not Aveliss. Minions have already
+   acted by then, so their Slowed lasts through their next turn.
+8. **Frenzy** isn't restarted if Stolen Power comes up again while it's still going. Breaking it
+   doesn't reshuffle her deck.
+9. **Heroic** is just 50% more HP (225, Consorts 37): it isn't in the notes.
+10. No loot table, and still `PLACEHOLDER = True`, so campaign runs stop in front of her.
 
 ## Twin Dragons
 

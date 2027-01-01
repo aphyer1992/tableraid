@@ -13,6 +13,7 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from api.game_session import GameSession, _resolve_display_names, hero_name, ENCOUNTER_REGISTRY, OVERTIME_MILESTONE_STEP, MAX_PARTY_SIZE
+from api.replay import pack_replay
 from encounters.encounter_base import DUO
 from figure import FigureType
 from items import active_item_ids
@@ -104,10 +105,14 @@ class CampaignSession:
     base_loot_rolls = BASE_LOOT_ROLLS
     crafted_per_week = 1
     # What session_store.py saves, besides the fight in progress
-    SAVED_FIELDS = ('week', 'progress', 'runs_ended', 'best_kills', 'phase', 'fight_mode', 'roster',
+    SAVED_FIELDS = ('campaign_id', 'verified', 'week', 'progress', 'runs_ended', 'best_kills', 'first_kills', 'phase', 'fight_mode', 'roster',
                     'week_party', 'pending_loot', 'loot_source', 'log')
 
     def __init__(self):
+        self.campaign_id = str(uuid.uuid4())  # which row of the leaderboard is this campaign's
+        # Everything in it happened on this server. False once imported from a save string that this
+        # server didn't sign (api/save_signing.py); it then can't go on the leaderboard
+        self.verified = True
         self.week = 1
         # Next fight (index into fights_for_mode(mode)) of each mode's run this week
         self.progress = {m: 0 for m in self.modes}
@@ -127,6 +132,10 @@ class CampaignSession:
         # Best kill of each fight so far: {mode: {fight_id: loot_rolls}}. A fight with a
         # record can be farmed: skipped in later weeks, as if won the same way again.
         self.best_kills = {m: {} for m in self.modes}
+        # The first kill of each boss, on any difficulty: {fight_id: {week, overtime, mode, replay}}. This is
+        # the campaign's score (api/leaderboard.py). overtime: damage beyond the boss's health, or
+        # None if the kill is from before this was recorded. replay: the fight (replay.pack_replay), or None
+        self.first_kills = {}
         self.current_fight = None  # GameSession when in fight
         self.log = []
 
@@ -189,6 +198,7 @@ class CampaignSession:
         self.progress = {m: 0 for m in self.modes}
         self.runs_ended = {m: False for m in self.modes}
         self.best_kills = {m: {} for m in self.modes}
+        self.first_kills = {}
         self.phase = 'hub'
         self.fight_mode = None
         self.week_party = []
@@ -355,6 +365,11 @@ class CampaignSession:
             if fight.get('loot'):
                 msg += f" {rolls} loot rolls."
             self.log.append(msg)
+            if fight['id'] not in self.first_kills:
+                self.first_kills[fight['id']] = {
+                    'week': self.week, 'mode': mode,
+                    'overtime': max(0, self.current_fight.boss_damage() - self.current_fight.boss_max_health()),
+                    'replay': pack_replay(self.current_fight.game_log.entries)}
             if fight.get('final'):
                 self.current_fight = None
                 self.phase = 'finished'
@@ -488,10 +503,13 @@ class CampaignSession:
 
     def export_save(self) -> str:
         payload = {
+            'campaign_id': self.campaign_id,
+            'verified': self.verified,
             'week': self.week,
             'progress': self.progress,
             'runs_ended': self.runs_ended,
             'best_kills': self.best_kills,
+            'first_kills': self.first_kills,
             # never save mid-fight or boss-loot state; an unassigned crafted item is kept
             'phase': 'loot' if self.loot_source == 'crafted' else 'hub',
             'pending_loot': self.pending_loot if self.loot_source == 'crafted' else [],
@@ -503,13 +521,19 @@ class CampaignSession:
         return base64.b64encode(json.dumps(payload).encode()).decode()
 
     @classmethod
-    def from_save(cls, save_string: str) -> 'CampaignSession':
+    def from_save(cls, save_string: str, signed: bool = False) -> 'CampaignSession':
+        """signed: this server signed the string (api/save_signing.py), so nobody has edited it."""
         try:
             payload = json.loads(base64.b64decode(save_string.encode()).decode())
         except Exception:
             raise ValueError("Invalid save string")
         try:
-            return cls._from_payload(payload)
+            cs = cls._from_payload(payload)
+            cs.verified = signed and cs.verified
+            if not cs.verified:  # replays of who knows what
+                for kill in cs.first_kills.values():
+                    kill['replay'] = None
+            return cs
         except (KeyError, TypeError, AttributeError) as e:
             raise ValueError(f"Invalid save string (missing or malformed data: {e})")
 
@@ -517,6 +541,8 @@ class CampaignSession:
     def _from_payload(cls, payload: dict) -> 'CampaignSession':
         cs = cls()
         cs.week = payload['week']
+        cs.campaign_id = payload.get('campaign_id', cs.campaign_id)
+        cs.verified = payload.get('verified', True) is True
         if 'progress' in payload:
             cs.progress = {m: payload['progress'].get(m, 0) for m in cls.modes}
             cs.runs_ended = {m: bool(payload.get('runs_ended', {}).get(m)) for m in cls.modes}
@@ -534,10 +560,32 @@ class CampaignSession:
             cs.phase, cs.pending_loot = 'hub', []
         cs.log = payload.get('log', [])
         cs.current_fight = None
+        cs.first_kills = {fight_id: {**{k: kill[k] for k in ('week', 'overtime', 'mode')}, 'replay': kill.get('replay')}
+                          for fight_id, kill in payload.get('first_kills', {}).items()}
         cs._check_loaded()
+        cs._fill_in_first_kills()
         if len(cs.week_party) > cs.max_party():
             cs.week_party = []  # saved before parties were limited: pick again
         return cs
+
+    def _fill_in_first_kills(self):
+        """For a campaign from before first_kills: take the weeks from its log. Where the log doesn't go
+        back far enough, count the boss as beaten in the first week it does show, or this week."""
+        missing = {}
+        for mode in self.modes:
+            for i, fight in enumerate(fights_for_mode(mode)):
+                if fight['id'] in self.first_kills or not (fight['id'] in self.best_kills[mode] or i < self.progress[mode]):
+                    continue
+                labels = (self._fight_label(fight, mode), fight['name'])
+                week = self.week
+                for line in self.log:
+                    start, _, text = str(line).partition(': ')
+                    number = start.removeprefix('Week ')
+                    if number.isdecimal() and any(text.startswith((f'{label} defeated!', f'Farmed {label}:')) for label in labels):
+                        week = min(week, max(1, int(number)))
+                if fight['id'] not in missing or week < missing[fight['id']]['week']:
+                    missing[fight['id']] = {'week': week, 'overtime': None, 'mode': mode, 'replay': None}
+        self.first_kills.update(missing)
 
     def _check_loaded(self):
         """Refuse a save whose contents the game couldn't have produced or can't run."""
@@ -556,6 +604,12 @@ class CampaignSession:
         for mode in self.modes:
             require(count(self.progress[mode]) and self.progress[mode] <= len(fights_for_mode(mode)), "bad progress")
             require(all(count(n) for n in self.best_kills[mode].values()), "bad kill record")
+        require(isinstance(self.campaign_id, str) and 0 < len(self.campaign_id) <= 64, "bad campaign id")
+        for fight_id, kill in self.first_kills.items():
+            require(any(f['id'] == fight_id for f in CAMPAIGN_FIGHTS) and kill['mode'] in self.modes
+                    and count(kill['week']) and 1 <= kill['week'] <= self.week
+                    and (kill['overtime'] is None or count(kill['overtime']))
+                    and (kill['replay'] is None or isinstance(kill['replay'], str)), "bad kill record")
         require(isinstance(self.roster, list) and self.roster, "empty roster")
         classes = {a['name'] for a in hero_archetypes}
         for r in self.roster:

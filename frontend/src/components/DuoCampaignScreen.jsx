@@ -6,6 +6,7 @@ import { RunTrack, RUN_STATUS_TEXT, HubPanel, CurrentItems, LootNote } from './C
 import { CopyLink, otherPlayer } from './DuoScreens.jsx'
 import { HelpButton, EncyclopediaButton } from './Guide.jsx'
 import { SLOT_LABEL } from './Info.jsx'
+import { SubmitScore } from './Leaderboard.jsx'
 
 const panel = { background: '#16213e', padding: 24, borderRadius: 8, width: 520 }
 // The other player's name inside a sentence
@@ -14,7 +15,7 @@ const small = { background: '#2c3e50', color: '#ddd', fontSize: 12, padding: '3p
 
 // A two-player campaign between its fights (server: api/duo_campaign.py): picking a roster, the hub
 // and the loot. `duo` is from useDuo.
-export default function DuoCampaignScreen({ meta, duo, onHome }) {
+export default function DuoCampaignScreen({ meta, duo, onHome, onLeaderboard }) {
   const { room, campaign } = duo
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -105,6 +106,10 @@ export default function DuoCampaignScreen({ meta, duo, onHome }) {
           <div style={{ fontSize: 16, color: '#f1c40f' }}>Final Score: Week {campaign.week}</div>
         </div>
       )}
+
+      <SubmitScore board="duo" code={room.code} kills={campaign.first_kills} verified={campaign.verified}
+        defaultName={room.names.every(Boolean) ? room.names.join(' & ') : ''}
+        submit={name => api.duoSubmitScore(duo.seat, name)} onView={onLeaderboard} />
 
       {error && <div style={{ color: '#f66', fontSize: 13 }}>{error}</div>}
 

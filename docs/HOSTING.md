@@ -24,7 +24,7 @@ only needs its address.
 | Runs a container, always on | Built from the `Dockerfile` in the repo root. A static host (GitHub Pages) can't run it. |
 | Port | The app listens on `PORT`, or 8000 if that isn't set. Plain HTTP; the host adds HTTPS. |
 | One copy, one process | Live games are in the server's memory, so don't scale to several instances or workers. |
-| Persistent disk at `/data` | Holds games in progress (a few KB to tens of KB each). Without it the app runs, but a deploy ends everyone's game. |
+| Persistent disk at `/data` | Holds games in progress (a few KB to tens of KB each) and the leaderboard. Without it the app runs, but a deploy ends everyone's game and empties the leaderboard. |
 | Long-lived responses | A two-player fight keeps `/api/duo/events` open for each player (server-sent events), so the host must not buffer it. If it's cut off, the page reconnects. |
 | Health check path | `/api/health` |
 
@@ -33,7 +33,7 @@ that checks sign-in cookies. Optional settings (environment variables):
 
 | Variable | In the container | Meaning |
 |---|---|---|
-| `TABLERAID_SAVE_DIR` | `/data/saves` | Where games in progress are saved; `off` keeps them in memory only. |
+| `TABLERAID_SAVE_DIR` | `/data/saves` | Where games in progress and the leaderboard (`leaderboard.json`, `leaderboard_replays/`) are saved, and `signing.key`, which tells real campaign exports from edited ones: keep it private. `off` keeps all this in memory only. |
 | `TABLERAID_SAVE_DAYS` | 30 | Days a guest's untouched game, or a fight's replay, is kept. Signed-in players' campaigns are kept for good. |
 | `TABLERAID_LOG_DIR` | `/data/logs` | Where fight logs, which Watch Replay plays, are kept; `off` records none. About 35 KB for a 13-round fight. |
 | `TABLERAID_LOGS_PER_PLAYER` | 30 | Fights kept per browser, each listed only in the browser that played it. 0 gives one shared list that is never trimmed, of full logs (about 1 MB a fight) that `review_log.py` can read. |

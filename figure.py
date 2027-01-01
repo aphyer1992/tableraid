@@ -119,13 +119,18 @@ class Figure:
             self._trace_rolls.append(trace)
         return blocked
     
-    def take_damage(self, physical_damage, elemental_damage, damage_source=None, reduce_health=True):
+    def take_damage(self, physical_damage, elemental_damage, damage_source=None, reduce_health=True, true_damage=False):
+        """true_damage: no defense rolls, all of it gets through (shields still absorb it). Always so for
+        damage from whoever the 'true_damage_from' effect names."""
+        if isinstance(damage_source, Figure) and damage_source.is_called(self.get_effect('true_damage_from')):
+            true_damage = True
         meter = getattr(self.map, 'combat_meter', None)
-        if reduce_health and meter is not None:
+        if reduce_health and meter is not None and not true_damage:
             meter.record_damage_rolls(self, damage_source, physical_damage, elemental_damage)
         self._trace_rolls = trace_rolls = []
-        physical_rolls = [self.roll_defense('Physical', damage_source) for _ in range(physical_damage)]
-        elemental_rolls = [self.roll_defense('Elemental', damage_source) for _ in range(elemental_damage)]
+        # Each entry is whether that point of damage was blocked
+        physical_rolls = [not true_damage and self.roll_defense('Physical', damage_source) for _ in range(physical_damage)]
+        elemental_rolls = [not true_damage and self.roll_defense('Elemental', damage_source) for _ in range(elemental_damage)]
         self._trace_rolls = None
         damage_taken = {
             'physical_damage_taken' : sum(1 for roll in physical_rolls if not roll),
@@ -137,15 +142,19 @@ class Figure:
         damage_dealt = {'physical': physical_damage, 'elemental': elemental_damage}
         self.map.events.trigger(GameEvent.DAMAGE_TAKEN, figure=self, damage_taken=damage_taken, damage_dealt=damage_dealt,
                                 damage_source=damage_source, reduce_health=reduce_health)
+        health_before = self.current_health
         if reduce_health:
             self.lose_health(damage_taken['physical_damage_taken'] + damage_taken['elemental_damage_taken'], source=damage_source)
-        self.map.events.trigger(GameEvent.DAMAGE_RESOLVED, figure=self, damage_source=damage_source)
+        self.map.events.trigger(GameEvent.DAMAGE_RESOLVED, figure=self, damage_source=damage_source,
+                                health_lost=health_before - self.current_health)
 
         return(damage_taken['physical_damage_taken'] + damage_taken['elemental_damage_taken'])
 
     def lose_health(self, amount, source=None):
         if amount < 0:
             raise ValueError("Health loss amount must be positive")
+        if self.get_effect('min_health'):  # can't be taken below this (Doomed Spirits)
+            amount = min(amount, max(0, self.current_health - self.get_effect('min_health')))
         in_overtime = bool(self.get_effect('overtime'))
         was_alive = self.current_health > 0 or in_overtime
         health_before = self.current_health

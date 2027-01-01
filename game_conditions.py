@@ -13,6 +13,9 @@ class Condition(Enum):
     BLEED = "Bleed"
     """Deals 1 physical damage at the end of each turn."""
     
+    POISON = "Poison"
+    """Deals 1 true damage (no defense roll) at the end of each turn."""
+    
     # Healing over time conditions
     REGEN = "Regen"
     """Heals 1 health at the start of each turn."""
