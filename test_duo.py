@@ -162,7 +162,40 @@ def test_undo_only_your_own_latest():
     room.command(1, 'undo')
     room.command(0, 'undo')
     assert not hero(room, 'Mage').activated and not hero(room, 'Mage 2').activated
+    for seat in (0, 1):
+        quiet(room.command, seat, 'end_turn')
+    refused(room.command, 0, 'undo', says='Nothing to undo')  # no going back to an earlier round
+
+
+def test_undo_placement():
+    def positions(room):
+        return {h.name: h.figure.position for h in room.session.heroes if h.on_board}
+    room = make_room(place=False)
+    assert not room.view(0, BOTH)['fight']['undo_available']
     refused(room.command, 0, 'undo', says='Nothing to undo')
+    for seat in (0, 1, 0, 1):
+        room.command(seat, 'place_hero', **room.view(seat, BOTH)['fight']['placement_zone'][0])
+    before = positions(room)
+    room.command(0, 'undo')  # the other player has placed one since: that one stays
+    gone = PARTY[1]
+    assert positions(room) == {name: at for name, at in before.items() if name != gone}
+    assert room.view(0, BOTH)['fight']['placement_next_hero'] == gone
+    room.command(0, 'undo')
+    refused(room.command, 0, 'undo', says='Nothing to undo')
+    assert room.view(1, BOTH)['fight']['undo_available']
+    # The last hero placed starts the fight; that can be taken back too, until someone acts
+    room = make_room()
+    room.command(1, 'end_turn')
+    room.command(0, 'undo')
+    assert room.session.phase == 'placement' and not any(room.votes.values())
+    assert room._next_to_place(0).name == PARTY[-1] and room._next_to_place(1) is None
+    room.command(0, 'place_hero', **room.view(0, BOTH)['fight']['placement_zone'][-1])
+    assert room.session.phase == 'hero_turn'
+    play_round(room, random.Random(3))
+    from api.replay import Replay
+    replay = Replay(entries=room.session.game_log.entries)
+    quiet(replay.seek, len(replay.actions))
+    assert replay.diverged_at is None and snapshot_state(replay.session) == snapshot_state(room.session)
 
 
 def test_votes():

@@ -13,7 +13,8 @@ How the players stay out of each other's way:
     there is none left. If a pick has stopped being possible, e.g. the other player just moved to
     that square, the player is asked again and nothing has been spent.
   - Each player commands their own heroes, and undoes their own actions, only as long as the
-    other player hasn't acted since: undo puts the whole board back.
+    other player hasn't acted since: undo puts the whole board back. Placing heroes is the
+    exception: each can take back their own, whatever the other has placed in the meantime.
   - What affects both (VOTES: ending the turn, restarting the round, ending a won fight)
     happens once both have asked for it.
 
@@ -166,7 +167,12 @@ class DuoRoom:
             return self._hero_action(seat, kind, hero, ability_index, energy, [tuple(p) for p in picks], skip, preview)
         elif kind == 'undo':
             self._check_undo(seat)
-            self._carry_out(seat, self.session.action_undo)
+            placed = self.session.placement_to_undo(seat)
+            if placed:
+                self._carry_out(seat, lambda: self.session.action_undo_placement(placed))
+                self._clear_votes()  # e.g. the other player had already asked to end the turn
+            else:
+                self._carry_out(seat, self.session.action_undo)
         elif kind == 'place_hero':
             waiting = self._next_to_place(seat)
             if waiting is None:
@@ -271,6 +277,8 @@ class DuoRoom:
 
     def _undo_blocker(self, seat):
         stack = self.session.undo_stack
+        if self.session.placement_to_undo(seat):
+            return None
         if self.session.phase == 'enemy_turn':
             return "Can't undo during the enemy turn"
         if len(stack) <= 1:

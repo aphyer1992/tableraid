@@ -166,7 +166,7 @@ function Basics({ meta, goTo }) {
         <li>Choose Tutorial on the home screen to fight Mr. Smite with 4 heroes. After that, try a Single Encounter against Sa'el on Normal.</li>
         <li>Bring a Warrior or Paladin to take hits and a Priest to heal.</li>
         <li>Enemies go for whoever is easiest to reach. Keep your sturdy hero closest and the others further back.</li>
-        <li>Undo takes back your last action, and Restart takes back the whole turn. Use them to try things out.</li>
+        <li>Undo takes back your last action or the last hero you placed, and Restart takes back the whole turn. Use them to try things out.</li>
       </List>
       <P><button onClick={() => goTo('fight')} style={{ background: '#2471a3', color: '#fff', marginTop: 8 }}>Next: fights in detail</button></P>
     </>
@@ -349,7 +349,7 @@ function Controls() {
     ['Use an ability', 'Click it', 'The letter or number in [brackets]'],
     ['Choose X for an ability', 'The number box next to it', <><Key>+</Key> <Key>−</Key> or a number, then <Key>Enter</Key></>],
     ['Cancel a choice', 'Cancel', <Key>Esc</Key>],
-    ['Undo the last action', 'Undo', <Key>Backspace</Key>],
+    ['Undo the last action or hero placement', 'Undo', <Key>Backspace</Key>],
     ['Restart the turn', 'Restart', <><Key>Shift</Key> + <Key>Backspace</Key></>],
     ['End your turn', 'End Turn', <><Key>Shift</Key> + <Key>Enter</Key></>],
     ['Move the cursor', '', 'Arrow keys'],

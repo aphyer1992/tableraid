@@ -70,6 +70,10 @@ rather than becoming a formal base class.)
   in the same action aren't marked; cancelling one just declines it.
   Undo and Restart Round are refused while an enemy effect is waiting on a
   choice (phase `enemy_turn`).
+  Undo during placement, or in round 1 before anyone has acted, takes back a hero's
+  placement. That's its own action, `action_undo_placement`, which the routes pick when
+  `placement_to_undo()` names a hero; `action_undo` still refuses there, as it did when
+  older logs were recorded, so those replay the same.
 - **Party size**: each encounter's `PARTY_SIZE` (6 by default, pets not counted) is
   the most heroes `GameSession.start` accepts. Campaign party selection uses
   `MAX_PARTY_SIZE`, which is that default.

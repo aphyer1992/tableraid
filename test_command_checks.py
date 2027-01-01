@@ -199,6 +199,49 @@ def test_undo_after_defeat_is_playable():
     print("✓ test_undo_after_defeat_is_playable")
 
 
+def test_undo_placement():
+    from api.replay import Replay, import_replay, replay_text
+    from api.serializers import serialize_session
+    act = lambda s, kind, **args: server._run_game_action(s, server.ActionRequest(type=kind, **args))
+
+    def whole(s):  # everything a page shows, apart from the messages, and the dice
+        return json.dumps([{k: v for k, v in serialize_session(s).items() if k != 'log'}, s.rng_state], default=str)
+
+    for encounter in ('sael', 'como', 'across', 'ramparts', 'aveliss'):
+        s = GameSession()
+        s.start(encounter, [(n, n) for n in ('Warrior', 'Warlock', 'Rogue', 'Shaman')], seed=5)  # and a Voidwalker
+        s.equip_items('Warrior', ['icicle_shards'])
+        refused(s, s.action_undo_placement)
+        seen = [whole(s)]
+        while s.phase == 'placement':
+            spot = s.placement_zone[len(seen)]
+            act(s, 'place_hero', x=spot.x, y=spot.y)
+            seen.append(whole(s))
+        assert len(seen) == 6 and serialize_session(s)['undo_available']
+        for before in reversed(seen[:-1]):  # all the way back, from the started fight
+            act(s, 'undo')
+            assert whole(s) == before, encounter
+        assert not serialize_session(s)['undo_available']
+        while s.phase == 'placement':
+            spot = s.placement_zone[0]
+            act(s, 'place_hero', x=spot.x, y=spot.y)
+        refused(s, s.action_undo)  # as in fights logged before placements could be taken back
+        s.action_activate_hero('Warrior')
+        refused(s, s.action_undo_placement)
+        act(s, 'undo')
+        assert s.phase == 'hero_turn'  # one step at a time
+        act(s, 'undo')
+        assert s.phase == 'placement' and s.placement_queue[0].name == 'Shaman'
+        spot = s.placement_zone[-1]
+        act(s, 'place_hero', x=spot.x, y=spot.y)
+        s.action_end_turn()
+        refused(s, s.action_undo_placement)
+        for replay in (Replay(entries=s.game_log.entries), import_replay(replay_text(s.game_log.entries))):
+            replay.seek(len(replay.actions))
+            assert replay.diverged_at is None and snapshot_state(replay.session) == snapshot_state(s), encounter
+    print("✓ test_undo_placement")
+
+
 def test_cancel_fully_undoes():
     from coords import Coords
     from game_targeting import TargetingContext
@@ -437,6 +480,7 @@ if __name__ == "__main__":
     test_choices_must_be_offered()
     test_x_cost_limits()
     test_undo_after_defeat_is_playable()
+    test_undo_placement()
     test_cancel_fully_undoes()
     test_cancel_later_choice_only_declines_it()
     test_no_take_backs_during_enemy_turn()

@@ -399,7 +399,10 @@ def _run_game_action(session: GameSession, req: ActionRequest):
         case "restart_round":
             session.action_restart_round()
         case "undo":
-            session.action_undo()
+            if session.placement_to_undo():
+                session.action_undo_placement()
+            else:
+                session.action_undo()
         case "cancel":
             session.action_cancel()
         case "continue_fight":

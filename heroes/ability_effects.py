@@ -206,7 +206,8 @@ def _attack_with_followup(figure, ui, rng, physical, elemental, followup=None):
 # --- Shaman -----------------------------------------------------------------
 
 SHAMAN_RANGE = 5  # all three abilities
-ARC_JUMP_RANGE = 2  # how far both Arcs jump from their first target
+ARC_JUMP_RANGE = 2  # how far both Arcs reach with each jump, from the target before
+ARC_AMOUNTS = (4, 2, 1)  # damage or healing to the first target, then to each one jumped to
 
 
 def shaman_arc_of_lightning(figure, energy_spent, ui=None):
@@ -215,10 +216,10 @@ def shaman_arc_of_lightning(figure, energy_spent, ui=None):
                 if f.targeting_parameters[TargetingContext.ENEMY_TARGETABLE]]
 
     def strike(target, jump):
-        ui.execute_attack(figure, target, 0, 2 if jump else 4)
+        ui.execute_attack(figure, target, 0, ARC_AMOUNTS[jump])
 
     _choose_enemy(figure, ui, SHAMAN_RANGE, lambda target: chain_effect(
-        figure, target, strike, enemies, ARC_JUMP_RANGE, max_jumps=1))
+        figure, target, strike, enemies, ARC_JUMP_RANGE, max_jumps=len(ARC_AMOUNTS) - 1))
 
 
 def shaman_arc_of_healing(figure, energy_spent, ui=None):
@@ -227,10 +228,11 @@ def shaman_arc_of_healing(figure, energy_spent, ui=None):
                 if f.targeting_parameters[TargetingContext.ALLY_TARGETABLE] and f.current_health < f.max_health]
 
     def strike(target, jump):
-        target.heal(2 if jump else 4, source=figure)
+        target.heal(ARC_AMOUNTS[jump], source=figure)
 
     ui.choose_friendly_target(figure.position, range=SHAMAN_RANGE, callback_fn=lambda target: chain_effect(
-        figure, target, strike, wounded, ARC_JUMP_RANGE, max_jumps=1))
+        figure, target, strike, wounded, ARC_JUMP_RANGE, max_jumps=len(ARC_AMOUNTS) - 1,
+        priority=lambda f: f.current_health / f.max_health))
 
 
 def shaman_stoneskin(figure, energy_spent, ui=None):

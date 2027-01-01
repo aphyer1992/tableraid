@@ -13,7 +13,8 @@ def targets_by_square(targets):
     return {square: t for t in sorted(targets, key=lambda t: -t.current_health) for square in t.map.squares_of(t)}
 
 
-def chain_effect(source, first, strike, candidates, jump_range, max_jumps=None, nearest=False):
+def chain_effect(source, first, strike, candidates, jump_range, max_jumps=None, nearest=False,
+                 priority=None):
     """An attack or heal that jumps from target to target (Arc of Lightning, Chain of Demise).
     Use this for anything of the kind: each jump is then animated from the target before it
     rather than from `source`, even if that target died or moved when it was hit.
@@ -27,6 +28,7 @@ def chain_effect(source, first, strike, candidates, jump_range, max_jumps=None, 
         jump_range: How far each jump reaches, from where the last target stood
         max_jumps: Jumps after the first target (default: until nobody is left to jump to)
         nearest: Jump to the nearest candidate instead of a random one (ties are random)
+        priority: priority(figure) ranks the candidates in range: jump to the lowest (ties are random)
 
     Example:
         # 4 elemental damage, then 2 to another enemy within 2 of the first
@@ -52,6 +54,9 @@ def chain_effect(source, first, strike, candidates, jump_range, max_jumps=None, 
         if nearest and in_range:
             closest = min(distances[f] for f in in_range)
             in_range = [f for f in in_range if distances[f] == closest]
+        if priority and in_range:
+            lowest = min(priority(f) for f in in_range)
+            in_range = [f for f in in_range if priority(f) == lowest]
         if not in_range:
             return
         target, came_from = random.choice(in_range), center

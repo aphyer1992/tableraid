@@ -73,7 +73,7 @@ def describe(e, show_states):
     if k == 'action_rejected':
         return f"    (rejected: {e['error']})"
     if k == 'action_result':
-        if e['type'] in ('undo', 'restart_round'):
+        if e['type'] in ('undo', 'undo_placement', 'restart_round'):
             return f"    [{e['type']}: rolled back; board is now]\n" + fmt_state(e['state'])
         out = []
         if e.get('pending_choice'):

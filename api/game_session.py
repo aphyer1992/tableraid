@@ -156,6 +156,7 @@ class GameSession:
         self.undo_stack: list[GameStateSnapshot] = []  # [0] is always the round-start baseline
         self.placement_queue = []
         self.placement_zone = []  # valid coords for hero placement
+        self.placements = []  # (hero name, team, Coords, snapshot from just before), until round 2
         self.phase = 'idle'  # idle | placement | hero_turn | enemy_turn | victory | game_over
         self.log_messages = []
         # Overtime: when on, beating the boss pauses the fight in phase 'victory' so the player
@@ -402,10 +403,7 @@ class GameSession:
         hero = next((h for h in self.placement_queue if hero_name in (None, h.name)), None)
         if hero is None:
             raise ValueError(f"{hero_name} isn't waiting to be placed")
-        self.placement_queue.remove(hero)
-        self.map.add_figure(hero.figure, coords)  # map.add_figure runs setup_routines for heroes
-
-        self.placement_zone.remove(coords)
+        self._place(hero, coords)
         self.log_messages.append(f"Placed {hero.name} at ({x},{y})")
 
         if not self.placement_queue:
@@ -413,6 +411,43 @@ class GameSession:
             self.map.begin_hero_turn()
             self.undo_stack = [self._take_snapshot()]
             self.log_messages.append("All heroes placed. Hero turn begins!")
+
+    def _place(self, hero, coords):
+        before = self._take_snapshot()
+        self.placement_queue.remove(hero)
+        self.map.add_figure(hero.figure, coords)  # map.add_figure runs setup_routines for heroes
+        self.placement_zone.remove(coords)
+        self.placements.append((hero.name, hero.team, coords, before))
+
+    def placement_to_undo(self, team: int = None):
+        """Name of the hero whose placement Undo would take back now (the latest one, of that
+        player's if `team` is given), or None. Placing the last hero starts the fight, so this
+        is still possible in round 1 until someone acts."""
+        if self.phase not in ('placement', 'hero_turn') or self.victory or len(self.undo_stack) > 1 \
+                or self.controller.pending_interaction is not None:
+            return None
+        return next((name for name, t, _, _ in reversed(self.placements) if team in (None, t)), None)
+
+    @logged_action
+    def action_undo_placement(self, hero_name: str = None):
+        """Take back the latest placement, or the named hero's. Heroes placed after that one stay
+        where they are, so two players can each take back their own.
+        Not part of action_undo: a fight logged before this existed can hold an 'undo' that was
+        refused for having nothing to undo, and has to be refused again when it's replayed."""
+        hero_name = hero_name or self.placement_to_undo()
+        index = next((i for i, p in enumerate(self.placements) if p[0] == hero_name), None)
+        if index is None or self.placement_to_undo() is None:
+            raise ValueError("No hero placement to undo")
+        later = self.placements[index + 1:]
+        self._restore_snapshot(self.placements[index][3])
+        del self.placements[index:]
+        self.undo_stack = []
+        self.phase = 'placement'
+        if self.game_log is not None:
+            self.game_log.phase = 'setup'
+        for name, _, coords, _ in later:
+            self._place(self._get_hero(name), coords)
+        self.log_messages.append(f"Took back {hero_name}'s placement")
 
     def _hero_ready_to_act(self, hero_name: str) -> Hero:
         """The checks shared by every hero command (activate / move / attack / cast): it's the
@@ -548,6 +583,7 @@ class GameSession:
             self._phase_before_victory = 'hero_turn'
         self.map.begin_hero_turn()
         self.undo_stack = [self._take_snapshot()]
+        self.placements = []
         self.log_messages.append(f"Round {self.map.current_round} begins")
 
     @logged_action
@@ -613,7 +649,8 @@ class GameSession:
         The session itself is pinned: its FIGURE_REMOVED listener closes over `self`,
         and we want that closure to keep pointing at this live session, not a copy."""
         return GameStateSnapshot(
-            {'map': self.map, 'heroes': self.heroes, 'controller': self.controller},
+            {'map': self.map, 'heroes': self.heroes, 'controller': self.controller,
+             'placement_queue': self.placement_queue, 'placement_zone': self.placement_zone},
             pinned=(self,),
         )
 
@@ -623,6 +660,8 @@ class GameSession:
         self.map = state['map']
         self.heroes = state['heroes']
         self.controller = state['controller']
+        self.placement_queue = state['placement_queue']
+        self.placement_zone = state['placement_zone']
 
     @contextlib.contextmanager
     def rehearsal(self):
@@ -630,7 +669,7 @@ class GameSession:
         trace: nothing is changed, logged or animated afterwards. api/duo.py uses it to find out
         what an action would ask the player without holding up the other one."""
         kept = {name: getattr(self, name) for name in
-                ('map', 'heroes', 'controller', 'undo_stack', 'phase', 'log_messages', 'victory', 'overtime',
+                ('map', 'heroes', 'controller', 'placement_queue', 'placement_zone', 'undo_stack', 'phase', 'log_messages', 'victory', 'overtime',
                  '_phase_before_victory', 'game_log', 'rng_state')}
         dice = random.getstate()
         self._restore_snapshot(self._take_snapshot())

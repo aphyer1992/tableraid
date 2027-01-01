@@ -27,6 +27,17 @@ export default function HeroPanel({ heroes, phase, pending, dispatch, loading, u
         />
       ))}
 
+      {phase === 'placement' && (
+        <button
+          onClick={() => dispatch('undo')}
+          disabled={loading || !undoAvailable}
+          title="Take back the last hero you placed [Backspace]"
+          style={{ width: '100%', marginTop: 6, background: '#8e5a00', color: '#fff', padding: '5px 0', fontSize: 12, opacity: undoAvailable ? 1 : 0.5 }}
+        >
+          Undo placement
+        </button>
+      )}
+
       {isHeroTurn && !pending && (
         <div style={{ display: 'flex', gap: 4, marginTop: 6 }}>
           <button

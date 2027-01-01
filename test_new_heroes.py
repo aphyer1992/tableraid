@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from api.game_session import GameSession
 import combat_trace
+from coords import Coords
 from api.serializers import serialize_session, TraceStepRecorder
 from figure import Figure, FigureType
 from game_events import GameEvent
@@ -323,7 +324,7 @@ def test_arc_of_lightning_jump_range_and_origin():
         second = Figure('Second', FigureType.MINION, health=10, physical_def=7, elemental_def=7)
         s.map.add_figure(first, square_at(s, b, 5))
         s.map.add_figure(second, next(sq for sq in s.map.squares if s.map.distance_between(sq, first.position) == dist
-                                      and s.map.distance_to_figure(sq, b) > 1 and not s.map.get_square_contents(sq)))
+                                      and s.map.distance_to_figure(sq, b) > 2 and not s.map.get_square_contents(sq)))
         move_next_to(s, sh.figure, first.position, 4)
         first_pos = first.position
         s.action_activate_hero('Shaman')
@@ -354,6 +355,40 @@ def test_arc_of_healing_jump_range_and_origin():
     print("✓ test_arc_of_healing_jump_range_and_origin")
 
 
+def test_arc_of_lightning_hits_three():
+    s = make_session(['Shaman'])
+    sh, b = s._get_hero('Shaman'), boss(s)
+    # A row of four, 2 apart: each jump only reaches the next one along
+    row = next([Coords(x + 2 * i, y) for i in range(4)] for y in range(s.map.height) for x in range(s.map.width - 6)
+               if all(s.map.distance_to_figure(Coords(x + 2 * i, y), b) > 2
+                      and not s.map.get_square_contents(Coords(x + 2 * i, y)) for i in range(4)))
+    imps = [Figure(f'Imp {i}', FigureType.MINION, health=10, physical_def=7, elemental_def=7) for i in range(4)]
+    for imp, square in zip(imps, row):
+        s.map.add_figure(imp, square)
+    move_next_to(s, sh.figure, row[0], 4)
+    s.action_activate_hero('Shaman')
+    cast(s, 'Shaman', 'Arc of Lightning')
+    attacks = [st for st in traced_pick(s, imps[0]) if st['kind'] == 'attack']
+    assert [i.current_health for i in imps] == [6, 8, 9, 10]
+    assert [a['source']['position'] for a in attacks] == [xy(sh.figure.position), xy(row[0]), xy(row[1])]
+    print("✓ test_arc_of_lightning_hits_three")
+
+
+def test_arc_of_healing_prefers_lowest_percent():
+    for _ in range(5):  # never random
+        s = make_session(['Shaman', 'Warrior', 'Mage', 'Priest', 'Rogue'])
+        sh, wa, mg, pr, ro = (s._get_hero(n).figure for n in ('Shaman', 'Warrior', 'Mage', 'Priest', 'Rogue'))
+        for f in (mg, pr, ro):
+            s.map.move_figure(f, empty_square_near(s, wa.position, 1))
+        for f, health, most in ((wa, 1, 10), (mg, 4, 20), (pr, 3, 10), (ro, 2, 5)):  # Mage: most HP, lowest %
+            f.current_health, f.max_health = health, most
+        move_next_to(s, sh, wa.position, 4)
+        s.action_activate_hero('Shaman')
+        cast(s, 'Shaman', 'Arc of Healing'); pick(s, wa)
+        assert [f.current_health for f in (wa, mg, pr, ro)] == [5, 6, 4, 2]
+    print("✓ test_arc_of_healing_prefers_lowest_percent")
+
+
 def test_undo_restores_pet_link():
     s = make_session(['Warlock'])
     s.action_activate_hero('Warlock')
@@ -382,5 +417,7 @@ if __name__ == '__main__':
     test_arc_of_healing_bounces()
     test_arc_of_lightning_jump_range_and_origin()
     test_arc_of_healing_jump_range_and_origin()
+    test_arc_of_lightning_hits_three()
+    test_arc_of_healing_prefers_lowest_percent()
     test_undo_restores_pet_link()
     print("\nAll new-hero tests passed.")
