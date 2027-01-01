@@ -168,7 +168,10 @@ def entomb(map, target_hero):
                 for ability in target_hero.hero.abilities:
                     ability.used = False
         else:
-            # Hero died while entombed — remove the now-empty tomb
+            # Hero died while entombed — remove the now-empty tomb. A Voidwalker can be
+            # summoned again, and mustn't come back untargetable.
+            target_hero.targeting_parameters[TargetingContext.ENEMY_TARGETABLE] = True
+            target_hero.targeting_parameters[TargetingContext.AOE_ABILITY_HITTABLE] = True
             if tomb in map.figures:
                 map.remove_figure(tomb)
 

@@ -404,7 +404,7 @@ class EncounterAcross(EncounterBase):
             health=50, physical_def=4, elemental_def=4, move=3, physical_dmg=3, elemental_dmg=0, attack_range=1,
             icon='bonfazz',
         )
-        map.add_figure(boss, Coords(10, 5))
+        map.add_figure(boss, Coords(10, 5), on_occupied='find_empty')
         self.phase = 'BOSS_FIGHT'
 
     def perform_boss_turn(self):

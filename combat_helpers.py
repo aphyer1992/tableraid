@@ -98,12 +98,9 @@ def aoe_attack(attacker, ui_or_map, range, physical_damage=0, elemental_damage=0
     # Filter targets
     targets = []
     for f in in_range:
-        if f.figure_type in target_types:
-            # For hero abilities, also check AOE_ABILITY_HITTABLE
-            if has_ui and f.targeting_parameters.get(TargetingContext.AOE_ABILITY_HITTABLE, True):
-                targets.append(f)
-            elif not has_ui:
-                targets.append(f)
+        # Not someone area attacks can't hit, e.g. a hero in a Frost Tomb
+        if f.figure_type in target_types and f.targeting_parameters.get(TargetingContext.AOE_ABILITY_HITTABLE, True):
+            targets.append(f)
     
     # Execute attacks
     with combat_trace.simultaneous():
@@ -151,7 +148,7 @@ def aoe_attack_adjacent(attacker, map, physical_damage=0, elemental_damage=0,
 
 
 def aoe_attack_all_heroes(attacker, map, physical_damage=0, elemental_damage=0):
-    """Attack ALL heroes on the map (common for global effects)
+    """Attack ALL heroes on the map (common for global effects), except any that area attacks can't hit
     
     Args:
         attacker: The attacking figure
@@ -163,7 +160,7 @@ def aoe_attack_all_heroes(attacker, map, physical_damage=0, elemental_damage=0):
         # Flamecaller at 3+ counters damages all heroes
         aoe_attack_all_heroes(flamecaller, map, elemental_damage=1)
     """
-    heroes = map.get_figures_by_type(FigureType.HERO)
+    heroes = map.get_figures_by_type(FigureType.HERO, {TargetingContext.AOE_ABILITY_HITTABLE: True})
     with combat_trace.simultaneous():
         combat_trace.record('aoe', source=attacker, origin=attacker.position, radius=None,
                             physical=physical_damage, elemental=elemental_damage)

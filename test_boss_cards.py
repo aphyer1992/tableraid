@@ -19,13 +19,16 @@ from api.serializers import serialize_figure
 from coords import Coords
 from figure import Figure, FigureType
 from game_conditions import Condition
+from game_events import GameEvent
+from game_targeting import TargetingContext
 import encounters.card_effects_sael as sael_cards
 import encounters.card_effects_como as como_cards
 import encounters.card_effects_across as across_cards
 from encounters.encounter_across import CharrMinionType
 from encounters.encounter_como import como_special_cards
+from encounters.encounter_sael import EncounterSael
 from encounters.minions_across import activate_ash_walkers
-from heroes.ability_effects import mage_fire_nova, warlock_drain_life
+from heroes.ability_effects import mage_fire_nova, warlock_drain_life, warlock_summon_voidwalker
 
 
 # ---------------------------------------------------------------------------
@@ -406,6 +409,79 @@ def test_two_ignite_arrows_after_target_dies():
     print("✓ test_two_ignite_arrows_after_target_dies")
 
 
+def test_voidwalker_killed_in_frost_tomb_comes_back_targetable():
+    s = started_session('sael', ['Warlock', 'Mage'], [Coords(1, 1)])
+    m = s.map
+    warlock = hero_fig(s, 'Warlock')
+    pet = warlock.hero.pets[0].figure
+    sael_cards.entomb(m, pet)
+    pet.lose_health(pet.current_health)
+    assert pet not in m.figures and not m.get_figures_by_name("Frost Tomb")
+    warlock_summon_voidwalker(warlock, 1, ui=s.controller)
+    square = s.controller.pending_interaction['valid_choices'][0]
+    s.controller.resolve_selection(square['x'], square['y'])
+    assert pet in m.figures
+    assert pet.targeting_parameters[TargetingContext.ENEMY_TARGETABLE]
+    assert pet.targeting_parameters[TargetingContext.AOE_ABILITY_HITTABLE]
+    print("✓ test_voidwalker_killed_in_frost_tomb_comes_back_targetable")
+
+
+def test_entombed_heroes_ignore_sael_attacks():
+    """Nothing Sa'el, her elementals or the blizzard does reaches a hero in a Frost Tomb, in any mode."""
+    party = ['Warrior', 'Paladin', 'Rogue', 'Ranger', 'Mage']
+    for mode, heroes in (('normal', party), ('heroic', party), ('duo', party + [f'{h} 2' for h in party])):
+        for card in EncounterSael(mode).card_list:
+            s = GameSession()
+            s.log_dir = 'off'
+            s.start('sael', [(h.removesuffix(' 2'), h) for h in heroes], seed=1, mode=mode)
+            zone = list(s.placement_zone)
+            while s.placement_queue:
+                c = zone.pop(0)
+                s.action_place_hero(c.x, c.y)
+            m = s.map
+            warrior, mage = hero_fig(s, 'Warrior'), hero_fig(s, 'Mage')
+            m.move_figure(warrior, Coords(4, 5))  # next to her, and the only one in reach
+            m.move_figure(mage, Coords(5, 3))  # within 2
+            sael_cards.entomb(m, warrior)
+            hits = []
+            m.events.register(GameEvent.DAMAGE_TAKEN, lambda figure, damage_source, **kwargs: hits.append((figure, damage_source)))
+            m.add_figure(Figure("Frost Elemental", FigureType.MINION, health=5, move=1, physical_dmg=1), Coords(3, 5))
+            m.encounter.next_card = card
+            square = warrior.position
+            with forced_rolls(4):  # blocks everything, so that nobody dies
+                m.encounter.perform_boss_turn()
+                m.events.trigger(GameEvent.BOSS_TURN_START)  # Ice Collapse lands, Storm Shield pulses again
+            context = f"{mode}: {card['name']}"
+            sources = {getattr(source, 'name', source) for figure, source in hits if figure is warrior}
+            assert sources == {'Frost Tomb'}, f"{context}: {sources}"  # the tomb's own damage
+            assert warrior.position == square, context
+            assert set(warrior.conditions) == {'Stunned'}, f"{context}: {warrior.conditions}"
+            if card['name'] in ('Whirlwind', 'Storm Shield'):
+                assert any(figure is mage for figure, _ in hits), f"{context} still hits everyone else"
+
+    # Once freed, they can be hit again
+    s = started_session('sael', ['Warrior', 'Mage'], [Coords(4, 5), Coords(0, 0)])
+    m, warrior = s.map, hero_fig(s, 'Warrior')
+    sael_cards.entomb(m, warrior)
+    tomb = m.get_figures_by_name('Frost Tomb')[0]
+    tomb.lose_health(tomb.current_health)
+    with forced_rolls(1):
+        sael_cards.sael_whirlwind(m, m.get_figures_by_type(FigureType.BOSS)[0])
+    assert warrior.current_health == warrior.max_health - 5
+    print("✓ test_entombed_heroes_ignore_sael_attacks")
+
+
+def test_bonfazz_arrives_on_occupied_square():
+    """He appears on the nearest empty square, and whoever is on his stays put."""
+    s = across_session(['Warrior', 'Mage'], [Coords(10, 5), Coords(1, 1)])
+    m, warrior = s.map, hero_fig(s, 'Warrior')
+    m.encounter.spawn_boss(m)
+    boss = m.get_figures_by_type(FigureType.BOSS)[0]
+    assert warrior.position == Coords(10, 5)
+    assert m.distance_between(boss.position, Coords(10, 5)) == 1
+    print("✓ test_bonfazz_arrives_on_occupied_square")
+
+
 if __name__ == "__main__":
     test_ice_collapse_hero_dies_on_marker()
     test_frozen_servants_on_occupied_spawns()
@@ -423,4 +499,7 @@ if __name__ == "__main__":
     test_suffering_splash_after_target_dies()
     test_riposte_kills_attacker_mid_attack()
     test_two_ignite_arrows_after_target_dies()
+    test_voidwalker_killed_in_frost_tomb_comes_back_targetable()
+    test_entombed_heroes_ignore_sael_attacks()
+    test_bonfazz_arrives_on_occupied_square()
     print("\n🎉 All boss card tests passed!")
