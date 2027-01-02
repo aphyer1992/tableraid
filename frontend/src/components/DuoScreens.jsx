@@ -152,7 +152,7 @@ function PartyLobby({ meta, duo, onBack }) {
 }
 
 // Along the top during the fight: how the other player is doing, and what they're asking for
-export function DuoHeader({ duo, phase, onBack, onError }) {
+export function DuoHeader({ duo, onBack, onError }) {
   const { room } = duo
   const other = otherPlayer(room)
   const theirs = (vote) => room.votes[vote]?.includes(1 - room.seat)
@@ -175,7 +175,6 @@ export function DuoHeader({ duo, phase, onBack, onError }) {
         </span>
       )}
       <span style={{ flex: 1 }} />
-      {phase === 'game_over' && <button onClick={() => send(api.duoLeaveFight)} style={{ ...small, background: '#1e6b3a' }}>{duo.campaign ? 'Back to the campaign' : 'Fight again'}</button>}
       {!other.taken ? <CopyLink code={room.code} label="Copy invite link" />
         : !other.online && !duo.offline && <button onClick={() => send(api.duoFreeSeat)} style={small}
           title="Their heroes stay in the fight. Whoever opens the link next takes them over.">Let someone else take over</button>}

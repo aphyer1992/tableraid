@@ -337,9 +337,14 @@ class CampaignSession:
     # -------------------------------------------------------------------------
 
     def resign_fight(self):
-        """Treat the current fight as a loss: this mode's run ends for the week."""
+        """Give up the current fight: a loss that ends this mode's run for the week, unless the
+        boss is already beaten. Then it's the same as ending the fight, and the win counts."""
         if self.phase != 'fight':
             raise ValueError("Not in fight")
+        if self.current_fight.victory:
+            self.current_fight.action_end_fight()
+            self.handle_fight_outcome()
+            return
         mode = self.fight_mode
         fight = self.current_boss()
         self.log.append(f"Week {self.week}: Resigned against {self._fight_label(fight, mode)}. "

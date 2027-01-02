@@ -556,7 +556,7 @@ class GameSession:
         self.controller.resolve_selection(x, y)
         self.map.encounter.on_choice_resolved()
         self.log_messages.append(f"Selected ({x},{y})")
-        if in_enemy_turn and self.phase != 'game_over' and self.controller.pending_interaction is None:
+        if in_enemy_turn and (self.phase == 'game_over' or self.controller.pending_interaction is None):
             self._start_next_round()  # the enemy turn's last choice is done
 
     @logged_action
@@ -577,6 +577,11 @@ class GameSession:
         self._start_next_round()
 
     def _start_next_round(self):
+        if self.phase == 'game_over':
+            # The enemy turn ended the fight: there is no next round, and no going back into this one
+            self.undo_stack = []
+            self.placements = []
+            return
         if self.phase == 'enemy_turn':
             self.phase = 'hero_turn'
         if self.phase == 'victory':

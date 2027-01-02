@@ -142,6 +142,31 @@ def test_campaign_records_overtime():
     print("✓ test_campaign_records_overtime")
 
 
+def test_resigning_after_the_win_claims_it():
+    from api.campaign_session import CampaignSession, NORMAL
+    for overtime in (False, True):
+        cs = CampaignSession()
+        cs.create(['Warrior', 'Ranger'])
+        cs.select_party([r['hero_id'] for r in cs.roster])
+        cs.start_fight()
+        f = cs.current_fight
+        for c in list(f.placement_zone)[:len(f.placement_queue)]:
+            f.action_place_hero(c.x, c.y)
+        b = boss(f)
+        b.lose_health(b.max_health + (55 if overtime else 0))
+        if overtime:
+            f.action_continue_fight()
+            f.heroes[0].figure.lose_health(f.heroes[0].figure.current_health)
+        rolls = cs.fight_loot_rolls()
+        cs.resign_fight()
+        assert cs.phase == 'loot' and len(cs.pending_loot) == rolls == (3 if overtime else 2)
+        assert cs.best_kills[NORMAL] == {'sael': rolls}
+        assert cs.first_kills['sael']['overtime'] == (55 if overtime else 0)
+        cs.assign_loot([{'item_id': i, 'hero_id': cs.roster[0]['hero_id']} for i in cs.pending_loot])
+        assert cs.phase == 'hub' and cs.week == 1 and cs.progress[NORMAL] == 1 and not cs.runs_ended[NORMAL]
+    print("✓ test_resigning_after_the_win_claims_it")
+
+
 if __name__ == "__main__":
     test_without_overtime_boss_dies()
     test_victory_pauses_for_choice()
@@ -150,4 +175,5 @@ if __name__ == "__main__":
     test_heroes_dying_in_overtime_is_still_a_win()
     test_undo_in_overtime_reverts_damage()
     test_campaign_records_overtime()
+    test_resigning_after_the_win_claims_it()
     print("All overtime tests passed.")

@@ -35,6 +35,9 @@ export function useDuo(playback) {
   const viewRef = useRef(null)
   const draftRef = useRef(null)
   const busyRef = useRef(false)
+  // The finished fight ({ fight, campaign }), once the other player has left it and this one hasn't
+  const [held, setHeld] = useState(null)
+  const leavingRef = useRef(false)
   const addPlayback = playback.add
   const skipPlayback = playback.skip
 
@@ -49,7 +52,9 @@ export function useDuo(playback) {
     setView(viewRef.current)
     const news = had ? res.updates.filter(u => u.version > had.duo.version) : []
     for (const u of news) addPlayback(u.steps, u.seat === 1 - res.duo.seat)
-    if (!res.fight) skipPlayback()
+    if (res.fight) setHeld(null)
+    else if (had?.fight?.phase === 'game_over' && !leavingRef.current) setHeld({ fight: had.fight, campaign: had.campaign })
+    else if (had?.fight) skipPlayback()
     return news.some(u => u.seat !== res.duo.seat)
   }, [addPlayback, skipPlayback])
 
@@ -119,12 +124,14 @@ export function useDuo(playback) {
     if (res.campaign) localStorage.setItem(CAMPAIGN_KEY, code)
     showInAddress(code)
     viewRef.current = null
+    setHeld(null)
+    skipPlayback()
     keepDraft(null)
     apply({ ...res, updates: [] })
     seatRef.current = { code, token: res.token }
     setSeat(seatRef.current)
     setStatus('in')
-  }, [apply, keepDraft])
+  }, [apply, keepDraft, skipPlayback])
 
   const attempt = useCallback(async (ask) => {
     setStatus('joining')
@@ -162,6 +169,7 @@ export function useDuo(playback) {
     keepDraft(null)
     setSeat(null)
     setView(null)
+    setHeld(null)
     setStatus(null)
     setError(null)
     setOffline(false)
@@ -176,6 +184,22 @@ export function useDuo(playback) {
       if (!lost(e)) throw e
     }
   }, [apply, lost])
+
+  // Leave a finished fight. The other player keeps seeing it until they leave too.
+  const leaveFight = useCallback(async () => {
+    setHeld(null)
+    skipPlayback()
+    if (!viewRef.current?.fight) return // the other player left first
+    leavingRef.current = true
+    try {
+      await ask(api.duoLeaveFight)
+    } catch (e) {
+      await refresh() // both may have left at the same moment
+      if (viewRef.current?.fight) throw e
+    } finally {
+      leavingRef.current = false
+    }
+  }, [ask, refresh, skipPlayback])
 
   // A fight command, as App's dispatch takes them. Returns the choice to make next, if any.
   const act = useCallback(async (type, extra = {}) => {
@@ -211,8 +235,9 @@ export function useDuo(playback) {
   return {
     status, error, offline, seat,
     room: view?.duo ?? null,
-    fight: view?.fight ? { ...view.fight, pending_interaction: draft?.pending ?? view.fight.pending_interaction } : null,
-    campaign: view?.campaign ?? null, // in a two-player campaign, what CampaignScreen shows
-    create, open, join, comeBack, leave, ask, act,
+    held: held !== null,
+    fight: held ? held.fight : view?.fight ? { ...view.fight, pending_interaction: draft?.pending ?? view.fight.pending_interaction } : null,
+    campaign: (held ?? view)?.campaign ?? null, // in a two-player campaign, what CampaignScreen shows
+    create, open, join, comeBack, leave, leaveFight, ask, act,
   }
 }

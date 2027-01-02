@@ -199,6 +199,20 @@ def test_undo_after_defeat_is_playable():
     print("✓ test_undo_after_defeat_is_playable")
 
 
+def test_enemy_turn_defeat_is_final():
+    """No next round starts once the enemy turn has killed everyone, and it can't be undone."""
+    s = make_session(('Warrior',))
+    fig = s._get_hero('Warrior').figure
+    s.map.encounter.perform_boss_turn = lambda: fig.lose_health(fig.current_health)
+    s.action_end_turn()
+    assert s.phase == 'game_over' and not s.victory
+    assert s.log_messages[-1] == "Defeat. All heroes have fallen."
+    refused(s, s.action_undo)
+    refused(s, s.action_restart_round)
+    assert s.phase == 'game_over'
+    print("✓ test_enemy_turn_defeat_is_final")
+
+
 def test_undo_placement():
     from api.replay import Replay, import_replay, replay_text
     from api.serializers import serialize_session
@@ -480,6 +494,7 @@ if __name__ == "__main__":
     test_choices_must_be_offered()
     test_x_cost_limits()
     test_undo_after_defeat_is_playable()
+    test_enemy_turn_defeat_is_final()
     test_undo_placement()
     test_cancel_fully_undoes()
     test_cancel_later_choice_only_declines_it()

@@ -519,11 +519,16 @@ def campaign_fight_action(req: ActionRequest, session_id: str = Depends(campaign
     print(f"  >> [campaign] {' '.join(parts)}")
     try:
         steps = _dispatch_game_action(cs.current_fight, req)
+        ended = None
         if cs.current_fight.phase == 'game_over':
+            if req.type != 'end_fight':  # the player hasn't seen how it ended yet
+                ended = serialize_campaign_response(cs)
             cs.handle_fight_outcome()
     except ValueError as e:
         raise HTTPException(400, str(e))
-    return {**serialize_campaign_response(cs), 'steps': steps}
+    # ended: the campaign and fight as the last hero fell, for the page to show until the player
+    # leaves. The outcome already counts, so closing the page doesn't undo a loss.
+    return {**serialize_campaign_response(cs), 'steps': steps, 'ended': ended}
 
 
 @app.post("/api/campaign/loot/assign")

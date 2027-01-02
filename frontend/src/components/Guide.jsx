@@ -236,7 +236,7 @@ function Fight({ meta }) {
       <H>Winning, losing and overtime</H>
       <P>You win when the boss reaches 0 HP and lose when all your heroes are dead. Once you've won, you can end the fight or keep fighting to
         deal more damage. Every {milestone_step} damage beyond the boss's health is a new milestone, and in a campaign each one is worth more loot.
-        The win is already safe: dying in overtime doesn't take it away.</P>
+        The win is already safe: dying or resigning in overtime doesn't take it away.</P>
     </>
   )
 }

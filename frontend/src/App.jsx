@@ -20,6 +20,8 @@ import LeaderboardScreen from './components/Leaderboard.jsx'
 // Set while this tab is showing its campaign, so a page refresh goes straight back to it
 const IN_CAMPAIGN_KEY = 'tableraid_in_campaign'
 
+const ignoreCommand = async () => {} // the fight is over
+
 const campaignMode = phase => (phase === 'fight' ? 'campaign_fight' : `campaign_${phase}`)
 
 export default function App() {
@@ -213,36 +215,49 @@ export default function App() {
   }, [])
 
   const handleCampaignResign = useCallback(async () => {
-    if (!window.confirm('Resign this fight? This run (normal or heroic) will be over until next week.')) return
+    if (!window.confirm(campaignState?.fight?.fight_result?.victory
+      ? "You've already won this fight. End it now and collect your loot?"
+      : 'Resign this fight? This run (normal or heroic) will be over until next week.')) return
     setError(null)
     setLoading(true)
     try {
       const cs = await api.campaignFightResign()
       setCampaignState(cs)
-      setMode('campaign_hub')
+      setMode(campaignMode(cs.campaign.phase))
     } catch (e) {
       setError(e.message)
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [campaignState])
+
+  // Show the answer to a campaign fight command. If it ended the fight, that fight stays on screen
+  // with the campaign as it is now in `after`, until the player leaves it (leaveCampaignFight).
+  const showCampaignFight = useCallback((cs) => {
+    if (cs.fight || cs.ended) startPlayback(cs)
+    if (cs.ended) {
+      setCampaignState({ ...cs.ended, after: { campaign: cs.campaign, fight: cs.fight } })
+      return
+    }
+    setCampaignState(cs)
+    if (cs.campaign.phase !== 'fight') setMode(campaignMode(cs.campaign.phase))
+  }, [startPlayback])
+
+  const leaveCampaignFight = () => {
+    setError(null)
+    setCampaignState(campaignState.after)
+    setMode(campaignMode(campaignState.after.campaign.phase))
+  }
 
   const campaignDispatch = useCallback(async (type, extra = {}) => {
     setError(null)
     setLoading(true)
     try {
       const cs = await api.campaignFightAction(type, extra)
-      setCampaignState(cs)
-      if (cs.fight) startPlayback(cs)
-      const phase = cs.campaign.phase
-      if (phase !== 'fight') {
-        setMode(`campaign_${phase}`)
-      }
+      showCampaignFight(cs)
       if (type === 'move') {
         await settleDrag(cs.fight?.pending_interaction, async (next, dest) => {
-          const cs2 = await api.campaignFightAction(next, dest)
-          setCampaignState(cs2)
-          startPlayback(cs2)
+          showCampaignFight(await api.campaignFightAction(next, dest))
         })
       }
     } catch (e) {
@@ -282,7 +297,8 @@ export default function App() {
   // Active fight state — a single game, a campaign fight or a two-player one
   // While an action's animation plays, show the board as of the current step.
   const activeFight = playback.view(mode === 'duo' ? duo.fight : mode === 'campaign_fight' ? campaignState?.fight : gameState)
-  const activeDispatch = mode === 'duo' ? duoDispatch : mode === 'campaign_fight' ? campaignDispatch : dispatch
+  const activeDispatch = mode === 'duo' ? (duo.held ? ignoreCommand : duoDispatch)
+    : mode === 'campaign_fight' ? (campaignState?.after ? ignoreCommand : campaignDispatch) : dispatch
   const seat = mode === 'duo' ? duo.room?.seat : null
   const ownHeroes = (activeFight?.heroes || []).filter(h => seat == null || h.team === seat)
 
@@ -348,6 +364,7 @@ export default function App() {
   // Keyboard cursor navigation + ability hotkeys
   useEffect(() => {
     const onKey = (e) => {
+      if (!['single_game', 'campaign_fight', 'duo'].includes(mode)) return // a fight left unfinished isn't on screen
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return
       if (e.target.closest?.('site-bar')) return
       const mapW = activeFight?.map?.width ?? 11
@@ -468,7 +485,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [activeFight, cursorPos, xCostPrimed, loading, activeDispatch, seat])
+  }, [mode, activeFight, cursorPos, xCostPrimed, loading, activeDispatch, seat])
 
   if (!meta) {
     return <div style={{ padding: 40 }}>Loading...</div>
@@ -589,7 +606,9 @@ export default function App() {
     )
   }
 
-  const pending = activeFight?.pending_interaction
+  const gameOver = activeFight?.phase === 'game_over'
+  const showEnd = gameOver && !playback.step // only once the last turn has played out
+  const pending = gameOver ? null : activeFight?.pending_interaction
   const fightResult = activeFight?.fight_result
   const validCoords = new Set(
     (activeFight?.phase === 'placement'
@@ -638,20 +657,50 @@ export default function App() {
           {' · '}{campaign.fight_loot.next_rolls} at {campaign.fight_loot.next_milestone} damage
         </span>
       )}
-      <button
+      {!gameOver && <button
         onClick={mode === 'duo' ? () => activeDispatch('resign') : handleCampaignResign}
         disabled={loading || (mode === 'duo' && !!fightResult?.victory)}
         style={{ marginLeft: 'auto', background: '#5d1a1a', color: '#f66', border: '1px solid #7f1d1d', borderRadius: 3, padding: '2px 10px', fontSize: 11, cursor: 'pointer', opacity: loading ? 0.5 : 1 }}
       >
         {mode === 'duo' && voted('resign') ? 'Resign: waiting…' : 'Resign Fight'}
+      </button>}
+    </div>
+  ) : null
+
+  // A single fight can be left at any time: the server keeps it, and the home screen offers to resume it
+  const exitToMenu = () => { playback.skip(); setXCostPrimed(null); setError(null); setMode('home') }
+  const singleFightHeader = mode === 'single_game' && !showEnd ? (
+    <div style={{ background: '#0a0a14', borderBottom: '1px solid #333', padding: '4px 16px', display: 'flex', alignItems: 'center', fontSize: 13 }}>
+      <span style={{ color: '#aaa' }}>vs <strong style={{ color: '#e74c3c' }}>{meta.encounters.find(e => e.id === activeFight.encounter?.id)?.name || 'Boss'}</strong>
+        {activeFight.encounter?.mode === 'heroic' && <span style={{ color: '#e67e22', marginLeft: 6 }}>(Heroic)</span>}
+      </span>
+      <button
+        onClick={exitToMenu}
+        disabled={loading}
+        title="You can come back with Resume Fight on the menu"
+        style={{ marginLeft: 'auto', background: '#2c3e50', color: '#ccc', border: '1px solid #444', borderRadius: 3, padding: '2px 10px', fontSize: 11, cursor: 'pointer', opacity: loading ? 0.5 : 1 }}
+      >
+        Exit to Menu
       </button>
     </div>
   ) : null
 
+  const leaveFight = mode === 'duo' ? () => duo.leaveFight().catch(e => setError(e.message))
+    : mode === 'campaign_fight' ? leaveCampaignFight
+      : exitToMenu
+  const leaveFightButton = (
+    <button
+      onClick={leaveFight}
+      disabled={loading}
+      style={{ background: '#1e6b3a', color: '#fff', fontSize: 11, padding: '2px 8px', borderRadius: 3 }}
+    >{campaign ? 'Back to the campaign' : mode === 'duo' ? 'Fight again' : 'Back to the menu'}</button>
+  )
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - var(--site-bar-height, 0px))', overflow: 'hidden' }}>
       {campaignFightHeader}
-      {mode === 'duo' && <DuoHeader duo={duo} phase={activeFight.phase} onBack={leaveDuo} onError={setError} />}
+      {singleFightHeader}
+      {mode === 'duo' && <DuoHeader duo={duo} onBack={leaveDuo} onError={setError} />}
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
       {/* Left: hero panel */}
       <SidePanel side="left">
@@ -680,12 +729,20 @@ export default function App() {
               : 'Your heroes are placed. Waiting for the other player.'}
           </div>
         )}
+        {showEnd && !fightResult?.victory && (
+          <div style={{ background: '#4a1010', padding: '6px 12px', fontSize: 13, display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid #c0392b' }}>
+            <span style={{ flex: 1 }}>
+              <strong style={{ color: '#ff6b5e' }}>Defeat!</strong> All your heroes have fallen. You dealt {fightResult.boss_damage} of {fightResult.boss_max_health} damage.
+            </span>
+            {leaveFightButton}
+          </div>
+        )}
         {fightResult?.victory && (
           <div style={{ background: '#4a3b0a', padding: '6px 12px', fontSize: 13, display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid #c8a96b' }}>
             <span style={{ flex: 1 }}>
               {activeFight.phase === 'victory'
                 ? <><strong style={{ color: '#f1c40f' }}>Victory!</strong> The boss is beaten. End the fight, or keep going for {fightResult.next_milestone} damage.</>
-                : activeFight.phase === 'game_over'
+                : showEnd
                   ? <><strong style={{ color: '#f1c40f' }}>Fight over:</strong> {fightResult.boss_damage} damage dealt (milestone <strong>{fightResult.milestone}</strong>).</>
                   : <><strong style={{ color: '#f1c40f' }}>Overtime:</strong> {fightResult.boss_damage} damage (milestone <strong>{fightResult.milestone}</strong>) · next {fightResult.next_milestone}</>}
             </span>
@@ -696,7 +753,8 @@ export default function App() {
                 style={{ background: '#6c3483', color: '#fff', fontSize: 11, padding: '2px 8px', borderRadius: 3 }}
               >{voted('continue_fight') ? 'Keep fighting: waiting…' : 'Keep fighting'}</button>
             )}
-            {activeFight.phase !== 'game_over' && (
+            {showEnd && leaveFightButton}
+            {!gameOver && (
               <button
                 onClick={() => activeDispatch('end_fight')}
                 disabled={loading}

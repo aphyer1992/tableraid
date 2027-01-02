@@ -239,11 +239,39 @@ def test_idle_tabs_leave_memory_and_old_saves_expire():
     print("✓ test_idle_tabs_leave_memory_and_old_saves_expire")
 
 
+def test_campaign_loss_shows_how_it_ended():
+    """The answer to the losing command still has the fight, though the campaign has moved on."""
+    tab = 'loss'
+    quiet(server.campaign_create, server.CampaignCreateRequest(roster=['Warrior', 'Priest']), tab)
+    cs = server.find_campaign(tab)
+    cs.select_party([r['hero_id'] for r in cs.roster])
+    quiet(server.campaign_fight_start, None, tab)
+    fight = cs.current_fight
+    while fight.phase == 'placement':
+        c = fight.placement_zone[0]
+        res = quiet(server.campaign_fight_action, Action(type='place_hero', x=c.x, y=c.y), tab)
+    assert res['ended'] is None and res['fight']['phase'] == 'hero_turn'
+    for h in fight.heroes:
+        h.figure.lose_health(h.figure.current_health - 1)
+        h.figure.physical_def = h.figure.elemental_def = 7
+    for _ in range(20):
+        res = quiet(server.campaign_fight_action, Action(type='end_turn'), tab)
+        if res['ended']:
+            break
+    assert res['ended']['fight']['phase'] == 'game_over' and not res['ended']['fight']['fight_result']['victory']
+    assert res['ended']['campaign']['current_boss']['id'] == 'sael' and res['steps']
+    assert res['fight'] is None and res['campaign']['phase'] == 'hub'
+    assert res['campaign']['runs'][0]['status'] == 'wiped'
+    assert server.campaign_state(tab)['fight'] is None  # closing the page doesn't undo the loss
+    print("✓ test_campaign_loss_shows_how_it_ended")
+
+
 if __name__ == "__main__":
     test_fight_resumes_identically()
     test_log_carries_on_after_restart()
     test_changed_game_restarts_fight()
     test_campaign_resumes()
+    test_campaign_loss_shows_how_it_ended()
     test_bad_saves_and_odd_ids()
     test_idle_tabs_leave_memory_and_old_saves_expire()
     print("\n🎉 All session store tests passed!")

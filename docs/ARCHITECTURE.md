@@ -98,7 +98,7 @@ rather than becoming a formal base class.)
   items (`GameSession.equip_items`). `loot` is everything a hero owns, oldest
   first; they use one item per slot, the latest (`items.active_item_ids`), and
   `equip_item()` swaps by moving an item to the end. `equip_items` itself
-  doesn't filter, so fights logged before that rule still replay. Losing or resigning ends that mode's run
+  doesn't filter, so fights logged before that rule still replay. Losing or resigning (before the boss is beaten; after, it claims the win) ends that mode's run
   for the week; the week advances when both runs are wiped or cleared, or on
   `end_week()`. Winning moves to `loot` phase with `pending_loot` (2 rolls on
   that boss's table, +1 per overtime milestone; same table on both modes)
@@ -195,6 +195,10 @@ rather than becoming a formal base class.)
   re-renders from the full state snapshot the server returns
   (`serialize_session`/`serialize_campaign_response`). This makes the server
   the single source of truth and the client a fairly dumb view layer.
+- **The end of a fight** stays on screen (last turn's animation, then a Defeat or Fight over banner)
+  until the player leaves. A campaign closes the fight at once, so that a loss counts even if the page
+  is closed; `/api/campaign/fight/action` returns the fight as it ended in `ended`, and `App.jsx` shows
+  that. In a two-player fight one player may leave first: `duo.js` keeps it on the other's page (`held`).
 
 ## Explaining the game to players
 
